@@ -69,7 +69,7 @@ export function SettingsPanel({ state }: { state: EngineState }) {
           type="button"
           aria-expanded={more}
           onClick={() => setMore((m) => !m)}
-          className={`flex w-full items-center justify-between rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm font-medium text-gray-900 hover:bg-gray-50 ${FOCUS}`}
+          className={`flex w-full items-center justify-between rounded-xl border border-line bg-surface px-4 py-3 text-sm font-medium text-fg hover:bg-alt ${FOCUS}`}
         >
           Network (advanced)
           <ChevronDown size={16} strokeWidth={2} className={`transition-transform ${more ? 'rotate-180' : ''}`} aria-hidden="true" />
@@ -116,7 +116,7 @@ export function SettingsPanel({ state }: { state: EngineState }) {
           </div>
         )}
       </section>
-      <p className="text-center text-xs text-gray-400">Sharely {state.version}. Transfers are end-to-end encrypted (WebRTC DTLS).</p>
+      <p className="text-center text-xs text-muted">Sharely {state.version}. Transfers are end-to-end encrypted (WebRTC DTLS).</p>
     </div>
   );
 }

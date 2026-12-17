@@ -1,4 +1,4 @@
-import { Check, Pencil, Plus, QrCode, Trash2 } from 'lucide-react';
+import { Check, Laptop, Link2, MonitorSmartphone, Pencil, Plus, QrCode, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { formatCode, inviteLink, normalizeCode } from '../../core/codes';
 import { timeAgo } from '../../core/format';
@@ -14,8 +14,8 @@ function inviteFor(state: EngineState): string | null {
 }
 
 function MeStatus({ state }: { state: EngineState }) {
-  if (state.me.status === 'online') return <Status tone="ok">Online</Status>;
-  return <Status tone={state.me.status === 'starting' ? 'muted' : 'bad'}>{state.me.status === 'starting' ? 'Connecting…' : 'Not connected'}</Status>;
+  if (state.me.status === 'online') return <Status tone="ok" dot>Online</Status>;
+  return <Status dot tone={state.me.status === 'starting' ? 'muted' : 'bad'}>{state.me.status === 'starting' ? 'Connecting…' : 'Not connected'}</Status>;
 }
 
 export function AddDevice({ onAdded, autoFocus = false }: { onAdded?: (d: Device) => void; autoFocus?: boolean }) {
@@ -57,7 +57,7 @@ export function AddDevice({ onAdded, autoFocus = false }: { onAdded?: (d: Device
           Add
         </Button>
       </div>
-      {error && <p className="mt-1.5 text-xs text-red-600">{error}</p>}
+      {error && <p className="mt-1.5 text-xs text-red-600 dark:text-red-400">{error}</p>}
     </form>
   );
 }
@@ -69,11 +69,11 @@ function CodeBlock({ state, qrOpen = false }: { state: EngineState; qrOpen?: boo
   return (
     <div>
       <div className="flex items-center gap-2">
-        <div className="flex-1 select-all rounded-xl bg-gray-100 px-3 py-3 text-center font-mono text-2xl font-medium tracking-[0.14em] text-gray-900" aria-label="Your device code">
+        <div className="field flex h-12 flex-1 select-all items-center justify-center !bg-alt font-mono text-[1.35rem] font-semibold tracking-[0.14em]" aria-label="Your device code">
           {code}
         </div>
-        <CopyButton text={link ?? code} label={link ? 'Copy invite link' : 'Copy code'} className="h-12 w-12" />
-        <IconButton label={qr ? 'Hide QR code' : 'Show QR code'} className="h-12 w-12" onClick={() => setQr((q) => !q)}>
+        <CopyButton text={link ?? code} label={link ? 'Copy invite link' : 'Copy code'} className="!h-12 !w-12" />
+        <IconButton label={qr ? 'Hide QR code' : 'Show QR code'} className="!h-12 !w-12" onClick={() => setQr((q) => !q)}>
           <QrCode size={18} strokeWidth={2} />
         </IconButton>
       </div>
@@ -90,20 +90,18 @@ function CodeBlock({ state, qrOpen = false }: { state: EngineState; qrOpen?: boo
 /** First run: nothing is paired yet, so connecting is the whole screen. */
 export function ConnectFirst({ state }: { state: EngineState }) {
   return (
-    <Panel className="lg:col-span-12">
-      <h2 className="text-2xl font-extrabold tracking-[-0.03em] text-gray-900 sm:text-3xl">Connect your first device</h2>
-      <Hint className="mt-2 max-w-xl text-base">Open Sharely on your other computer or phone. Type its code here, or type this device's code there. You only do this once.</Hint>
-      <div className="mt-6 grid overflow-hidden rounded-xl border border-gray-200 md:grid-cols-2">
-        <div className="border-b border-gray-200 p-5 md:border-b-0 md:border-r">
-          <div className="mb-3 flex items-center justify-between gap-2 text-sm font-semibold text-gray-900">
+    <Panel className="lg:col-span-12" icon={<Link2 size={22} strokeWidth={2} />} title="Connect your first device" subtitle="Open Sharely on your other computer or phone. Type its code here, or this device's code there. You only do this once.">
+      <div className="grid overflow-hidden rounded-xl border border-line md:grid-cols-2">
+        <div className="border-b border-line p-5 md:border-b-0 md:border-r">
+          <div className="mb-3 flex items-center justify-between gap-2 text-sm font-semibold text-fg">
             Code of this device
             <MeStatus state={state} />
           </div>
           <CodeBlock state={state} qrOpen />
-          {state.me.error && <p className="mt-2 text-xs text-red-600">{state.me.error}</p>}
+          {state.me.error && <p className="mt-2 text-xs text-red-600 dark:text-red-400">{state.me.error}</p>}
         </div>
         <div className="p-5">
-          <div className="mb-3 text-sm font-semibold text-gray-900">Code of the other device</div>
+          <div className="mb-3 text-sm font-semibold text-fg">Code of the other device</div>
           <AddDevice />
           <Hint className="mt-3 text-xs">The other device then shows a request; once it is accepted, both remember each other.</Hint>
         </div>
@@ -122,14 +120,14 @@ export function PairRequests({ state }: { state: EngineState }) {
       {list.map((d) => (
         <Panel key={d.code} tone="attention" className="!p-4">
           <div className="flex flex-wrap items-center gap-3">
-            <span className="text-gray-500">
+            <span className="text-muted">
               <DeviceIcon platform={d.platform} />
             </span>
             <div className="min-w-0 flex-1">
-              <div className="truncate text-sm font-semibold text-gray-900">{d.name} wants to connect</div>
-              <div className="truncate text-xs text-gray-500">{d.platform || formatCode(d.code)}</div>
+              <div className="truncate text-sm font-semibold text-fg">{d.name} wants to connect</div>
+              <div className="truncate text-xs text-muted">{d.platform || formatCode(d.code)}</div>
             </div>
-            <TextButton className="text-gray-500" onClick={() => void client.call('removeDevice', d.code)}>
+            <TextButton className="text-muted" onClick={() => void client.call('removeDevice', d.code)}>
               Ignore
             </TextButton>
             <Button tone="violet" onClick={() => void client.call('addDevice', d.code, d.name)}>
@@ -147,8 +145,8 @@ function DeviceRow({ d, editing }: { d: Device; editing: boolean }) {
   const [renaming, setRenaming] = useState(false);
   const [name, setName] = useState(deviceLabel(d));
   return (
-    <li className="flex items-center gap-3 py-3">
-      <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-gray-100 text-gray-600">
+    <li className="flex items-center gap-3.5 py-3">
+      <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl border border-line bg-alt text-muted">
         <DeviceIcon platform={d.platform} />
       </span>
       <div className="min-w-0 flex-1">
@@ -162,18 +160,18 @@ function DeviceRow({ d, editing }: { d: Device; editing: boolean }) {
             }}
           >
             <TextInput autoFocus value={name} onChange={(e) => setName(e.target.value)} className="!h-9" aria-label="Device name" maxLength={60} />
-            <IconButton label="Save name" type="submit" tone="violet" className="h-9 w-9">
+            <IconButton label="Save name" type="submit" tone="violet">
               <Check size={15} strokeWidth={2.5} />
             </IconButton>
           </form>
         ) : (
           <>
-            <div className="truncate text-sm font-semibold text-gray-900">{deviceLabel(d)}</div>
+            <div className="truncate text-[15px] font-bold text-fg">{deviceLabel(d)}</div>
             <div className="truncate">
               {d.online ? (
-                <Status tone="ok">{d.pairedBack ? 'Online' : 'Online, has not added you yet'}</Status>
+                <Status tone="ok" dot>{d.pairedBack ? 'Online' : 'Online, has not added you yet'}</Status>
               ) : (
-                <Status tone="muted">{d.lastSeen ? `Offline, seen ${timeAgo(d.lastSeen)}` : 'Not seen yet'}</Status>
+                <Status tone="muted" dot>{d.lastSeen ? `Offline, seen ${timeAgo(d.lastSeen)}` : 'Not seen yet'}</Status>
               )}
             </div>
           </>
@@ -181,12 +179,11 @@ function DeviceRow({ d, editing }: { d: Device; editing: boolean }) {
       </div>
       {editing && !renaming && (
         <div className="flex shrink-0 gap-2">
-          <IconButton label="Rename" className="h-9 w-9" onClick={() => setRenaming(true)}>
+          <IconButton label="Rename" onClick={() => setRenaming(true)}>
             <Pencil size={14} strokeWidth={2} />
           </IconButton>
           <IconButton
             label="Remove device"
-            className="h-9 w-9"
             onClick={() => {
               if (confirm(`Remove ${deviceLabel(d)}? You can add it again with its code.`)) void client.call('removeDevice', d.code);
             }}
@@ -204,18 +201,18 @@ export function DeviceList({ state }: { state: EngineState }) {
   const [adding, setAdding] = useState(false);
   const paired = state.devices.filter((d) => d.paired);
   return (
-    <Panel title="Devices" action={<TextButton onClick={() => setEditing((e) => !e)}>{editing ? 'Done' : 'Edit'}</TextButton>}>
-      <ul className="-my-3 divide-y divide-gray-100">
+    <Panel icon={<MonitorSmartphone size={22} strokeWidth={2} />} title="Devices" subtitle="Your saved devices" action={<TextButton onClick={() => setEditing((e) => !e)}>{editing ? 'Done' : 'Edit'}</TextButton>}>
+      <ul className="-my-3 divide-y divide-line">
         {paired.map((d) => (
           <DeviceRow key={d.code} d={d} editing={editing} />
         ))}
       </ul>
-      <div className="mt-4 border-t border-gray-100 pt-4">
+      <div className="mt-4 border-t border-line pt-4">
         {adding ? (
           <>
-            <div className="mb-2 text-sm font-semibold text-gray-900">Code of the other device</div>
+            <div className="mb-2 text-sm font-semibold text-fg">Code of the other device</div>
             <AddDevice autoFocus onAdded={() => setAdding(false)} />
-            <TextButton className="mt-3 text-gray-500" onClick={() => setAdding(false)}>
+            <TextButton className="mt-3 text-muted" onClick={() => setAdding(false)}>
               Cancel
             </TextButton>
           </>
@@ -233,10 +230,12 @@ export function ThisDevice({ state }: { state: EngineState }) {
   const client = useClient();
   return (
     <Panel
+      icon={<Laptop size={22} strokeWidth={2} />}
       title="This device"
+      subtitle="Other devices add it with this code"
       action={
         <TextButton
-          className="text-gray-500"
+          className="text-muted"
           onClick={() => {
             if (confirm('Make a new code for this device? Devices that saved the old code will have to add it again.')) void client.call('newCode');
           }}
@@ -245,12 +244,12 @@ export function ThisDevice({ state }: { state: EngineState }) {
         </TextButton>
       }
     >
-      <div className="mb-3 flex items-center justify-between gap-2 text-sm text-gray-700">
+      <div className="mb-3 flex items-center justify-between gap-2 text-sm text-muted">
         <span className="truncate">{state.me.name}</span>
         <MeStatus state={state} />
       </div>
       <CodeBlock state={state} />
-      {state.me.error && <p className="mt-2 text-xs text-red-600">{state.me.error}</p>}
+      {state.me.error && <p className="mt-2 text-xs text-red-600 dark:text-red-400">{state.me.error}</p>}
     </Panel>
   );
 }

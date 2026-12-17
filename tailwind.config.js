@@ -2,6 +2,8 @@
 // Same neubrutalist system as Social Float and Social Download: ink outlines, hard offset shadows, mono labels.
 export default {
   content: ['./src/**/*.{html,tsx,ts}'],
+  // Website dark mode: <html data-theme="dark">. The extension never sets it.
+  darkMode: ['selector', '[data-theme="dark"]'],
   theme: {
     extend: {
       colors: {
@@ -13,6 +15,16 @@ export default {
         coral: '#FF5A4E',
         violet: '#6C4CF5',
         sky: '#3D8BFF',
+        // Website theme tokens (src/web/web.css switches them for dark mode).
+        page: 'var(--bg)',
+        alt: 'var(--bg-alt)',
+        surface: 'var(--surface)',
+        line: 'var(--border)',
+        'line-strong': 'var(--border-strong)',
+        fg: 'var(--text)',
+        muted: 'var(--muted)',
+        primary: 'var(--primary)',
+        'primary-soft': 'var(--primary-soft)',
       },
       backgroundImage: {
         beam: 'linear-gradient(45deg, #FFD84D, #2ED3A0 35%, #3D8BFF 70%, #6C4CF5)',

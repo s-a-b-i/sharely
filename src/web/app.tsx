@@ -1,12 +1,12 @@
-import { StrictMode, useEffect, useState } from 'react';
-import { createRoot } from 'react-dom/client';
+import { useEffect, useState } from 'react';
 import { Engine } from '../core/engine';
 import { pruneStored } from '../core/sink';
+import type { OutItem } from '../core/engine';
 import type { CommandName, Transfer } from '../core/types';
 import { AppPage } from './ui/AppPage';
 import { ClientContext, type Client } from '../ui/client';
-import './web.css';
 import { webHost } from './host';
+import { navigate, takePendingFiles } from './nav';
 import { takeShared } from './shared';
 
 const toasts = new Set<(t: string) => void>();
@@ -41,7 +41,7 @@ function Toaster() {
   return (
     <div aria-live="polite" className="pointer-events-none fixed inset-x-0 bottom-4 z-50 flex flex-col items-center gap-2 px-4">
       {list.map((t) => (
-        <div key={t.id} className="rounded-xl bg-gray-900 px-4 py-2.5 text-sm font-medium text-white shadow-lg">
+        <div key={t.id} className="rounded-xl border border-line bg-surface px-4 py-2.5 text-sm font-semibold text-fg shadow-lg">
           {t.text}
         </div>
       ))}
@@ -49,10 +49,19 @@ function Toaster() {
   );
 }
 
-const invite = /[#&]c=([A-Za-z0-9-]+)/.exec(location.hash)?.[1];
+// Read when the app is first shown (the module may be pre-loaded earlier, on the home page).
+let invite: string | undefined;
+let initialFiles: OutItem[] = [];
+let entryRead = false;
+function readEntry() {
+  if (entryRead) return;
+  entryRead = true;
+  invite = /[#&]c=([A-Za-z0-9-]+)/.exec(location.hash)?.[1];
+  initialFiles = takePendingFiles();
+}
 
 // Installable app (home screen) and the Android share menu.
-if ('serviceWorker' in navigator && location.protocol === 'https:') void navigator.serviceWorker.register('sw.js').catch(() => undefined);
+if ('serviceWorker' in navigator && location.protocol === 'https:') void navigator.serviceWorker.register('/sw.js').catch(() => undefined);
 
 // Phones turn the screen off and then pause the page: keep it awake while files move.
 let wake: { release(): Promise<void> } | null = null;
@@ -149,16 +158,16 @@ window.addEventListener('pagehide', () => {
 
 function TabNotice({ moved }: { moved: boolean }) {
   return (
-    <main className="grid min-h-screen place-items-center bg-gray-50 px-5">
-      <div className="w-full max-w-md rounded-2xl border border-gray-200 bg-white p-7 text-center">
-        <h1 className="text-2xl font-extrabold tracking-[-0.03em] text-gray-900">{moved ? 'Sharely moved to another tab' : 'Sharely is open in another tab'}</h1>
-        <p className="mt-3 text-[15px] leading-relaxed text-gray-500">
+    <main className="grid min-h-screen place-items-center bg-alt px-5 dark:bg-page">
+      <div className="panel w-full max-w-md p-7 text-center">
+        <h1 className="text-2xl font-extrabold tracking-[-0.03em] text-fg">{moved ? 'Sharely moved to another tab' : 'Sharely is open in another tab'}</h1>
+        <p className="mt-3 text-[15px] leading-relaxed text-muted">
           {moved ? 'You opened Sharely in another tab of this browser, so it is running there now.' : 'Sharely runs in one tab of this browser at a time, so your device stays reachable under one code.'}
         </p>
         <button
           type="button"
           onClick={() => void takeOver()}
-          className="mt-6 inline-flex h-12 items-center justify-center rounded-xl border-2 border-ink bg-violet px-5 text-[15px] font-semibold text-white shadow-brut-sm transition active:translate-x-[2px] active:translate-y-[2px] active:shadow-none"
+          className="btn btn-primary btn-lg mt-6"
         >
           Use Sharely in this tab
         </button>
@@ -178,7 +187,7 @@ function Root() {
     void takeShared().then(setShared).catch(() => undefined);
   }, []);
   if (m === 'elsewhere' || m === 'moved') return <TabNotice moved={m === 'moved'} />;
-  return <AppPage invite={invite} shared={shared} />;
+  return <AppPage invite={invite} shared={shared} initialFiles={initialFiles} home={() => navigate('/')} />;
 }
 
 // Leaving the page stops transfers; warn while one is running.
@@ -186,20 +195,33 @@ window.addEventListener('beforeunload', (e) => {
   if (engine.getState().transfers.some((t) => t.status === 'active' || t.status === 'offered')) e.preventDefault();
 });
 
-void (async () => {
-  // Opened from a share or an invite link, or after "Use Sharely in this tab": take over straight away.
-  const takeoverNow = sessionStorage.getItem(TAKEOVER) === '1' || !!invite || new URLSearchParams(location.search).has('shared');
-  sessionStorage.removeItem(TAKEOVER);
-  if (await lead(false)) await boot();
-  else if (takeoverNow) await takeOver();
-  else setMode('elsewhere');
-})();
+/**
+ * Starts Sharely the first time the app is shown. Not at import: the home page pre-loads this module in the
+ * background, and it must not connect or take the tab lock there.
+ */
+let starting = false;
+function startOnce() {
+  if (starting) return;
+  starting = true;
+  readEntry();
+  void (async () => {
+    // Opened from a share or an invite link, or after "Use Sharely in this tab": take over straight away.
+    const takeoverNow = sessionStorage.getItem(TAKEOVER) === '1' || !!invite || new URLSearchParams(location.search).has('shared');
+    sessionStorage.removeItem(TAKEOVER);
+    if (await lead(false)) await boot();
+    else if (takeoverNow) await takeOver();
+    else setMode('elsewhere');
+  })();
+}
 
-createRoot(document.getElementById('root') as HTMLElement).render(
-  <StrictMode>
+/** The app route (lazy-loaded by main.tsx). */
+export default function WebApp() {
+  readEntry(); // once, before the first render, so Send starts with the files picked on the home page
+  useEffect(startOnce, []);
+  return (
     <ClientContext.Provider value={client}>
       <Root />
       <Toaster />
     </ClientContext.Provider>
-  </StrictMode>,
-);
+  );
+}

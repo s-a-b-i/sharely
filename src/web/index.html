@@ -3,22 +3,26 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta name="theme-color" content="#fafafa" />
-    <title>Sharely: send any file, any size, between your devices</title>
-    <meta name="description" content="Send files of any size, folders, links and text straight between your computer and phone. Peer to peer and end-to-end encrypted. Nothing is stored on a server." />
-    <meta property="og:title" content="Sharely: send any file, any size, between your devices" />
+    <meta name="theme-color" content="#ffffff" />
+    <title>Sharely: send any file between your devices</title>
+    <meta name="description" content="Send files of any size, folders, links and text straight between your phone and computer. Peer to peer and end-to-end encrypted, with nothing stored on a server." />
+    <meta property="og:title" content="Sharely: send any file between your devices" />
     <meta property="og:description" content="Peer to peer, end-to-end encrypted, no size limit, nothing stored on a server." />
-    <meta property="og:image" content="icons/512.png" />
-    <link rel="icon" href="icons/32.png" />
-    <link rel="apple-touch-icon" href="icons/180.png" />
-    <link rel="manifest" href="manifest.webmanifest" />
+    <meta property="og:image" content="/icons/512.png" />
+    <link rel="icon" href="/icons/32.png" />
+    <link rel="apple-touch-icon" href="/icons/180.png" />
+    <link rel="manifest" href="/manifest.webmanifest" />
     <script>
-      // Invite links (QR codes) point at the site root: hand them to the app.
-      if (/[#&]c=/.test(location.hash)) location.replace('app.html' + location.hash);
+      // Apply the saved (or system) theme before the first paint, so dark mode never flashes white.
+      try {
+        var t = localStorage.getItem('sharely:theme') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+        document.documentElement.dataset.theme = t;
+        if (t === 'dark') document.querySelector('meta[name="theme-color"]').setAttribute('content', '#0e0f12');
+      } catch (e) {}
     </script>
   </head>
   <body>
     <div id="root"></div>
-    <script type="module" src="./landing.tsx"></script>
+    <script type="module" src="/main.tsx"></script>
   </body>
 </html>

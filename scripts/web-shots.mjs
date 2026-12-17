@@ -1,4 +1,4 @@
-// Website screenshots: the landing page uses screens/web-app.png; the README uses docs/images/web-*.png.
+// Website screenshots for the README (docs/images/web-*.png, landing*.png), in light and dark.
 // Two browsers open the web app, pair, and one picks a few images and a large file, then sends them, so the
 // shots show the tile grid and live progress. Needs the built site served on :4173 (npm run preview:web).
 //   npm run build:site && npm run preview:web   (in another terminal)   node scripts/web-shots.mjs
@@ -9,9 +9,7 @@ import puppeteer from 'puppeteer';
 
 const SITE = 'http://localhost:4173';
 const DOCS = resolve('docs/images');
-const SCREENS = resolve('src/web/public/screens');
 mkdirSync(DOCS, { recursive: true });
-mkdirSync(SCREENS, { recursive: true });
 const work = mkdtempSync(join(tmpdir(), 'sharely-web-shots-'));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const me = (p) => p.evaluate(() => window.__sharely.getState().me);
@@ -22,9 +20,10 @@ const b = await puppeteer.launch({ headless: true, userDataDir: join(work, 'b') 
 try {
   const pa = await a.newPage();
   const pb = await b.newPage();
+  await pa.emulateMediaFeatures([{ name: 'prefers-color-scheme', value: 'light' }]);
   await pa.setViewport({ width: 1280, height: 860, deviceScaleFactor: 2 });
-  await pa.goto(`${SITE}/app.html?e2e`);
-  await pb.goto(`${SITE}/app.html?e2e`);
+  await pa.goto(`${SITE}/app?e2e`);
+  await pb.goto(`${SITE}/app?e2e`);
   let ma, mb;
   do {
     await sleep(300);
@@ -54,18 +53,25 @@ try {
   await pa.screenshot({ path: join(DOCS, 'web-picked.png') });
   await clickSend(pa);
   await sleep(4000);
-  await pa.screenshot({ path: join(SCREENS, 'web-app.png') });
-  copyFileSync(join(SCREENS, 'web-app.png'), join(DOCS, 'web-app.png'));
+  await pa.screenshot({ path: join(DOCS, 'web-app.png') });
+  await pa.evaluate(() => (document.documentElement.dataset.theme = 'dark'));
+  await sleep(300);
+  await pa.screenshot({ path: join(DOCS, 'web-app-dark.png') });
+  await pa.evaluate(() => (document.documentElement.dataset.theme = 'light'));
   await pa.setViewport({ width: 390, height: 844, deviceScaleFactor: 2 });
   await sleep(800);
   await pa.screenshot({ path: join(DOCS, 'web-phone.png') });
 
   const l = await a.newPage();
+  await l.emulateMediaFeatures([{ name: 'prefers-color-scheme', value: 'light' }]);
   await l.setViewport({ width: 1280, height: 800, deviceScaleFactor: 2 });
   await l.goto(`${SITE}/`);
   await sleep(1200);
   await l.bringToFront();
   await l.screenshot({ path: join(DOCS, 'landing.png') });
+  await l.evaluate(() => (document.documentElement.dataset.theme = 'dark'));
+  await sleep(300);
+  await l.screenshot({ path: join(DOCS, 'landing-dark.png') });
 } finally {
   await a.close();
   await b.close();

@@ -1,0 +1,3 @@
+# Clean URLs: the site is one React app. Old .html links still work.
+/app.html  /app  301
+/*         /index.html  200

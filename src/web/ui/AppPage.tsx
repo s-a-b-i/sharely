@@ -1,9 +1,10 @@
-import { ArrowLeft, Settings as Cog } from 'lucide-react';
+import { ArrowLeft, Info, Settings as Cog } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { formatCode, normalizeCode } from '../../core/codes';
+import { formatBytes } from '../../core/format';
 import type { OutItem } from '../../core/engine';
 import { useClient, useEngineState } from '../../ui/client';
-import { Logo, StatusChip } from './bits';
+import { Logo, StatusChip, ThemeToggle } from './bits';
 import { IconButton, Panel, TextButton } from './components';
 import { ConnectFirst, DeviceList, PairRequests, ThisDevice } from './Devices';
 import { SendPanel } from './Send';
@@ -11,14 +12,36 @@ import { SettingsPanel } from './SettingsPanel';
 import { SharedTray } from './SharedTray';
 import { Requests, TransferList } from './Transfers';
 
+/** Sticky header shared by the app and the home page (same height and width as DoItAll). */
+export function SiteHeader({ children, home }: { children?: React.ReactNode; home: () => void }) {
+  return (
+    <header className="sticky top-0 z-40 border-b border-line bg-page/90 backdrop-blur-md">
+      <div className="wrap flex h-16 items-center gap-6">
+        <a
+          href="/"
+          onClick={(e) => {
+            e.preventDefault();
+            home();
+          }}
+          aria-label="Sharely home"
+          className="rounded-lg"
+        >
+          <Logo size="lg" />
+        </a>
+        <div className="ml-auto flex items-center gap-2.5">{children}</div>
+      </div>
+    </header>
+  );
+}
+
 /**
  * The website's app page. Wide screens: Send (8 columns) with Devices and This device beside it (4 columns),
  * Activity across the full width below. Phones: one column in the order Send, Activity, Devices, This device.
  */
-export function AppPage({ invite, shared }: { initialTo?: string; invite?: string; shared?: { items: OutItem[]; text: string } | null }) {
+export function AppPage({ invite, shared, initialFiles, home }: { invite?: string; shared?: { items: OutItem[]; text: string } | null; initialFiles?: OutItem[]; home: () => void }) {
   const client = useClient();
   const state = useEngineState();
-  const [view, setView] = useState<'home' | 'settings'>(location.hash === '#settings' ? 'settings' : 'home');
+  const [view, setView] = useState<'home' | 'settings'>('home');
   const [banner, setBanner] = useState('');
   const [dismissed, setDismissed] = useState<typeof shared>(null);
   const tray = shared && shared !== dismissed ? shared : null;
@@ -43,43 +66,31 @@ export function AppPage({ invite, shared }: { initialTo?: string; invite?: strin
     document.title = pending ? `(${pending}) Sharely` : active && active.total ? `${Math.floor((active.done / active.total) * 100)}% Sharely` : 'Sharely';
   }, [state]);
 
-  if (!state) {
-    return (
-      <main className="grid min-h-screen place-items-center bg-gray-50">
-        <Logo size="lg" />
-      </main>
-    );
-  }
-
-  const paired = state.devices.some((d) => d.paired);
-  const hasAlerts = !!banner || !!tray || state.transfers.some((t) => t.status === 'requested') || state.devices.some((d) => !d.paired && d.online);
+  const paired = !!state?.devices.some((d) => d.paired);
+  const hasAlerts = !!state && (!!banner || !!tray || state.transfers.some((t) => t.status === 'requested') || state.devices.some((d) => !d.paired && d.online));
 
   return (
-    <div className="min-h-screen bg-gray-50">
-      <header className="border-b border-gray-200 bg-white">
-        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
-          <div className="flex items-center gap-4">
-            <a href="./" aria-label="Sharely home" className="rounded-lg">
-              <Logo size="lg" />
-            </a>
-            <StatusChip me={state.me} />
-          </div>
-          {view === 'home' ? (
-            <IconButton label="Settings" className="h-10 w-10" onClick={() => setView('settings')}>
-              <Cog size={17} strokeWidth={2} />
-            </IconButton>
-          ) : (
-            <IconButton label="Back" className="h-10 w-10" onClick={() => setView('home')}>
-              <ArrowLeft size={17} strokeWidth={2} />
-            </IconButton>
-          )}
-        </div>
-      </header>
+    <div className="min-h-screen bg-alt dark:bg-page">
+      <SiteHeader home={home}>
+        {state && <StatusChip me={state.me} />}
+        <ThemeToggle />
+        {view === 'home' ? (
+          <IconButton label="Settings" onClick={() => setView('settings')}>
+            <Cog size={17} strokeWidth={2} />
+          </IconButton>
+        ) : (
+          <IconButton label="Back" onClick={() => setView('home')}>
+            <ArrowLeft size={17} strokeWidth={2} />
+          </IconButton>
+        )}
+      </SiteHeader>
 
-      <main className="mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
-        {view === 'settings' ? (
+      <main className="wrap py-6 sm:py-8">
+        {!state ? (
+          <div className="grid min-h-[60vh] place-items-center text-muted">Starting…</div>
+        ) : view === 'settings' ? (
           <div className="mx-auto max-w-2xl">
-            <h1 className="mb-6 text-3xl font-extrabold tracking-[-0.03em]">Settings</h1>
+            <h1 className="mb-6 text-[2rem] font-extrabold tracking-[-0.035em]">Settings</h1>
             <SettingsPanel state={state} />
           </div>
         ) : (
@@ -89,7 +100,7 @@ export function AppPage({ invite, shared }: { initialTo?: string; invite?: strin
                 {banner && (
                   <Panel className="!p-4">
                     <div className="flex items-center justify-between gap-3">
-                      <span className="text-sm text-gray-800">{banner}</span>
+                      <span className="text-[15px] text-fg">{banner}</span>
                       <TextButton onClick={() => setBanner('')}>OK</TextButton>
                     </div>
                   </Panel>
@@ -102,7 +113,7 @@ export function AppPage({ invite, shared }: { initialTo?: string; invite?: strin
             {paired ? (
               <>
                 <div className="min-w-0 lg:col-span-8">
-                  <SendPanel state={state} />
+                  <SendPanel state={state} initialFiles={initialFiles} />
                 </div>
                 <div className="order-last min-w-0 space-y-6 lg:order-none lg:col-span-4">
                   <DeviceList state={state} />
@@ -114,6 +125,16 @@ export function AppPage({ invite, shared }: { initialTo?: string; invite?: strin
               </>
             ) : (
               <>
+                {initialFiles && initialFiles.length > 0 && (
+                  <Panel className="!p-4 lg:col-span-12" tone="attention">
+                    <p className="text-[15px] text-fg">
+                      <span className="font-bold">
+                        {initialFiles.length === 1 ? initialFiles[0]?.file.name : `${initialFiles.length} files`} ({formatBytes(initialFiles.reduce((a, i) => a + i.file.size, 0))})
+                      </span>{' '}
+                      {initialFiles.length === 1 ? 'is' : 'are'} ready to send. Connect a device below and {initialFiles.length === 1 ? 'it appears' : 'they appear'} in Send.
+                    </p>
+                  </Panel>
+                )}
                 <ConnectFirst state={state} />
                 {state.transfers.length > 0 && (
                   <div className="min-w-0 lg:col-span-12">
@@ -122,7 +143,10 @@ export function AppPage({ invite, shared }: { initialTo?: string; invite?: strin
                 )}
               </>
             )}
-            <p className="text-sm leading-relaxed text-gray-500 lg:col-span-12">Keep this page open while files are moving. They go straight between your devices and are never uploaded anywhere.</p>
+            <p className="flex items-start gap-2 text-sm leading-relaxed text-muted lg:col-span-12">
+              <Info size={16} strokeWidth={2} className="mt-0.5 shrink-0" />
+              Keep this page open while files are moving. They go straight between your devices and are never uploaded anywhere.
+            </p>
           </div>
         )}
       </main>

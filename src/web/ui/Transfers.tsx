@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowUp, Download, ExternalLink, FileText, Link2, RotateCcw, Trash2, X } from 'lucide-react';
+import { Activity, ArrowDown, ArrowUp, Download, ExternalLink, FileText, Link2, RotateCcw, Trash2, X } from 'lucide-react';
 import { useState } from 'react';
 import { formatBytes, formatEta, formatSpeed, isUrl, timeAgo } from '../../core/format';
 import type { EngineState, Transfer } from '../../core/types';
@@ -53,7 +53,7 @@ function KindIcon({ t }: { t: Transfer }) {
     ) : (
       <ArrowUp size={17} strokeWidth={1.8} />
     );
-  return <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-gray-100 text-gray-600">{icon}</span>;
+  return <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl border border-line bg-alt text-muted">{icon}</span>;
 }
 
 /** One transfer as a tile in the activity grid. */
@@ -66,11 +66,11 @@ function ActivityTile({ t }: { t: Transfer }) {
   const line = statusLine(t);
   const link = t.kind === 'text' && isUrl(t.text ?? '');
   return (
-    <li className="flex min-w-0 flex-col rounded-xl border border-gray-200 bg-white p-4">
+    <li className="flex min-w-0 flex-col rounded-2xl border border-line bg-surface p-4">
       <div className="flex items-start gap-3">
         <KindIcon t={t} />
         <div className="min-w-0 flex-1">
-          <div className="truncate text-sm font-semibold text-gray-900" title={transferTitle(t)}>
+          <div className="truncate text-[15px] font-bold text-fg" title={transferTitle(t)}>
             {transferTitle(t)}
           </div>
           <div className="truncate">
@@ -82,7 +82,7 @@ function ActivityTile({ t }: { t: Transfer }) {
       {(t.status === 'active' || t.status === 'paused') && t.kind === 'files' && (
         <div className="mt-3">
           <ProgressBar value={t.total ? t.done / t.total : 1} tone={t.status === 'paused' ? 'muted' : 'violet'} />
-          <div className="mt-1.5 text-xs text-gray-500">
+          <div className="mt-1.5 text-xs text-muted">
             {formatBytes(t.done)} of {formatBytes(t.total)}
             {t.status === 'active' && t.speed > 0 && `, ${formatSpeed(t.speed)}, ${formatEta(t.total - t.done, t.speed) || 'almost done'}`}
           </div>
@@ -90,11 +90,11 @@ function ActivityTile({ t }: { t: Transfer }) {
       )}
       {(t.status === 'offered' || t.status === 'queued') && <ProgressBar className="mt-3" value={-1} tone="muted" />}
       {t.kind === 'text' && t.status === 'done' && !link && (t.text ?? '').length > 80 && (
-        <p className="mt-3 line-clamp-4 whitespace-pre-wrap break-words rounded-lg bg-gray-50 p-3 text-sm text-gray-800">{t.text}</p>
+        <p className="mt-3 line-clamp-4 whitespace-pre-wrap break-words rounded-lg bg-alt p-3 text-sm text-fg">{t.text}</p>
       )}
 
       <div className="mt-auto flex items-center gap-2 pt-4">
-        {t.kind === 'files' && <span className="mr-auto text-xs text-gray-500">{n > 1 ? `${n} files, ` : ''}{formatBytes(t.total)}</span>}
+        {t.kind === 'files' && <span className="mr-auto text-xs text-muted">{n > 1 ? `${n} files, ` : ''}{formatBytes(t.total)}</span>}
         {t.kind === 'text' && <span className="mr-auto" />}
         {t.kind === 'files' && n > 1 && (
           <TextButton className="text-xs" onClick={() => setOpen((o) => !o)}>
@@ -131,7 +131,7 @@ function ActivityTile({ t }: { t: Transfer }) {
             type="button"
             aria-label="Remove from list"
             title="Remove from list"
-            className="grid h-9 w-9 place-items-center rounded-lg text-gray-400 hover:bg-gray-100 hover:text-gray-700"
+            className="grid h-9 w-9 place-items-center rounded-lg text-muted hover:bg-alt hover:text-fg"
             onClick={() => void client.call('removeTransfer', t.id)}
           >
             <Trash2 size={15} strokeWidth={1.8} />
@@ -140,14 +140,14 @@ function ActivityTile({ t }: { t: Transfer }) {
       </div>
 
       {open && (
-        <ul className="mt-3 max-h-48 divide-y divide-gray-100 overflow-auto rounded-lg border border-gray-200 px-3">
+        <ul className="mt-3 max-h-48 divide-y divide-line overflow-auto rounded-lg border border-line px-3">
           {t.files.map((f, i) => (
             <li key={i} className="flex items-center justify-between gap-3 py-2 text-xs">
-              <span className="truncate text-gray-800">
+              <span className="truncate text-fg">
                 {f.dir ? `${f.dir}/` : ''}
                 {f.name}
               </span>
-              <span className="flex shrink-0 items-center gap-3 text-gray-500">
+              <span className="flex shrink-0 items-center gap-3 text-muted">
                 {formatBytes(f.size)}
                 {t.direction === 'in' && t.status === 'done' && (
                   <TextButton className="text-xs" onClick={() => client.openFile(t, i, false)}>
@@ -157,7 +157,7 @@ function ActivityTile({ t }: { t: Transfer }) {
               </span>
             </li>
           ))}
-          {n > t.files.length && <li className="py-2 text-xs text-gray-500">and {n - t.files.length} more</li>}
+          {n > t.files.length && <li className="py-2 text-xs text-muted">and {n - t.files.length} more</li>}
         </ul>
       )}
     </li>
@@ -178,16 +178,16 @@ export function Requests({ state }: { state: EngineState }) {
           <Panel key={t.id} tone="attention" className="!p-4">
             <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
               <div className="min-w-0 flex-1">
-                <div className="text-sm font-semibold text-gray-900">
+                <div className="text-sm font-semibold text-fg">
                   {t.peerName} wants to send you {what}
                 </div>
-                <div className="mt-0.5 text-xs text-gray-500">
+                <div className="mt-0.5 text-xs text-muted">
                   {t.kind === 'files' ? formatBytes(t.total) : 'You see it after you accept.'}
                   {!known && ' This device is not in your list.'}
                 </div>
               </div>
               <div className="flex flex-wrap items-center gap-2.5">
-                <TextButton className="text-gray-500" onClick={() => void client.call('respond', t.id, false, false)}>
+                <TextButton className="text-muted" onClick={() => void client.call('respond', t.id, false, false)}>
                   Decline
                 </TextButton>
                 {!known && <Button onClick={() => void client.call('respond', t.id, true, true)}>Accept and add device</Button>}
@@ -210,7 +210,7 @@ export function TransferList({ state, limit = 24 }: { state: EngineState; limit?
   const shown = list.slice(0, limit);
   const finished = list.filter((t) => !isActive(t)).length;
   return (
-    <Panel title="Activity" action={finished > 0 ? <TextButton className="text-gray-500" onClick={() => void client.call('clearHistory')}>Clear finished</TextButton> : undefined}>
+    <Panel icon={<Activity size={22} strokeWidth={2} />} title="Activity" subtitle="Files, links and text you send or receive" action={finished > 0 ? <TextButton className="text-muted" onClick={() => void client.call('clearHistory')}>Clear finished</TextButton> : undefined}>
       {shown.length ? (
         <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
           {shown.map((t) => (
@@ -218,7 +218,7 @@ export function TransferList({ state, limit = 24 }: { state: EngineState; limit?
           ))}
         </ul>
       ) : (
-        <Hint>Files, links and text you send or receive show up here.</Hint>
+        <Hint>Nothing yet. What you send or receive appears here.</Hint>
       )}
       {list.length > limit && <Hint className="mt-3 text-xs">{list.length - limit} older items are not shown.</Hint>}
     </Panel>

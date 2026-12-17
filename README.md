@@ -114,13 +114,20 @@ sequenceDiagram
 
 <img src="docs/images/web-app.png" alt="The web app on a computer: picked files as tiles with per-file progress, devices and this device's code beside them" width="900" />
 
-| File | Purpose |
+One React app with clean routes (no `.html` in the address):
+
+| Route or file | Purpose |
 |---|---|
-| `index.html` | Landing page: features, how it works, download, FAQ |
-| `app.html` | The web app, with the engine running in the page |
+| `/` | Home page: drop area (files picked there open in the app), how it works, features, download, questions |
+| `/app` | The web app. Its code (engine, PeerJS) is a separate chunk, loaded when `/app` opens or in the background once the home page is idle |
+| `_redirects` | Netlify: `/app` and every other route serve `index.html`; old `/app.html` links redirect to `/app` |
 | `sharely-extension.zip` | The packaged extension, offered as a download |
 | `sw.js`, `manifest.webmanifest` | Home-screen install, offline shell, Android share target |
 | `_headers` | Cache rules for Netlify and Cloudflare Pages |
+
+**Light and dark.** The sun/moon button switches themes; the first visit follows the system setting. Colours are CSS variables in `src/web/web.css`.
+
+**One tab at a time.** All tabs of the site share one device code, so one tab runs Sharely and any other tab offers "Use Sharely in this tab". Closing or reloading the page releases the code at once.
 
 **Phones.** On the website, a device's QR code links to the site itself (`https://your-site/#c=CODE`); scanning it opens the app and adds that device. Once installed on Android, Sharely is listed in the share menu of every app. During a transfer the page holds a screen wake lock, because mobile browsers pause pages when the screen turns off. The page still has to stay open until the transfer finishes.
 
@@ -160,7 +167,7 @@ Then enter the site address in the extension under **Settings → Your Sharely w
 
 **Stack:** TypeScript, React 19, Tailwind CSS 3, Vite, PeerJS, `qrcode`, `lucide-react`.
 
-**Design.** The extension (`src/ui`) keeps the flat look of Social Float and Social Download: plain cards and text, with the 3D style (ink outline, hard shadow, press-down) only on buttons. The website (`src/web/ui`) has its own UI: Plus Jakarta Sans with heavy, tightly spaced headings, white panels on a 12-column grid, files shown as thumbnail tiles, and hairline-divided grids on the home page (the same family as DoItAll). Violet (`#6C4CF5`) is the accent in both.
+**Design.** The extension (`src/ui`) keeps the flat look of Social Float and Social Download: plain cards and text, with the 3D style (ink outline, hard shadow, press-down) only on buttons. The website (`src/web/ui`) has its own UI in the DoItAll style: Plus Jakarta Sans with heavy, tightly spaced headings, glossy tactile 3D buttons and raised text boxes, panels with icon headers on a 12-column grid, files shown as thumbnail tiles, hairline-divided grids on the home page, and a dark mode. Violet (`#6C4CF5`) is the accent in both.
 
 ## Project layout
 
@@ -181,6 +188,7 @@ docs/images/   README images (node scripts/readme-shots.mjs for the extension, n
 
 - **`npm test`**: unit tests for device codes, safe file names (no `..` path escapes, no Windows reserved names), size formatting and protocol helpers.
 - **`npm run e2e`**: starts two separate Chrome for Testing instances with the built extension. They pair through the UI, B closes its Sharely page, A sends a 2.2 GB file, and the copy in B's `Downloads/Sharely` is compared with the original by SHA-256. B then sends a link back. `SHARELY_E2E_MB=200` uses a smaller file; `SHARELY_E2E_HEADFUL=1` shows the windows.
+- **`npm run e2e:tabs`**: two tabs in one browser (the second offers to take over, takeover works, a reload reconnects in about a second) and the home page drop area opening the app with the picked file. Needs `npm run preview:web` running.
 - **`npm run e2e:web`**: serves the website, opens it in a phone-sized browser next to the extension, pairs them through the UI and sends a file in each direction, each checked by SHA-256.
 
 The end-to-end tests use the public PeerJS server, so they need an internet connection.

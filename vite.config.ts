@@ -31,7 +31,8 @@ export default defineConfig(({ mode }) => {
     return {
       define,
       root: resolve(root, 'src/web'),
-      base: './',
+      // Absolute asset paths: the same index.html serves "/" and "/app".
+      base: '/',
       publicDir: resolve(root, 'src/web/public'),
       plugins: [react()],
       server: { port: 5199 },
@@ -39,7 +40,6 @@ export default defineConfig(({ mode }) => {
         outDir: resolve(root, 'dist-web'),
         emptyOutDir: true,
         target: 'es2022',
-        rollupOptions: { input: { index: resolve(root, 'src/web/index.html'), app: resolve(root, 'src/web/app.html') } as Record<string, string> },
       },
     };
   }

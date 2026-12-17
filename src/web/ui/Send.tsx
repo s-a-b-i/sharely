@@ -1,4 +1,4 @@
-import { Check, File as FileIcon, FilePlus2, FolderUp, Loader2, Plus, Send as SendIcon, X } from 'lucide-react';
+import { Check, File as FileIcon, FilePlus2, FileText, Film, FolderUp, Image as ImageIcon, Link2, Loader2, Plus, Send as SendIcon, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { OutItem } from '../../core/engine';
 import { formatBytes, formatEta, formatSpeed } from '../../core/format';
@@ -6,13 +6,32 @@ import type { EngineState, Transfer } from '../../core/types';
 import { useClient } from '../../ui/client';
 import { itemsFromDrop, itemsFromInput, textFromDrop } from '../../ui/files';
 import { DeviceIcon, deviceLabel } from './bits';
-import { Button, FOCUS, Hint, IconButton, INPUT, Panel, PrimaryButton, ProgressBar, TextButton } from './components';
+import { Button, FOCUS, Hint, IconButton, Panel, PrimaryButton, ProgressBar, TextButton } from './components';
 
 // iPhones and iPads cannot pick folders from a web page.
 const IOS = typeof navigator !== 'undefined' && (/iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1));
 const keyOf = (i: OutItem) => `${i.dir}/${i.file.name}|${i.file.size}|${i.file.lastModified}`;
 const ext = (name: string) => (/\.([a-z0-9]{1,5})$/i.exec(name)?.[1] ?? '').toUpperCase();
 const ACTIVE = ['queued', 'offered', 'active', 'paused'];
+
+/** Three file cards (photo, video, document) above the drop text, like the DoItAll drop area. */
+function DropArt({ over }: { over: boolean }) {
+  const card = 'absolute top-3 grid h-[84px] w-[66px] place-items-center rounded-[10px] border border-line bg-surface';
+  const shadow = { boxShadow: '0 2px 0 var(--border-strong), 0 8px 18px rgb(17 24 39 / 0.08)' };
+  return (
+    <div className="relative mb-5 h-[108px] w-[150px]" aria-hidden="true">
+      <span className={`${card} left-0 -rotate-[8deg] text-emerald-500`} style={shadow}>
+        <ImageIcon size={24} strokeWidth={1.8} />
+      </span>
+      <span className={`${card} right-0 rotate-[8deg] text-rose-500`} style={shadow}>
+        <FileText size={24} strokeWidth={1.8} />
+      </span>
+      <span className={`${card} left-[42px] !top-0 z-10 text-primary transition-transform ${over ? '-translate-y-1.5' : ''}`} style={shadow}>
+        <Film size={24} strokeWidth={1.8} />
+      </span>
+    </div>
+  );
+}
 
 /** Square preview: the picture or the video's first frame; the file type for anything else. */
 function Preview({ file, name, type }: { file?: File; name: string; type: string }) {
@@ -27,10 +46,10 @@ function Preview({ file, name, type }: { file?: File; name: string; type: string
     return () => URL.revokeObjectURL(u);
   }, [file, kind]);
   return (
-    <div className="absolute inset-0 grid place-items-center bg-gray-100 text-gray-400">
+    <div className="absolute inset-0 grid place-items-center bg-alt text-muted">
       <div className="flex flex-col items-center gap-1">
         <FileIcon size={22} strokeWidth={1.6} />
-        {ext(name) && <span className="text-[10px] font-semibold tracking-wide text-gray-500">{ext(name)}</span>}
+        {ext(name) && <span className="text-[10px] font-semibold tracking-wide text-muted">{ext(name)}</span>}
       </div>
       {file && kind === 'image' && <img ref={ref} alt="" className="absolute inset-0 h-full w-full object-cover" />}
       {file && kind === 'video' && <video ref={ref} muted playsInline preload="metadata" className="absolute inset-0 h-full w-full object-cover" />}
@@ -41,14 +60,14 @@ function Preview({ file, name, type }: { file?: File; name: string; type: string
 function Tile({ file, name, size, type, progress, state, onRemove }: { file?: File; name: string; size: number; type: string; progress?: number; state?: 'next' | 'moving' | 'done' | 'stopped'; onRemove?: () => void }) {
   return (
     <li className="min-w-0">
-      <div className="relative aspect-square overflow-hidden rounded-xl border border-gray-200">
+      <div className="relative aspect-square overflow-hidden rounded-xl border border-line">
         <Preview file={file} name={name} type={type} />
         {state === 'done' && (
           <span className="absolute right-1.5 top-1.5 grid h-6 w-6 place-items-center rounded-full bg-emerald-500 text-white" aria-label="Sent">
             <Check size={14} strokeWidth={3} />
           </span>
         )}
-        {state === 'next' && <span className="absolute inset-0 bg-white/40" aria-hidden="true" />}
+        {state === 'next' && <span className="absolute inset-0 bg-surface/40" aria-hidden="true" />}
         {onRemove && (
           <button
             type="button"
@@ -60,15 +79,15 @@ function Tile({ file, name, size, type, progress, state, onRemove }: { file?: Fi
           </button>
         )}
         {state === 'moving' && progress !== undefined && (
-          <div className="absolute inset-x-0 bottom-0 bg-white/90 p-1.5">
+          <div className="absolute inset-x-0 bottom-0 bg-surface/90 p-1.5">
             <ProgressBar value={progress} />
           </div>
         )}
       </div>
-      <div className="mt-1.5 truncate text-xs font-medium text-gray-900" title={name}>
+      <div className="mt-1.5 truncate text-xs font-medium text-fg" title={name}>
         {name}
       </div>
-      <div className="text-[11px] text-gray-500">
+      <div className="text-[11px] text-muted">
         {state === 'moving' && progress !== undefined ? `${Math.floor(progress * 100)}% of ${formatBytes(size)}` : state === 'next' ? `Up next, ${formatBytes(size)}` : state === 'stopped' ? 'Not sent' : formatBytes(size)}
       </div>
     </li>
@@ -95,17 +114,17 @@ function Outgoing({ t, files }: { t: Transfer; files?: OutItem[] }) {
               ? 'Paused until the connection is back'
               : t.error || 'Not sent';
   return (
-    <div className="rounded-xl border border-gray-200 p-4">
+    <div className="rounded-xl border border-line p-4">
       <div className="flex items-center gap-3">
         {finished ? (
-          t.status === 'done' ? <Check size={18} strokeWidth={2.5} className="shrink-0 text-emerald-600" /> : <X size={18} strokeWidth={2.5} className="shrink-0 text-red-600" />
+          t.status === 'done' ? <Check size={18} strokeWidth={2.5} className="shrink-0 text-emerald-600 dark:text-emerald-400" /> : <X size={18} strokeWidth={2.5} className="shrink-0 text-red-600 dark:text-red-400" />
         ) : (
-          <Loader2 size={18} strokeWidth={2.2} className="shrink-0 animate-spin text-violet" />
+          <Loader2 size={18} strokeWidth={2.2} className="shrink-0 animate-spin text-primary" />
         )}
         <div className="min-w-0 flex-1">
-          <div className={`truncate text-sm font-semibold ${t.status === 'failed' ? 'text-red-600' : 'text-gray-900'}`}>{head}</div>
+          <div className={`truncate text-sm font-semibold ${t.status === 'failed' ? 'text-red-600 dark:text-red-400' : 'text-fg'}`}>{head}</div>
           {(t.status === 'active' || t.status === 'paused') && (
-            <div className="truncate text-xs text-gray-500">
+            <div className="truncate text-xs text-muted">
               {formatBytes(t.done)} of {formatBytes(t.total)}
               {t.speed > 0 && `, ${formatSpeed(t.speed)}`}
               {t.speed > 0 && formatEta(t.total - t.done, t.speed) && `, ${formatEta(t.total - t.done, t.speed)}`}
@@ -131,14 +150,15 @@ function Outgoing({ t, files }: { t: Transfer; files?: OutItem[] }) {
   );
 }
 
-export function SendPanel({ state, initialTo }: { state: EngineState; initialTo?: string }) {
+export function SendPanel({ state, initialTo, initialFiles }: { state: EngineState; initialTo?: string; initialFiles?: OutItem[] }) {
   const client = useClient();
   const targets = state.devices.filter((d) => d.paired || d.online);
   const [to, setTo] = useState<string>(initialTo ?? '');
   const [text, setText] = useState('');
   const [over, setOver] = useState(false);
   const [note, setNote] = useState('');
-  const [staged, setStaged] = useState<OutItem[]>([]);
+  // Files picked on the home page arrive here already listed.
+  const [staged, setStaged] = useState<OutItem[]>(() => initialFiles ?? []);
   const [picking, setPicking] = useState(false);
   const [sending, setSending] = useState(false);
   const [sent, setSent] = useState<Record<string, OutItem[]>>({});
@@ -215,11 +235,14 @@ export function SendPanel({ state, initialTo }: { state: EngineState; initialTo?
               role="radio"
               aria-checked={on}
               onClick={() => setTo(d.code)}
-              className={`flex items-center gap-2 rounded-full border px-3.5 py-1.5 text-sm font-medium transition ${FOCUS} ${on ? 'border-violet bg-violet text-white' : 'border-gray-300 text-gray-800 hover:bg-gray-50'}`}
+              className={`flex items-center gap-2 rounded-full border px-3.5 py-2 text-sm font-semibold transition ${FOCUS} ${on ? 'border-primary bg-primary-soft text-fg' : 'border-line text-muted hover:bg-alt hover:text-fg'}`}
             >
-              <DeviceIcon platform={d.platform} size={15} />
+              <DeviceIcon platform={d.platform} size={16} />
               <span>{deviceLabel(d)}</span>
-              {!d.online && <span className={`text-xs font-normal ${on ? 'text-white/80' : 'text-gray-500'}`}>offline</span>}
+              <span className={`inline-flex items-center gap-1 text-xs font-semibold ${d.online ? 'text-emerald-600 dark:text-emerald-400' : 'text-muted'}`}>
+                <span aria-hidden="true" className={`h-1.5 w-1.5 rounded-full ${d.online ? 'bg-emerald-500' : 'bg-line-strong'}`} />
+                {d.online ? 'Online' : 'Offline'}
+              </span>
             </button>
           );
         })}
@@ -227,7 +250,7 @@ export function SendPanel({ state, initialTo }: { state: EngineState; initialTo?
     ) : undefined;
 
   return (
-    <Panel title="Send" action={devicePicker}>
+    <Panel icon={<SendIcon size={22} strokeWidth={2} />} title="Send" subtitle="Share files, folders or a link with your devices" action={devicePicker}>
       <div
         onDragOver={(e) => {
           e.preventDefault();
@@ -244,12 +267,12 @@ export function SendPanel({ state, initialTo }: { state: EngineState; initialTo?
             if (t) setText(t);
           }
         }}
-        className={`rounded-xl border-2 border-dashed transition ${over ? 'border-violet bg-violet/[0.05]' : 'border-gray-300'} ${staged.length ? 'p-4' : 'px-5 py-10 text-center sm:py-14'}`}
+        className={`rounded-2xl border-2 border-dashed transition ${over ? 'border-primary bg-primary-soft' : 'border-line-strong bg-alt'} ${staged.length ? 'p-4 sm:p-5' : 'flex min-h-[300px] flex-col items-center justify-center px-5 py-10 text-center'}`}
       >
         {picking && !staged.length ? (
           <div className="flex flex-col items-center" role="status">
-            <Loader2 size={30} strokeWidth={2} className="animate-spin text-violet" />
-            <div className="mt-3 text-base font-semibold text-gray-900">Waiting for your files</div>
+            <Loader2 size={30} strokeWidth={2} className="animate-spin text-primary" />
+            <div className="mt-3 text-base font-semibold text-fg">Waiting for your files</div>
             <Hint className="mt-1 max-w-sm text-sm">
               {IOS ? 'iOS is preparing the videos you picked. Long or iCloud videos can take minutes; they appear here as soon as iOS hands them over.' : 'Choose files in the window that opened.'}
             </Hint>
@@ -257,14 +280,14 @@ export function SendPanel({ state, initialTo }: { state: EngineState; initialTo?
         ) : staged.length ? (
           <>
             <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-              <div className="text-sm font-semibold text-gray-900">
+              <div className="text-sm font-semibold text-fg">
                 {staged.length} file{staged.length === 1 ? '' : 's'}, {formatBytes(total)}
               </div>
               <div className="flex items-center gap-5">
                 <TextButton className="inline-flex items-center gap-1" onClick={() => openPicker(fileRef.current)}>
                   <Plus size={15} strokeWidth={2.2} /> Add more
                 </TextButton>
-                <TextButton className="text-gray-500" onClick={() => setStaged([])}>
+                <TextButton className="text-muted" onClick={() => setStaged([])}>
                   Clear
                 </TextButton>
               </div>
@@ -282,10 +305,10 @@ export function SendPanel({ state, initialTo }: { state: EngineState; initialTo?
               ))}
               {picking && (
                 <li className="min-w-0" role="status">
-                  <div className="grid aspect-square place-items-center rounded-xl border border-dashed border-gray-300 text-violet">
+                  <div className="grid aspect-square place-items-center rounded-xl border border-dashed border-line-strong text-primary">
                     <Loader2 size={20} className="animate-spin" />
                   </div>
-                  <div className="mt-1.5 text-xs text-gray-500">Waiting for more</div>
+                  <div className="mt-1.5 text-xs text-muted">Waiting for more</div>
                 </li>
               )}
             </ul>
@@ -299,14 +322,15 @@ export function SendPanel({ state, initialTo }: { state: EngineState; initialTo?
           </>
         ) : (
           <>
-            <div className="text-lg font-bold tracking-[-0.02em] text-gray-900">{IOS ? 'Choose photos, videos or any file' : 'Drop files or folders here'}</div>
-            <Hint className="mt-1">Any type and any size. Files go straight to the other device.</Hint>
-            <div className="mt-5 flex flex-wrap justify-center gap-3">
-              <Button tone="violet" onClick={() => openPicker(fileRef.current)} disabled={!target} className="h-11 px-4 text-[15px]">
+            <DropArt over={over} />
+            <div className="text-[1.35rem] font-extrabold tracking-[-0.025em] text-fg">{IOS ? 'Choose photos, videos or any file' : 'Drop files or folders here'}</div>
+            <Hint className="mt-1.5">Any type and any size. Files go straight to the other device.</Hint>
+            <div className="mt-6 flex flex-wrap justify-center gap-3">
+              <Button tone="violet" onClick={() => openPicker(fileRef.current)} disabled={!target} className="!h-11 !px-5 !text-[0.95rem]">
                 <FilePlus2 size={16} strokeWidth={2} /> Choose files
               </Button>
               {!IOS && (
-                <Button onClick={() => openPicker(dirRef.current)} disabled={!target} className="h-11 px-4 text-[15px]">
+                <Button onClick={() => openPicker(dirRef.current)} disabled={!target} className="!h-11 !px-5 !text-[0.95rem]">
                   <FolderUp size={16} strokeWidth={2} /> Choose a folder
                 </Button>
               )}
@@ -337,17 +361,17 @@ export function SendPanel({ state, initialTo }: { state: EngineState; initialTo?
       </div>
 
       {IOS && !staged.length && !picking && (
-        <div className="mt-4 rounded-xl bg-gray-50 p-4 text-sm leading-relaxed text-gray-600">
-          <span className="font-semibold text-gray-900">Sending videos from an iPhone.</span> When you pick from Photos, iOS prepares every video before Sharely receives it, which can take a few minutes for long or iCloud videos. For the fastest start and the original quality, save the videos to the Files app, then tap Choose files and pick Choose File (or Browse).
+        <div className="mt-4 rounded-xl bg-alt p-4 text-sm leading-relaxed text-muted">
+          <span className="font-semibold text-fg">Sending videos from an iPhone.</span> When you pick from Photos, iOS prepares every video before Sharely receives it, which can take a few minutes for long or iCloud videos. For the fastest start and the original quality, save the videos to the Files app, then tap Choose files and pick Choose File (or Browse).
         </div>
       )}
 
       {outgoing.length > 0 && (
         <div className="mt-6 space-y-3">
           <div className="flex items-center justify-between">
-            <h3 className="text-sm font-semibold text-gray-900">{allFinished ? 'Finished' : 'Sending now'}</h3>
+            <h3 className="text-sm font-semibold text-fg">{allFinished ? 'Finished' : 'Sending now'}</h3>
             {allFinished && (
-              <TextButton className="text-gray-500" onClick={() => setSent({})}>
+              <TextButton className="text-muted" onClick={() => setSent({})}>
                 Hide
               </TextButton>
             )}
@@ -359,13 +383,15 @@ export function SendPanel({ state, initialTo }: { state: EngineState; initialTo?
       )}
 
       <form
-        className="mt-6 flex gap-2 border-t border-gray-100 pt-5"
+        className="mt-5 flex items-stretch gap-3"
         onSubmit={(e) => {
           e.preventDefault();
           void sendText();
         }}
       >
-        <textarea
+        <label className="field flex min-h-[48px] flex-1 items-center gap-2.5 !px-4">
+          <Link2 size={18} strokeWidth={2} className="shrink-0 text-muted" aria-hidden="true" />
+          <textarea
           value={text}
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => {
@@ -374,11 +400,12 @@ export function SendPanel({ state, initialTo }: { state: EngineState; initialTo?
           rows={1}
           placeholder="Or paste a link or some text"
           aria-label="Text or link to send"
-          className={`min-h-[2.75rem] flex-1 resize-y py-2.5 ${INPUT}`}
+          className="max-h-40 min-h-[24px] flex-1 resize-none bg-transparent py-3 text-[0.97rem] text-fg outline-none placeholder:text-muted"
         />
-        <Button tone="violet" type="submit" disabled={!target || !text.trim()} className="!h-auto self-stretch px-4">
-          Send
-        </Button>
+        </label>
+        <button type="submit" disabled={!target || !text.trim()} className={`btn btn-primary !h-auto min-h-[48px] ${FOCUS}`}>
+          <SendIcon size={16} strokeWidth={2} /> Send
+        </button>
       </form>
       {note && <Hint className="mt-2 text-xs">{note}</Hint>}
     </Panel>

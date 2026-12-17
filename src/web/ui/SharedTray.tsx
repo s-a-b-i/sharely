@@ -27,12 +27,12 @@ export function SharedTray({ state, items, text, onDone }: { state: EngineState;
     <Panel tone="attention" className="p-4">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <div className="text-sm font-medium text-gray-900">
+          <div className="text-sm font-medium text-fg">
             {items.length ? `Send ${items.length === 1 ? items[0]?.file.name : `${items.length} files`} (${formatBytes(total)})` : 'Send this'}
           </div>
-          {text && <div className="mt-0.5 truncate text-xs text-gray-500">{text}</div>}
+          {text && <div className="mt-0.5 truncate text-xs text-muted">{text}</div>}
         </div>
-        <button type="button" aria-label="Dismiss" className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-gray-400 hover:bg-gray-100 hover:text-gray-700" onClick={onDone}>
+        <button type="button" aria-label="Dismiss" className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-muted hover:bg-alt hover:text-fg" onClick={onDone}>
           <X size={16} strokeWidth={2} />
         </button>
       </div>
@@ -46,7 +46,7 @@ export function SharedTray({ state, items, text, onDone }: { state: EngineState;
           ))}
         </div>
       ) : (
-        <p className="mt-2 text-sm text-gray-500">Add a device below first.</p>
+        <p className="mt-2 text-sm text-muted">Add a device below first.</p>
       )}
     </Panel>
   );
