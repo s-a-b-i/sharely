@@ -80,6 +80,8 @@ try {
   // Extension -> website.
   const t0 = Date.now();
   await (await pe.$('input[type="file"][multiple]')).uploadFile(toWeb);
+  await pe.waitForFunction(() => [...document.querySelectorAll('button')].some((b) => /^Send \d+ file/.test(b.textContent.trim())));
+  await pe.$$eval('button', (bs) => [...bs].find((b) => /^Send \d+ file/.test(b.textContent.trim()))?.click());
   const got = await until(
     'website received',
     () =>
@@ -100,6 +102,8 @@ try {
 
   // Website -> extension, through the website's file picker.
   await (await pw.$('input[type="file"][multiple]')).uploadFile(toExt);
+  await pw.waitForFunction(() => [...document.querySelectorAll('button')].some((b) => /^Send \d+ file/.test(b.textContent.trim())));
+  await pw.$$eval('button', (bs) => [...bs].find((b) => /^Send \d+ file/.test(b.textContent.trim()))?.click());
   const target = join(downloads, 'Sharely', 'to-extension.bin');
   await until('extension saved it', async () => existsSync(target) && statSync(target).size === statSync(toExt).size && !existsSync(`${target}.crdownload`), 600000);
   await sleep(500);

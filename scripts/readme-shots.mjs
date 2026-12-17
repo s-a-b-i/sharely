@@ -54,6 +54,8 @@ try {
   const file = join(work, 'Quarterly-report.pdf');
   writeFileSync(file, Buffer.alloc(48 * 1024 * 1024, 7));
   await (await B.page.$('input[type="file"][multiple]')).uploadFile(file);
+  await B.page.waitForFunction(() => [...document.querySelectorAll('button')].some((b) => /^Send \d+ file/.test(b.textContent.trim())));
+  await B.page.$$eval('button', (bs) => [...bs].find((b) => /^Send \d+ file/.test(b.textContent.trim()))?.click());
   await cmd(A.page, 'sendText', [sb.me.code, 'https://github.com/s-a-b-i/sharely']);
   while (!(await state(A.page)).transfers.some((t) => t.direction === 'in' && t.status === 'done')) await sleep(300);
   await sleep(1500);

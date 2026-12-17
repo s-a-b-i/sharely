@@ -123,6 +123,8 @@ try {
 
   const input = await pa.$('input[type="file"][multiple]');
   await input.uploadFile(src);
+  await pa.waitForFunction(() => [...document.querySelectorAll('button')].some((b) => /^Send \d+ file/.test(b.textContent.trim())));
+  await pa.$$eval('button', (bs) => [...bs].find((b) => /^Send \d+ file/.test(b.textContent.trim()))?.click());
   log('sending…');
   const t0 = Date.now();
   let lastPct = -1;
