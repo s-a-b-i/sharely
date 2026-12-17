@@ -101,13 +101,17 @@ export class Engine {
   private lastBadge = '';
   private speedSamples = new Map<string, { at: number; done: number }>();
   private started = false;
+  /** Set by stop(): no connection and no automatic reconnect until resume(). */
+  private stopped = false;
+  /** Consecutive "code already in use" answers from the server. */
+  private idTaken = 0;
 
   constructor(private host: Host) {}
 
   // ---------- lifecycle ----------
 
   async start(): Promise<void> {
-    if (this.started) return;
+    if (this.started) return this.resume();
     this.started = true;
     this.settings = { ...DEFAULT_SETTINGS, ...((await this.host.load<Partial<Settings>>(SETTINGS)) ?? {}) };
     let code = await this.host.load<string>(CODE);
@@ -135,7 +139,34 @@ export class Engine {
     return this.settings.deviceName.trim() || platformName();
   }
 
+  /**
+   * Disconnects cleanly and stays offline: used when the page closes or another tab takes over, so the device code
+   * is released on the server at once instead of after a timeout.
+   */
+  stop() {
+    this.stopped = true;
+    if (this.retryTimer) clearTimeout(this.retryTimer);
+    this.retryTimer = null;
+    const peer = this.peer;
+    this.peer = null;
+    for (const l of this.links.values()) this.onLinkLost(l);
+    this.links.clear();
+    this.dialing.clear();
+    peer?.destroy();
+    this.me = { ...this.me, status: 'offline', error: undefined };
+    this.emit();
+  }
+
+  resume() {
+    if (!this.stopped) return;
+    this.stopped = false;
+    this.retryDelay = 1000;
+    this.idTaken = 0;
+    this.connectPeer();
+  }
+
   private connectPeer() {
+    if (this.stopped) return;
     if (this.retryTimer) clearTimeout(this.retryTimer);
     this.retryTimer = null;
     this.peer?.destroy();
@@ -157,6 +188,7 @@ export class Engine {
     peer.on('open', () => {
       if (this.peer !== peer) return;
       this.retryDelay = 1000;
+      this.idTaken = 0;
       this.me = { ...this.me, status: 'online', error: undefined };
       this.emit();
       this.dialAll();
@@ -186,9 +218,15 @@ export class Engine {
         return;
       }
       if (type === 'unavailable-id') {
-        this.me = { ...this.me, status: 'error', error: 'This device code is already in use (Sharely open somewhere else?). Retrying…' };
+        // Usually the previous connection of this same device (a reload or a crash) that the server has not let go
+        // of yet; it does within about a minute. Only explain it if it lasts.
+        this.idTaken++;
+        const lasting = this.idTaken > 6;
+        this.me = lasting
+          ? { ...this.me, status: 'error', error: 'This device code is still in use somewhere else: Sharely may be open in another browser window or on another computer with the same profile. Close it there, or make a new code. Retrying…' }
+          : { ...this.me, status: 'starting', error: undefined };
         this.emit();
-        this.scheduleRetry(() => this.connectPeer(), 5000);
+        this.scheduleRetry(() => this.connectPeer(), lasting ? 10000 : 3000);
         return;
       }
       if (type === 'invalid-id' || type === 'invalid-key' || type === 'ssl-unavailable' || type === 'browser-incompatible') {
@@ -204,7 +242,7 @@ export class Engine {
   }
 
   private scheduleRetry(fn: () => void, delay?: number) {
-    if (this.retryTimer) return;
+    if (this.retryTimer || this.stopped) return;
     const d = delay ?? this.retryDelay;
     this.retryDelay = Math.min(this.retryDelay * 2, 30000);
     this.retryTimer = setTimeout(() => {
@@ -214,14 +252,16 @@ export class Engine {
   }
 
   reconnect() {
+    if (this.stopped) return;
     this.retryDelay = 1000;
+    this.idTaken = 0;
     this.connectPeer();
   }
 
   // ---------- connections ----------
 
   private dialAll() {
-    if (!this.peer || this.me.status !== 'online') return;
+    if (this.stopped || !this.peer || this.me.status !== 'online') return;
     const now = Date.now();
     for (const [code, d] of this.dialing) if (now - d.at > 20000) this.dropDial(code);
     for (const d of this.devices.values()) if (d.paired) this.dial(d.code);

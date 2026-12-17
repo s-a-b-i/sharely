@@ -16,6 +16,7 @@
     "test": "tsx --test tests/*.test.ts",
     "e2e": "node tests/e2e.mjs",
     "e2e:web": "node tests/e2e-web.mjs",
+    "e2e:tabs": "node tests/e2e-tabs.mjs",
     "package": "npm run build && node scripts/zip.mjs",
     "signal": "cd server && npm install --silent && node signal.mjs"
   },

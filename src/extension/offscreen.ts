@@ -121,6 +121,9 @@ engine.onState((s) => {
   pushDevices();
 });
 
+// Release the device code on the server at once if this page closes (extension reload or update).
+window.addEventListener('pagehide', () => engine.stop());
+
 void (async () => {
   // Staged files from an earlier run were either handed to Downloads already or belong to transfers that can no
   // longer finish. Ask the browser to keep this storage (big transfers need room).
