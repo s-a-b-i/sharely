@@ -235,7 +235,7 @@ export function SendPanel({ state, initialTo, initialFiles }: { state: EngineSta
               role="radio"
               aria-checked={on}
               onClick={() => setTo(d.code)}
-              className={`flex items-center gap-2 rounded-full border px-3.5 py-2 text-sm font-semibold transition ${FOCUS} ${on ? 'border-primary bg-primary-soft text-fg' : 'border-line text-muted hover:bg-alt hover:text-fg'}`}
+              className={`flex h-10 items-center gap-2 rounded-[10px] border px-3.5 text-sm font-semibold transition active:translate-y-[2px] active:shadow-none ${FOCUS} ${on ? 'border-primary bg-primary-soft text-fg shadow-[0_2px_0_var(--primary-edge)]' : 'border-line-strong bg-surface text-muted shadow-[0_2px_0_var(--border-strong)] hover:bg-alt hover:text-fg'}`}
             >
               <DeviceIcon platform={d.platform} size={16} />
               <span>{deviceLabel(d)}</span>
