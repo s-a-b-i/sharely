@@ -1,0 +1,9 @@
+# Netlify builds the website from this repo: the extension zip (offered as a download) + the static site.
+[build]
+  command = "npm run build:site"
+  publish = "dist-web"
+
+[build.environment]
+  NODE_VERSION = "22"
+  # Puppeteer is only for the local end-to-end tests; skip its Chrome download on the build server.
+  PUPPETEER_SKIP_DOWNLOAD = "true"
