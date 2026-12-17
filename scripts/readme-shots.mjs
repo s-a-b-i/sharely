@@ -1,7 +1,7 @@
-// Screenshots for the README (docs/images/): two real browsers with the extension pair up and send a file and a
-// link, so the screens show real state; plus the website (needs `npm run preview:web` on :4173).
-//   npm run build:site && node scripts/readme-shots.mjs
-import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+// Extension screenshots for the README (docs/images/app.png, popup.png): two real browsers with the extension
+// pair up and send a file and a link, so the screens show real state. Website screenshots: scripts/web-shots.mjs.
+//   npm run build && node scripts/readme-shots.mjs
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import puppeteer from 'puppeteer';
@@ -64,12 +64,6 @@ try {
   await A.page.setViewport({ width: 900, height: 1100, deviceScaleFactor: 2 });
   await sleep(500);
   await A.page.screenshot({ path: join(OUT, 'app.png') });
-  // Phone-width view: the README and the landing page (src/web/public/screens) both use it.
-  await A.page.setViewport({ width: 390, height: 780, deviceScaleFactor: 2 });
-  await sleep(500);
-  await A.page.screenshot({ path: join(OUT, 'phone.png') });
-  mkdirSync(resolve('src/web/public/screens'), { recursive: true });
-  copyFileSync(join(OUT, 'phone.png'), resolve('src/web/public/screens/phone.png'));
   const pop = await A.browser.newPage();
   await pop.setViewport({ width: 380, height: 600, deviceScaleFactor: 2 });
   await pop.goto(`chrome-extension://${A.id}/popup.html`);
@@ -81,16 +75,5 @@ try {
   await B.browser.close();
 }
 
-// The website.
-const web = await puppeteer.launch({ headless: true });
-try {
-  const p = await web.newPage();
-  await p.setViewport({ width: 1280, height: 800, deviceScaleFactor: 2 });
-  await p.goto('http://localhost:4173/');
-  await sleep(800);
-  await p.screenshot({ path: join(OUT, 'landing.png') });
-} finally {
-  await web.close();
-}
 rmSync(work, { recursive: true, force: true });
-console.log('screenshots in docs/images');
+console.log('extension screenshots in docs/images (website: node scripts/web-shots.mjs)');

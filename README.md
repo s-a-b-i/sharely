@@ -50,7 +50,7 @@ Sharely comes in two forms that talk to each other: a **browser extension** for 
 <table>
   <tr>
     <td align="center" width="33%"><img src="docs/images/popup.png" alt="Extension popup with device code, paired device and recent transfers" /><br /><sub><b>Extension popup</b>: drop files on a device to send</sub></td>
-    <td align="center" width="33%"><img src="docs/images/phone.png" alt="Sharely at phone width with recent activity" /><br /><sub><b>On a phone</b></sub></td>
+    <td align="center" width="33%"><img src="docs/images/web-phone.png" alt="The web app on a phone, sending files with a progress bar on each tile" /><br /><sub><b>Web app on a phone</b></sub></td>
     <td align="center" width="33%"><img src="docs/images/landing.png" alt="Website landing page" /><br /><sub><b>Website landing page</b></sub></td>
   </tr>
 </table>
@@ -112,6 +112,8 @@ sequenceDiagram
 
 `npm run build:site` packages the extension and builds the website into `dist-web/`. It is plain static files with no server code.
 
+<img src="docs/images/web-app.png" alt="The web app on a computer: picked files as tiles with per-file progress, devices and this device's code beside them" width="900" />
+
 | File | Purpose |
 |---|---|
 | `index.html` | Landing page: features, how it works, download, FAQ |
@@ -158,7 +160,7 @@ Then enter the site address in the extension under **Settings → Your Sharely w
 
 **Stack:** TypeScript, React 19, Tailwind CSS 3, Vite, PeerJS, `qrcode`, `lucide-react`.
 
-**Design:** white surfaces, one column, sections separated by space and thin lines rather than boxes. Violet (`#6C4CF5`) is the only accent; green and red appear only as status text. Buttons and the logo are the only elements with the 3D look (ink outline, hard shadow, press-down), which matches Social Float and Social Download.
+**Design.** The extension (`src/ui`) keeps the flat look of Social Float and Social Download: plain cards and text, with the 3D style (ink outline, hard shadow, press-down) only on buttons. The website (`src/web/ui`) has its own UI: Plus Jakarta Sans with heavy, tightly spaced headings, white panels on a 12-column grid, files shown as thumbnail tiles, and hairline-divided grids on the home page (the same family as DoItAll). Violet (`#6C4CF5`) is the accent in both.
 
 ## Project layout
 
@@ -166,13 +168,13 @@ Then enter the site address in the extension under **Settings → Your Sharely w
 src/
   core/        engine, wire protocol, OPFS sink, device codes, formatting (no browser-extension APIs)
   extension/   service worker, offscreen engine host, UI client, message types
-  ui/          React screens shared by the popup, the full page and the website
+  ui/          React screens of the extension (popup and full page)
   pages/       extension HTML entry points (popup, app, offscreen)
-  web/         website: landing page, web app, service worker, share target
+  web/         website: landing page, web app with its own UI (web/ui), service worker, share target
 server/        optional self-hosted connection server (PeerJS)
 scripts/       icon generator, zip packager, screenshot scripts
 tests/         unit tests and end-to-end tests
-docs/images/   README images (regenerate with: node scripts/readme-shots.mjs)
+docs/images/   README images (node scripts/readme-shots.mjs for the extension, node scripts/web-shots.mjs for the website)
 ```
 
 ## Testing

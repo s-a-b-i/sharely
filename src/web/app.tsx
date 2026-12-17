@@ -3,9 +3,9 @@ import { createRoot } from 'react-dom/client';
 import { Engine } from '../core/engine';
 import { pruneStored } from '../core/sink';
 import type { CommandName, Transfer } from '../core/types';
-import { AppPage } from '../ui/AppPage';
+import { AppPage } from './ui/AppPage';
 import { ClientContext, type Client } from '../ui/client';
-import '../pages/index.css';
+import './web.css';
 import { webHost } from './host';
 import { takeShared } from './shared';
 

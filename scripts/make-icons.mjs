@@ -1,5 +1,5 @@
 // Generates the PNG icons with no dependencies: the same construction as Social Float / Social Download
-// (hard ink shadow, thick ink outline) with a flat violet tile and a white lightning bolt.
+// (hard ink shadow, thick ink outline) with a white lightning bolt: a gradient tile for the extension, a flat violet tile for the website.
 import { deflateSync } from 'node:zlib';
 import { mkdirSync, writeFileSync } from 'node:fs';
 
@@ -55,13 +55,21 @@ function distToPoly(x, y, pts) {
 const W = [255, 255, 255];
 const K = [17, 17, 17];
 const VIOLET = [108, 76, 245];
+const STOPS = [[255, 216, 77], [46, 211, 160], [61, 139, 255], [108, 76, 245], [108, 76, 245]];
 
-function colorAt(u, v, size) {
+function colorAt(u, v, size, style) {
   const outline = size <= 16 ? 0.055 : 0.04;
   let hit = null;
   if (inRound(u, v, 0.1, 0.1, 0.97, 0.97, 0.1)) hit = K; // hard shadow
   if (inRound(u, v, 0.03, 0.03, 0.9, 0.9, 0.1)) hit = K; // tile outline
-  if (inRound(u, v, 0.08, 0.08, 0.85, 0.85, 0.06)) hit = VIOLET; // flat violet tile, like the in-app mark
+  if (inRound(u, v, 0.08, 0.08, 0.85, 0.85, 0.06)) {
+    if (style === 'violet') hit = VIOLET; // website: flat violet tile, like its in-page mark
+    else {
+      // extension: the original gradient tile
+      const f = Math.min((u + (1 - v)) / 2, 0.999) * 3, i = Math.floor(f), k = f - i;
+      hit = STOPS[i].map((c, n) => c + (STOPS[i + 1][n] - c) * k);
+    }
+  }
   const su = u - 0.03, sv = v - 0.03; // small hard shadow under the bolt
   if (inPoly(su, sv, BOLT) || distToPoly(su, sv, BOLT) < outline) hit = hit ? K : hit;
   if (inPoly(u, v, BOLT) || distToPoly(u, v, BOLT) < outline) hit = K;
@@ -69,7 +77,7 @@ function colorAt(u, v, size) {
   return hit;
 }
 
-function render(size) {
+function render(size, style = 'gradient') {
   const raw = Buffer.alloc((size * 4 + 1) * size);
   const S = 5;
   for (let y = 0; y < size; y++) {
@@ -77,7 +85,7 @@ function render(size) {
     for (let x = 0; x < size; x++) {
       let r = 0, g = 0, b = 0, a = 0;
       for (let sy = 0; sy < S; sy++) for (let sx = 0; sx < S; sx++) {
-        const hit = colorAt((x + (sx + 0.5) / S) / size, (y + (sy + 0.5) / S) / size, size);
+        const hit = colorAt((x + (sx + 0.5) / S) / size, (y + (sy + 0.5) / S) / size, size, style);
         if (!hit) continue;
         r += hit[0]; g += hit[1]; b += hit[2]; a += 255;
       }
@@ -94,7 +102,8 @@ function render(size) {
 mkdirSync('public/icons', { recursive: true });
 for (const s of [16, 32, 48, 128]) writeFileSync(`public/icons/${s}.png`, render(s));
 mkdirSync('src/web/public/icons', { recursive: true });
-for (const s of [32, 180, 192, 512]) writeFileSync(`src/web/public/icons/${s}.png`, render(s));
+for (const s of [32, 180, 192, 512]) writeFileSync(`src/web/public/icons/${s}.png`, render(s, 'violet'));
 mkdirSync('release', { recursive: true });
 writeFileSync('release/icon-512.png', render(512));
+writeFileSync('release/icon-web-512.png', render(512, 'violet'));
 console.log('icons written');
