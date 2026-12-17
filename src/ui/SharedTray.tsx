@@ -1,13 +1,13 @@
-import { Send as SendIcon, X } from 'lucide-react';
+import { X } from 'lucide-react';
 import { useState } from 'react';
 import type { OutItem } from '../core/engine';
 import { formatBytes } from '../core/format';
 import type { EngineState } from '../core/types';
 import { DeviceIcon, deviceLabel } from './bits';
 import { useClient } from './client';
-import { Button, Card, Dot, IconButton, Tag } from './components';
+import { Button, Panel } from './components';
 
-/** Items shared into Hopdrop from another app (phone share menu): pick a device and send. */
+/** Items shared into Hopdrop from another app (the phone's share menu): pick a device and they go. */
 export function SharedTray({ state, items, text, onDone }: { state: EngineState; items: OutItem[]; text: string; onDone: () => void }) {
   const client = useClient();
   const [busy, setBusy] = useState(false);
@@ -24,34 +24,30 @@ export function SharedTray({ state, items, text, onDone }: { state: EngineState;
     }
   };
   return (
-    <section>
-      <Tag>Shared with Hopdrop</Tag>
-      <Card tone="highlight">
-        <div className="flex items-start justify-between gap-2">
-          <div className="min-w-0 text-sm font-medium text-gray-900">
-            {items.length > 0 && <div className="truncate">{items.length === 1 ? items[0]?.file.name : `${items.length} files`} · {formatBytes(total)}</div>}
-            {text && <div className="truncate text-xs font-normal text-gray-500">{text}</div>}
+    <Panel tone="attention" className="p-4">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <div className="text-sm font-medium text-fg">
+            {items.length ? `Send ${items.length === 1 ? items[0]?.file.name : `${items.length} files`} (${formatBytes(total)})` : 'Send this'}
           </div>
-          <IconButton label="Dismiss" className="h-8 w-8" onClick={onDone}>
-            <X size={14} strokeWidth={2.5} />
-          </IconButton>
+          {text && <div className="mt-0.5 truncate text-xs text-muted">{text}</div>}
         </div>
-        <div className="mt-3 text-xs font-medium text-gray-500">Send to</div>
-        {targets.length ? (
-          <div className="mt-1.5 flex flex-wrap gap-2">
-            {targets.map((d) => (
-              <Button key={d.code} tone="card" disabled={busy} onClick={() => void send(d.code)}>
-                <Dot on={d.online} />
-                <DeviceIcon platform={d.platform} size={14} />
-                {deviceLabel(d)}
-                <SendIcon size={13} strokeWidth={2} />
-              </Button>
-            ))}
-          </div>
-        ) : (
-          <p className="mt-1 text-sm text-gray-500">Add a device below first.</p>
-        )}
-      </Card>
-    </section>
+        <button type="button" aria-label="Dismiss" className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-muted hover:bg-alt hover:text-fg" onClick={onDone}>
+          <X size={16} strokeWidth={2} />
+        </button>
+      </div>
+      {targets.length ? (
+        <div className="mt-3 flex flex-wrap gap-2.5">
+          {targets.map((d) => (
+            <Button key={d.code} disabled={busy} onClick={() => void send(d.code)}>
+              <DeviceIcon platform={d.platform} size={15} />
+              To {deviceLabel(d)}
+            </Button>
+          ))}
+        </div>
+      ) : (
+        <p className="mt-2 text-sm text-muted">Add a device below first.</p>
+      )}
+    </Panel>
   );
 }

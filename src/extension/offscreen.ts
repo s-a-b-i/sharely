@@ -5,6 +5,7 @@
  */
 import { Engine, type Host } from '../core/engine';
 import { migrateStorage } from '../core/migrate';
+import { DEFAULT_SITE } from '../core/site';
 import { pruneStored, removeStored } from '../core/sink';
 import { playSound, soundFor } from '../core/sound';
 import type { CommandName, Transfer } from '../core/types';
@@ -12,8 +13,7 @@ import { CHANNEL, type EngineToPage, type PageToEngine, type ToBackground, type 
 
 const toBg = (m: ToBackground) => chrome.runtime.sendMessage(m).catch(() => undefined);
 
-/** The Hopdrop website that runs the nearby service, unless Settings name another. */
-const DEFAULT_SITE = 'https://s-h-a-r-e-l-y.netlify.app';
+
 
 /** downloadId -> what to free once Chrome has the file. */
 const pendingDownloads = new Map<number, { url: string; key: string }>();

@@ -33,6 +33,7 @@ async function launch(name) {
   const sw = await browser.waitForTarget((t) => t.type() === 'service_worker' && t.url().endsWith('/background.js'));
   const id = new URL(sw.url()).host;
   const page = await browser.newPage();
+  await page.emulateMediaFeatures([{ name: 'prefers-color-scheme', value: 'light' }]);
   await page.setViewport({ width: 1280, height: 860, deviceScaleFactor: 2 });
   await page.goto(`chrome-extension://${id}/app.html`);
   await page.waitForSelector('[aria-label="Your device code"]');
@@ -65,6 +66,7 @@ try {
   await sleep(500);
   await A.page.screenshot({ path: join(OUT, 'app.png') });
   const pop = await A.browser.newPage();
+  await pop.emulateMediaFeatures([{ name: 'prefers-color-scheme', value: 'light' }]);
   await pop.setViewport({ width: 380, height: 600, deviceScaleFactor: 2 });
   await pop.goto(`chrome-extension://${A.id}/popup.html`);
   await pop.bringToFront();

@@ -2,8 +2,8 @@ import { ChevronDown, FilePlus2, FileText, Film, Image as ImageIcon } from 'luci
 import { useRef, useState, type ReactNode } from 'react';
 import { itemsFromDrop, itemsFromInput } from '../ui/files';
 import { navigate, setPendingFiles } from './nav';
-import { Logo, ThemeToggle } from './ui/bits';
-import { FOCUS } from './ui/components';
+import { Logo, ThemeToggle } from '../ui/bits';
+import { FOCUS } from '../ui/components';
 
 const EXTENSION_ZIP = '/hopdrop-extension.zip';
 

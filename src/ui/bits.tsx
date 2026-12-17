@@ -1,48 +1,57 @@
-import { Check, Copy, Laptop, Smartphone, Zap } from 'lucide-react';
-import QRCode from 'qrcode';
+import { Check, Copy, Laptop, Moon, Smartphone, Sun, Zap } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { Device, Me } from '../core/types';
-import { Chip, IconButton } from './components';
+import { IconButton, Status } from './components';
+
+/** The mark: a violet tile with a white bolt and the same glossy finish as the primary button. */
+export function Mark({ size = 30 }: { size?: number }) {
+  return (
+    <span
+      className="relative grid shrink-0 place-items-center overflow-hidden rounded-[9px] text-white"
+      style={{ width: size, height: size, background: 'var(--primary)', boxShadow: '0 2px 0 var(--primary-edge), inset 0 1px 0 rgb(255 255 255 / 0.45)' }}
+    >
+      <Zap size={Math.round(size * 0.55)} strokeWidth={2.4} fill="currentColor" />
+    </span>
+  );
+}
 
 export function Logo({ size = 'sm' }: { size?: 'sm' | 'lg' }) {
-  const box = size === 'lg' ? 'h-8 w-8' : 'h-7 w-7';
   return (
-    <div className="flex items-center gap-2">
-      <span className={`grid ${box} place-items-center rounded-lg bg-violet text-white`}>
-        <Zap size={size === 'lg' ? 17 : 15} strokeWidth={2.4} />
-      </span>
-      <h1 className={`${size === 'lg' ? 'text-lg' : 'text-base'} font-semibold text-gray-900`}>Hopdrop</h1>
-    </div>
+    <span className="inline-flex items-center gap-2.5">
+      <Mark size={size === 'lg' ? 30 : 26} />
+      <span className={`${size === 'lg' ? 'text-[1.15rem]' : 'text-base'} font-extrabold tracking-[-0.03em] text-fg`}>Hopdrop</span>
+    </span>
   );
 }
 
 export function StatusChip({ me }: { me: Me }) {
   const map = {
     online: { tone: 'ok' as const, text: 'Online' },
-    starting: { tone: 'wait' as const, text: 'Connecting' },
+    starting: { tone: 'muted' as const, text: 'Connecting…' },
     offline: { tone: 'bad' as const, text: 'Offline' },
-    error: { tone: 'bad' as const, text: 'Error' },
+    error: { tone: 'bad' as const, text: 'Not connected' },
   }[me.status];
   return (
-    <Chip tone={map.tone} title={me.error || (me.status === 'online' ? 'Ready to send and receive' : 'Connecting to the network')}>
-      {map.text}
-    </Chip>
+    <span title={me.error || undefined}>
+      <Status tone={map.tone} dot>
+        {map.text}
+      </Status>
+    </span>
   );
 }
 
-export function DeviceIcon({ platform, size = 16 }: { platform: string; size?: number }) {
-  return /android|ios|iphone|ipad/i.test(platform) ? <Smartphone size={size} strokeWidth={2} /> : <Laptop size={size} strokeWidth={2} />;
+export function DeviceIcon({ platform, size = 18 }: { platform: string; size?: number }) {
+  return /android|ios|iphone|ipad/i.test(platform) ? <Smartphone size={size} strokeWidth={1.9} /> : <Laptop size={size} strokeWidth={1.9} />;
 }
 
 export const deviceLabel = (d: Device) => d.alias || d.name || 'Device';
 
-export function CopyButton({ text, label = 'Copy', className = 'h-8 w-8' }: { text: string; label?: string; className?: string }) {
+export function CopyButton({ text, label = 'Copy', className = '' }: { text: string; label?: string; className?: string }) {
   const [done, setDone] = useState(false);
   return (
     <IconButton
       label={done ? 'Copied' : label}
       className={className}
-      tone="card"
       onClick={() => {
         void copyText(text).then(() => {
           setDone(true);
@@ -50,7 +59,7 @@ export function CopyButton({ text, label = 'Copy', className = 'h-8 w-8' }: { te
         });
       }}
     >
-      {done ? <Check size={15} strokeWidth={2.5} className="text-mint" /> : <Copy size={15} strokeWidth={2} />}
+      {done ? <Check size={16} strokeWidth={2.5} className="text-emerald-500" /> : <Copy size={16} strokeWidth={2} />}
     </IconButton>
   );
 }
@@ -68,19 +77,56 @@ export async function copyText(text: string) {
   }
 }
 
-export function Qr({ text, size = 168 }: { text: string; size?: number }) {
+/** QR code; the library is loaded only when a code is shown, so the home page stays small. */
+export function Qr({ text, size = 160 }: { text: string; size?: number }) {
   const [url, setUrl] = useState('');
   useEffect(() => {
     let alive = true;
     if (!text) return;
-    void QRCode.toDataURL(text, { margin: 1, width: size * 2, color: { dark: '#111111', light: '#ffffff' }, errorCorrectionLevel: 'M' }).then((u) => alive && setUrl(u), () => undefined);
+    void import('qrcode')
+      .then((m) => m.default.toDataURL(text, { margin: 1, width: size * 2, color: { dark: '#111111', light: '#ffffff' }, errorCorrectionLevel: 'M' }))
+      .then(
+        (u) => alive && setUrl(u),
+        () => undefined,
+      );
     return () => {
       alive = false;
     };
   }, [text, size]);
   return (
-    <div className="inline-block shrink-0 rounded-lg border border-gray-200 bg-white p-1.5" style={{ width: size + 14, height: size + 14 }}>
-      {url && <img src={url} alt="QR code" width={size} height={size} className="block" />}
+    <div className="shrink-0 rounded-xl border border-line bg-white p-2" style={{ width: size + 18, height: size + 18 }}>
+      {url && <img src={url} alt="QR code with this device's code" width={size} height={size} className="block" />}
     </div>
+  );
+}
+
+// ---------- light / dark ----------
+
+export type Theme = 'light' | 'dark';
+const THEME_KEY = 'hopdrop:theme';
+
+export function currentTheme(): Theme {
+  return document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light';
+}
+
+export function setTheme(t: Theme) {
+  document.documentElement.dataset.theme = t;
+  localStorage.setItem(THEME_KEY, t);
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', t === 'dark' ? '#0e0f12' : '#ffffff');
+}
+
+export function ThemeToggle() {
+  const [theme, setT] = useState<Theme>(currentTheme);
+  return (
+    <IconButton
+      label={theme === 'dark' ? 'Use light mode' : 'Use dark mode'}
+      onClick={() => {
+        const next = theme === 'dark' ? 'light' : 'dark';
+        setTheme(next);
+        setT(next);
+      }}
+    >
+      {theme === 'dark' ? <Sun size={17} strokeWidth={2} /> : <Moon size={17} strokeWidth={2} />}
+    </IconButton>
   );
 }

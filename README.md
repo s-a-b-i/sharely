@@ -182,7 +182,7 @@ Browsers cannot scan the local network, so nearby discovery works the way Snapdr
 
 **Stack:** TypeScript, React 19, Tailwind CSS 3, Vite, PeerJS, `qrcode`, `lucide-react`.
 
-**Design.** The extension (`src/ui`) keeps the flat look of Social Float and Social Download: plain cards and text, with the 3D style (ink outline, hard shadow, press-down) only on buttons. The website (`src/web/ui`) has its own UI in the DoItAll style: Plus Jakarta Sans with heavy, tightly spaced headings, glossy tactile 3D buttons and raised text boxes, panels with icon headers on a 12-column grid, files shown as thumbnail tiles, hairline-divided grids on the home page, and a dark mode. Violet (`#6C4CF5`) is the accent in both.
+**Design.** The extension and the website share one UI (`src/ui`) in the DoItAll style: Plus Jakarta Sans with heavy, tightly spaced headings, glossy tactile 3D buttons and raised text boxes, panels with icon headers, files shown as thumbnail tiles, one site-wide pop-up for confirmations, and light and dark themes (`src/ui/theme.css`). The extension popup (`src/ui/Popup.tsx`) is the same design sized for 380 px; its full page is the website's app screen, run by the extension's background engine.
 
 ## Project layout
 
@@ -190,9 +190,9 @@ Browsers cannot scan the local network, so nearby discovery works the way Snapdr
 src/
   core/        engine, wire protocol, OPFS sink, device codes, formatting (no browser-extension APIs)
   extension/   service worker, offscreen engine host, UI client, message types
-  ui/          React screens of the extension (popup and full page)
+  ui/          React screens shared by the website and the extension (popup, full page), theme.css
   pages/       extension HTML entry points (popup, app, offscreen)
-  web/         website: landing page, web app with its own UI (web/ui), service worker, share target
+  web/         website: landing page, app entry, routes, service worker, share target
 server/        optional self-hosted connection server (PeerJS)
 scripts/       icon generator, zip packager, screenshot scripts
 tests/         unit tests and end-to-end tests

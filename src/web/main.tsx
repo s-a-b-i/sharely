@@ -2,7 +2,7 @@ import { lazy, StrictMode, Suspense } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Landing } from './landing';
 import { useRoute } from './nav';
-import './web.css';
+import '../ui/theme.css';
 
 // The app (connection engine, PeerJS) is loaded only when /app is opened, so the home page stays small and fast.
 const WebApp = lazy(() => import('./app'));

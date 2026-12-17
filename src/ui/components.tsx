@@ -1,40 +1,64 @@
 import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode } from 'react';
 
-// App UI: calm and flat. Only buttons keep the 3D look (ink outline, hard shadow, press down);
-// cards, text and inputs stay plain, and colour is used only where it means something.
-export const FOCUS = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet';
-export const PRESS = 'transition active:translate-x-[2px] active:translate-y-[2px] active:shadow-none';
+// Hopdrop UI (website and extension): theme colours come from CSS variables (src/ui/theme.css), so every component works in light and dark.
+// Buttons and text boxes use the DoItAll-style tactile 3D classes (.btn, .hbtn, .field) defined there.
+export const FOCUS = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary';
+/** Kept for the landing page: pressed state for link-buttons. */
+export const PRESS = '';
 
-export function Card({ children, tone = 'plain', className = '' }: { children: ReactNode; tone?: 'plain' | 'highlight' | 'success'; className?: string }) {
-  const fill = tone === 'highlight' ? 'border-violet/30 bg-violet/[0.05]' : tone === 'success' ? 'border-mint/50 bg-mint/10' : 'border-gray-200 bg-white';
-  return <div className={`rounded-xl border p-4 ${fill} ${className}`}>{children}</div>;
-}
-
-/** Small section heading above a card. */
-export function Tag({ children, className = '' }: { children: ReactNode; tone?: string; className?: string }) {
-  return <h2 className={`mb-2 text-sm font-semibold text-gray-900 ${className}`}>{children}</h2>;
-}
-
-export function Section({ title, children, right }: { title: string; children: ReactNode; tone?: string; right?: ReactNode }) {
+/** A main area of the page: icon tile, title, one-line subtitle, optional action on the right. */
+export function Panel({
+  icon,
+  title,
+  subtitle,
+  action,
+  children,
+  className = '',
+  tone = 'plain',
+}: {
+  icon?: ReactNode;
+  title?: ReactNode;
+  subtitle?: ReactNode;
+  action?: ReactNode;
+  children: ReactNode;
+  className?: string;
+  tone?: 'plain' | 'attention';
+}) {
   return (
-    <section>
-      <div className="flex items-start justify-between gap-2">
-        <Tag>{title}</Tag>
-        {right}
-      </div>
-      <Card>
-        <div className="divide-y divide-gray-100">{children}</div>
-      </Card>
+    <section className={`panel p-5 sm:p-6 ${tone === 'attention' ? '!border-primary !bg-primary-soft' : ''} ${className}`}>
+      {(title || action) && (
+        <div className="mb-5 flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
+          {/* The title block may shrink to 14rem before the action moves to its own line. */}
+          <div className="flex min-w-[14rem] flex-1 items-center gap-3.5">
+            {icon && <span className="icon-tile">{icon}</span>}
+            <div className="min-w-0">
+              {title && <h2 className="text-xl font-extrabold tracking-[-0.025em] text-fg">{title}</h2>}
+              {subtitle && <p className="mt-0.5 text-sm text-muted">{subtitle}</p>}
+            </div>
+          </div>
+          {action && <div className="shrink-0">{action}</div>}
+        </div>
+      )}
+      {children}
     </section>
+  );
+}
+
+/** Settings group: a heading and rows inside one panel. */
+export function SettingsGroup({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <Panel title={title}>
+      <div className="-my-3.5 divide-y divide-line">{children}</div>
+    </Panel>
   );
 }
 
 export function Row({ title, hint, children }: { title: string; hint?: ReactNode; children: ReactNode }) {
   return (
-    <div className="flex items-center justify-between gap-4 py-3 first:pt-0 last:pb-0">
+    <div className="flex items-center justify-between gap-4 py-3.5">
       <div className="min-w-0">
-        <div className="text-sm font-medium text-gray-900">{title}</div>
-        {hint && <div className="mt-0.5 text-xs text-gray-500">{hint}</div>}
+        <div className="text-[15px] font-semibold text-fg">{title}</div>
+        {hint && <div className="mt-0.5 text-sm leading-relaxed text-muted">{hint}</div>}
       </div>
       {children}
     </div>
@@ -43,10 +67,10 @@ export function Row({ title, hint, children }: { title: string; hint?: ReactNode
 
 export function Field({ title, hint, children }: { title: string; hint?: ReactNode; children: ReactNode }) {
   return (
-    <div className="py-3 first:pt-0 last:pb-0">
-      <div className="mb-1.5 text-sm font-medium text-gray-900">{title}</div>
+    <div className="py-3.5">
+      <div className="mb-2 text-[15px] font-semibold text-fg">{title}</div>
       {children}
-      {hint && <div className="mt-1.5 text-xs text-gray-500">{hint}</div>}
+      {hint && <div className="mt-2 text-sm leading-relaxed text-muted">{hint}</div>}
     </div>
   );
 }
@@ -59,7 +83,7 @@ export function Switch({ checked, onChange, label }: { checked: boolean; onChang
       aria-checked={checked}
       aria-label={label}
       onClick={() => onChange(!checked)}
-      className={`relative h-6 w-11 shrink-0 rounded-full transition-colors ${FOCUS} ${checked ? 'bg-violet' : 'bg-gray-300'}`}
+      className={`relative h-6 w-11 shrink-0 rounded-full transition-colors ${FOCUS} ${checked ? 'bg-primary' : 'bg-line-strong'}`}
     >
       <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${checked ? 'left-[22px]' : 'left-0.5'}`} />
     </button>
@@ -67,76 +91,57 @@ export function Switch({ checked, onChange, label }: { checked: boolean; onChang
 }
 
 type Tone = 'violet' | 'card' | 'danger';
-const FILL: Record<Tone, string> = {
-  violet: 'bg-violet text-white',
-  card: 'bg-white text-gray-900 hover:bg-gray-50',
-  danger: 'bg-coral text-white',
-};
-/** The 3D look, used only on buttons. */
-const BUTTON_3D = 'border-2 border-ink shadow-brut-sm disabled:pointer-events-none disabled:opacity-40';
 
 export function PrimaryButton({ tone = 'violet', className = '', ...props }: ButtonHTMLAttributes<HTMLButtonElement> & { tone?: Tone }) {
-  return (
-    <button
-      type="button"
-      {...props}
-      className={`flex w-full items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold ${BUTTON_3D} ${FILL[tone]} ${PRESS} ${FOCUS} ${className}`}
-    />
-  );
+  return <button type="button" {...props} className={`btn btn-lg btn-block ${tone === 'violet' ? 'btn-primary' : ''} ${FOCUS} ${className}`} />;
 }
 
 export function Button({ tone = 'card', className = '', ...props }: ButtonHTMLAttributes<HTMLButtonElement> & { tone?: Tone }) {
-  return (
-    <button
-      type="button"
-      {...props}
-      className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium ${BUTTON_3D} ${FILL[tone]} ${PRESS} ${FOCUS} ${className}`}
-    />
-  );
+  return <button type="button" {...props} className={`btn btn-sm ${tone === 'violet' ? 'btn-primary' : ''} ${FOCUS} ${className}`} />;
 }
 
 export function IconButton({ label, tone = 'card', className = '', children, ...rest }: ButtonHTMLAttributes<HTMLButtonElement> & { label: string; tone?: Tone }) {
   return (
-    <button
-      type="button"
-      aria-label={label}
-      title={label}
-      {...rest}
-      className={`grid shrink-0 place-items-center rounded-lg ${BUTTON_3D} ${FILL[tone]} ${PRESS} ${FOCUS} ${className}`}
-    >
+    <button type="button" aria-label={label} title={label} {...rest} className={`hbtn ${tone === 'violet' ? 'hbtn-primary' : ''} ${FOCUS} ${className}`}>
       {children}
     </button>
   );
 }
 
-export const INPUT = `w-full min-w-0 rounded-lg border border-gray-300 bg-white px-3 text-sm text-gray-900 placeholder:text-gray-400 focus:border-violet focus:outline-none focus:ring-2 focus:ring-violet/20`;
-
-export function TextInput({ className = '', ...props }: InputHTMLAttributes<HTMLInputElement>) {
-  return <input {...props} className={`h-9 ${INPUT} ${className}`} />;
+/** Text-only action: for secondary links like "Clear". */
+export function TextButton({ className = '', ...props }: ButtonHTMLAttributes<HTMLButtonElement>) {
+  return <button type="button" {...props} className={`rounded text-sm font-semibold text-primary hover:underline disabled:opacity-40 ${FOCUS} ${className}`} />;
 }
 
-export function ProgressBar({ value, tone = 'violet' }: { value: number; tone?: 'violet' | 'mint' | 'muted' }) {
+export const INPUT = 'field';
+
+export function TextInput({ className = '', ...props }: InputHTMLAttributes<HTMLInputElement>) {
+  return <input {...props} className={`field h-11 ${className}`} />;
+}
+
+export function ProgressBar({ value, tone = 'violet', className = '' }: { value: number; tone?: 'violet' | 'muted' | 'ok'; className?: string }) {
   const unknown = value < 0;
   const pct = unknown ? 35 : Math.round(Math.min(Math.max(value, 0), 1) * 1000) / 10;
-  const fill = tone === 'mint' ? 'bg-mint' : tone === 'muted' ? 'bg-gray-400' : 'bg-violet';
+  const fill = tone === 'muted' ? 'bg-muted' : tone === 'ok' ? 'bg-emerald-500' : 'bg-primary';
   return (
-    <div role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={unknown ? undefined : pct} className="relative h-1.5 overflow-hidden rounded-full bg-gray-100">
+    <div role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={unknown ? undefined : pct} className={`relative h-1.5 overflow-hidden rounded-full bg-alt ${className}`}>
       <div className={`absolute inset-y-0 left-0 rounded-full ${fill} ${unknown ? 'animate-slide' : 'transition-[width] duration-300'}`} style={{ width: `${pct}%` }} />
     </div>
   );
 }
 
-export function Dot({ on }: { on: boolean }) {
-  return <span aria-hidden="true" className={`inline-block h-2 w-2 shrink-0 rounded-full ${on ? 'bg-mint' : 'bg-gray-300'}`} />;
-}
-
-/** Small status text with a coloured dot. */
-export function Chip({ children, tone = 'muted', title }: { children: ReactNode; tone?: 'ok' | 'wait' | 'bad' | 'muted'; title?: string }) {
-  const dot = tone === 'ok' ? 'bg-mint' : tone === 'wait' ? 'bg-sun' : tone === 'bad' ? 'bg-coral' : 'bg-gray-300';
+/** Status as coloured text: green for good, red for a problem, grey otherwise. */
+export function Status({ tone, children, dot = false }: { tone: 'ok' | 'bad' | 'muted'; children: ReactNode; dot?: boolean }) {
+  const color = tone === 'ok' ? 'text-emerald-600 dark:text-emerald-400' : tone === 'bad' ? 'text-red-600 dark:text-red-400' : 'text-muted';
+  const dotColor = tone === 'ok' ? 'bg-emerald-500' : tone === 'bad' ? 'bg-red-500' : 'bg-line-strong';
   return (
-    <span title={title} className="inline-flex items-center gap-1.5 text-xs font-medium text-gray-600">
-      <span aria-hidden="true" className={`h-2 w-2 rounded-full ${dot}`} />
+    <span className={`inline-flex items-center gap-1.5 text-[13px] font-semibold ${color}`}>
+      {dot && <span aria-hidden="true" className={`h-2 w-2 rounded-full ${dotColor}`} />}
       {children}
     </span>
   );
+}
+
+export function Hint({ children, className = '' }: { children: ReactNode; className?: string }) {
+  return <p className={`text-sm leading-relaxed text-muted ${className}`}>{children}</p>;
 }

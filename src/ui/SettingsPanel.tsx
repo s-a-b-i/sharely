@@ -2,7 +2,7 @@ import { ChevronDown } from 'lucide-react';
 import { useState } from 'react';
 import type { EngineState, Settings } from '../core/types';
 import { useClient } from './client';
-import { Button, FOCUS, Field, INPUT, Row, Section, Switch, TextInput } from './components';
+import { Button, FOCUS, Field, INPUT, Row, SettingsGroup, Switch, TextInput } from './components';
 
 /** Text setting saved when the field loses focus (or on Enter). */
 function TextSetting({ value, onSave, ...rest }: { value: string; onSave: (v: string) => void } & Omit<React.InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange'>) {
@@ -30,15 +30,15 @@ export function SettingsPanel({ state }: { state: EngineState }) {
   const update = (patch: Partial<Settings>) => void client.call('updateSettings', patch);
 
   return (
-    <div className="space-y-5">
-      <Section title="General">
+    <div className="space-y-7">
+      <SettingsGroup title="General">
         <Field title="This device's name" hint="What your other devices see.">
           <TextSetting value={s.deviceName} placeholder={state.me.name} maxLength={60} aria-label="Device name" onSave={(deviceName) => update({ deviceName })} />
         </Field>
         <Row title="Sounds" hint="A short chime when something arrives, is sent, asks to connect or fails.">
           <Switch label="Sounds" checked={s.sounds} onChange={(sounds) => update({ sounds })} />
         </Row>
-        <Row title="Show this device to nearby devices" hint="Devices on the same network see each other and can ask to connect without a code. They still need your OK.">
+        <Row title="Show this device to nearby devices" hint="Devices on the same network see each other and can ask to connect, without a code. They still need your OK.">
           <Switch label="Nearby" checked={s.discoverable} onChange={(discoverable) => update({ discoverable })} />
         </Row>
         <Row title="Accept from my devices without asking" hint="Devices you have not added always ask first.">
@@ -68,21 +68,21 @@ export function SettingsPanel({ state }: { state: EngineState }) {
           <TextSetting value={s.webUrl} placeholder="https://hopdrop.example.com" aria-label="Website address" onSave={(webUrl) => update({ webUrl: webUrl.trim() })} />
         </Field>
         )}
-      </Section>
+      </SettingsGroup>
 
       <section>
         <button
           type="button"
           aria-expanded={more}
           onClick={() => setMore((m) => !m)}
-          className={`flex w-full items-center justify-between rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm font-medium text-gray-900 hover:bg-gray-50 ${FOCUS}`}
+          className={`flex w-full items-center justify-between rounded-xl border border-line bg-surface px-4 py-3 text-sm font-medium text-fg hover:bg-alt ${FOCUS}`}
         >
           Network (advanced)
           <ChevronDown size={16} strokeWidth={2} className={`transition-transform ${more ? 'rotate-180' : ''}`} aria-hidden="true" />
         </button>
         {more && (
           <div className="mt-3">
-            <Section title="Network">
+            <SettingsGroup title="Network">
               <Field
                 title="Connection server"
                 hint="Only helps devices find each other; files never pass through it. Empty = the free public PeerJS server. All your devices must use the same one. Run your own with: npm run signal"
@@ -121,11 +121,11 @@ export function SettingsPanel({ state }: { state: EngineState }) {
               <Row title="Reconnect now" hint={state.me.error || `Status: ${state.me.status}`}>
                 <Button onClick={() => void client.call('reconnect')}>Reconnect</Button>
               </Row>
-            </Section>
+            </SettingsGroup>
           </div>
         )}
       </section>
-      <p className="text-center text-xs text-gray-400">Hopdrop {state.version} · end-to-end encrypted (WebRTC DTLS) · no file size limit</p>
+      <p className="text-center text-xs text-muted">Hopdrop {state.version}. Transfers are end-to-end encrypted (WebRTC DTLS).</p>
     </div>
   );
 }

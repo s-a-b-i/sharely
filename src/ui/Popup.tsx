@@ -1,22 +1,34 @@
-import { ExternalLink, FilePlus2, Link2, Maximize2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, Check, ExternalLink, FileText, FilePlus2, FolderOpen, Link2, Maximize2, X } from 'lucide-react';
 import { useState } from 'react';
 import { formatCode } from '../core/codes';
-import type { Device } from '../core/types';
-import { CopyButton, DeviceIcon, deviceLabel, Logo, StatusChip } from './bits';
+import { formatBytes, formatSpeed, isUrl, timeAgo } from '../core/format';
+import type { Device, Transfer } from '../core/types';
+import { CopyButton, DeviceIcon, deviceLabel, Logo, StatusChip, ThemeToggle } from './bits';
 import { useClient, useEngineState } from './client';
-import { Card, Dot, IconButton, PrimaryButton, Tag } from './components';
-import { AddDevice, NearbyDevices, PairRequests } from './Devices';
+import { IconButton, ProgressBar, Status } from './components';
+import { AddDevice, NearbyList, PairRequests } from './Devices';
 import { itemsFromDrop, textFromDrop } from './files';
-import { isActive, Requests, TransferRow } from './Transfers';
+import { Requests, isActive, transferTitle } from './Transfers';
 
-/** One device: drop files on it, send this tab, or pick files (in the full page, where the picker is reliable). */
-function DeviceTile({ d }: { d: Device }) {
+/** The extension's toolbar popup: same design as the website, sized for a 380 px window. */
+
+function SectionTitle({ children, action }: { children: React.ReactNode; action?: React.ReactNode }) {
+  return (
+    <div className="mb-2.5 flex items-center justify-between">
+      <h2 className="text-[15px] font-extrabold tracking-[-0.02em] text-fg">{children}</h2>
+      {action}
+    </div>
+  );
+}
+
+/** One saved device: drop files on it, send the current tab's link, or pick files on the full page. */
+function DeviceRow({ d }: { d: Device }) {
   const client = useClient();
   const [over, setOver] = useState(false);
   const [note, setNote] = useState('');
   const flash = (n: string) => {
     setNote(n);
-    setTimeout(() => setNote(''), 1800);
+    setTimeout(() => setNote(''), 2200);
   };
   return (
     <li
@@ -35,32 +47,104 @@ function DeviceTile({ d }: { d: Device }) {
           if (t) void client.call('sendText', d.code, t).then(() => flash('Sent'));
         }
       }}
-      className={`flex items-center gap-2.5 rounded-xl border p-2.5 transition ${over ? 'border-violet bg-violet/[0.06]' : 'border-gray-200 bg-white'}`}
+      className={`flex items-center gap-3 rounded-xl border p-2.5 transition ${over ? 'border-primary bg-primary-soft' : 'border-line bg-surface'}`}
     >
-      <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-gray-100 text-gray-600">
+      <span className="grid h-10 w-10 shrink-0 place-items-center rounded-[10px] border border-line bg-alt text-muted">
         <DeviceIcon platform={d.platform} />
       </span>
       <div className="min-w-0 flex-1">
-        <div className="flex items-center gap-1.5 text-sm font-medium text-gray-900">
-          <Dot on={d.online} />
-          <span className="truncate">{deviceLabel(d)}</span>
+        <div className="truncate text-[15px] font-bold text-fg">{deviceLabel(d)}</div>
+        <div className="truncate">
+          {note ? (
+            <Status tone="ok">{note}</Status>
+          ) : over ? (
+            <Status tone="muted">Drop to send</Status>
+          ) : (
+            <Status tone={d.online ? 'ok' : 'muted'} dot>
+              {d.online ? 'Online' : 'Offline'}
+            </Status>
+          )}
         </div>
-        <div className="truncate text-xs text-gray-500">{note || (over ? 'Drop to send' : d.online ? 'Online · drop files here' : 'Offline · sends when it is back')}</div>
       </div>
       <IconButton
         label="Send this tab's link"
-        className="h-8 w-8"
         onClick={() =>
           void client.currentTab?.().then((tab) => {
             if (tab?.url) void client.call('sendText', d.code, tab.url).then(() => flash('Link sent'));
           })
         }
       >
-        <Link2 size={14} strokeWidth={2} />
+        <Link2 size={16} strokeWidth={2} />
       </IconButton>
-      <IconButton label="Send files" tone="violet" className="h-8 w-8" onClick={() => client.openApp?.(d.code)}>
-        <FilePlus2 size={14} strokeWidth={2} />
+      <IconButton label="Choose files to send" tone="violet" onClick={() => client.openApp?.(d.code)}>
+        <FilePlus2 size={16} strokeWidth={2} />
       </IconButton>
+    </li>
+  );
+}
+
+/** A transfer in two lines, with progress while it moves and the one action that matters. */
+function MiniTransfer({ t }: { t: Transfer }) {
+  const client = useClient();
+  const active = isActive(t);
+  const link = t.kind === 'text' && isUrl(t.text ?? '');
+  const icon = t.kind === 'text' ? link ? <Link2 size={16} strokeWidth={1.9} /> : <FileText size={16} strokeWidth={1.9} /> : t.direction === 'in' ? <ArrowDown size={16} strokeWidth={1.9} /> : <ArrowUp size={16} strokeWidth={1.9} />;
+  const who = t.direction === 'in' ? `from ${t.peerName}` : `to ${t.peerName}`;
+  const line =
+    t.status === 'active'
+      ? `${formatBytes(t.done)} of ${formatBytes(t.total)}${t.speed > 0 ? `, ${formatSpeed(t.speed)}` : ''}`
+      : t.status === 'queued'
+        ? `Waiting for ${t.peerName}`
+        : t.status === 'offered'
+          ? `Waiting for ${t.peerName} to accept`
+          : t.status === 'paused'
+            ? 'Paused'
+            : t.status === 'done'
+              ? `${t.direction === 'in' ? 'Received' : 'Sent'} ${who} ${timeAgo(t.finishedAt ?? t.createdAt)}`
+              : t.error || 'Not sent';
+  const failed = t.status === 'failed' || t.status === 'cancelled' || t.status === 'declined';
+  return (
+    <li className="py-2.5 first:pt-0 last:pb-0">
+      <div className="flex items-center gap-3">
+        <span className="grid h-9 w-9 shrink-0 place-items-center rounded-[10px] border border-line bg-alt text-muted">{icon}</span>
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center gap-1.5">
+            <span className="truncate text-sm font-bold text-fg">{transferTitle(t)}</span>
+            {t.status === 'done' && <Check size={14} strokeWidth={2.6} className="shrink-0 text-emerald-500" />}
+          </div>
+          <div className={`truncate text-[12.5px] ${failed ? 'text-red-600 dark:text-red-400' : 'text-muted'}`}>{line}</div>
+        </div>
+        {active && (
+          <IconButton label="Cancel" className="!h-8 !w-8" onClick={() => void client.call('cancel', t.id)}>
+            <X size={15} strokeWidth={2} />
+          </IconButton>
+        )}
+        {!active && t.kind === 'files' && t.direction === 'in' && t.status === 'done' && (
+          <IconButton label="Show in folder" className="!h-8 !w-8" onClick={() => client.openFile(t, 0, true)}>
+            <FolderOpen size={15} strokeWidth={2} />
+          </IconButton>
+        )}
+        {!active && t.kind === 'text' && t.status === 'done' && (
+          <>
+            <CopyButton text={t.text ?? ''} className="!h-8 !w-8" />
+            {link && (
+              <IconButton label="Open link" className="!h-8 !w-8" onClick={() => window.open(t.text, '_blank', 'noopener')}>
+                <ExternalLink size={15} strokeWidth={2} />
+              </IconButton>
+            )}
+          </>
+        )}
+      </div>
+      {(t.status === 'active' || t.status === 'paused') && t.kind === 'files' && (
+        <div className="ml-12 mt-2">
+          <ProgressBar value={t.total ? t.done / t.total : 0} tone={t.status === 'paused' ? 'muted' : 'violet'} />
+        </div>
+      )}
+      {(t.status === 'queued' || t.status === 'offered') && (
+        <div className="ml-12 mt-2">
+          <ProgressBar value={-1} tone="muted" />
+        </div>
+      )}
     </li>
   );
 }
@@ -70,83 +154,94 @@ export function Popup() {
   const state = useEngineState();
   if (!state) {
     return (
-      <main className="grid h-40 place-items-center">
+      <main className="grid h-48 place-items-center bg-page">
         <Logo />
       </main>
     );
   }
   const devices = state.devices.filter((d) => d.paired);
   const active = state.transfers.filter(isActive);
-  const recent = state.transfers.filter((t) => !isActive(t) && t.status !== 'requested').slice(0, 4);
+  const recent = state.transfers.filter((t) => !isActive(t) && t.status !== 'requested').slice(0, 3);
 
   return (
-    <main className="w-full space-y-3 p-3">
-      <header className="flex items-center justify-between">
-        <div className="flex items-center gap-2">
-          <Logo />
+    <main className="w-full bg-page">
+      <header className="flex items-center gap-2.5 border-b border-line px-4 py-3">
+        <Logo />
+        <div className="ml-auto flex items-center gap-2">
           <StatusChip me={state.me} />
+          <ThemeToggle />
+          <IconButton label="Open Hopdrop" onClick={() => client.openApp?.()}>
+            <Maximize2 size={16} strokeWidth={2} />
+          </IconButton>
         </div>
-        <IconButton label="Open Hopdrop" className="h-8 w-8" onClick={() => client.openApp?.()}>
-          <Maximize2 size={15} strokeWidth={2} />
-        </IconButton>
       </header>
 
-      <div className="flex items-center gap-2 rounded-xl border border-gray-200 bg-white py-1.5 pl-3 pr-1.5">
-        <span className="text-xs text-gray-500">My code</span>
-        <span className="flex-1 select-all font-mono text-base font-medium tracking-[0.12em] text-gray-900">{formatCode(state.me.code)}</span>
-        <CopyButton text={formatCode(state.me.code)} label="Copy code" className="h-7 w-7" />
-      </div>
-      {state.me.error && <p className="rounded-lg bg-coral/10 px-2.5 py-1.5 text-xs text-coral">{state.me.error}</p>}
-
-      <Requests state={state} />
-      <PairRequests state={state} />
-      <NearbyDevices state={state} />
-
-      {active.length > 0 && (
+      <div className="space-y-5 p-4">
         <section>
-          <Tag>Now</Tag>
-          <Card className="!p-2.5">
-            <ul className="divide-y divide-gray-100">
+          <div className="mb-1.5 text-[13px] font-semibold text-muted">Code of this device</div>
+          <div className="flex items-center gap-2">
+            <div className="field flex h-11 flex-1 select-all items-center justify-center !bg-alt font-mono text-lg font-semibold tracking-[0.14em]" aria-label="Your device code">
+              {formatCode(state.me.code)}
+            </div>
+            <CopyButton text={formatCode(state.me.code)} label="Copy code" className="!h-11 !w-11" />
+          </div>
+          {state.me.error && <p className="mt-2 text-xs text-red-600 dark:text-red-400">{state.me.error}</p>}
+        </section>
+
+        <Requests state={state} />
+        <PairRequests state={state} />
+
+        {active.length > 0 && (
+          <section>
+            <SectionTitle>Moving now</SectionTitle>
+            <ul className="panel p-3">
               {active.slice(0, 4).map((t) => (
-                <TransferRow key={t.id} t={t} compact />
+                <MiniTransfer key={t.id} t={t} />
               ))}
             </ul>
-          </Card>
-        </section>
-      )}
-
-      <section>
-        <Tag>Send to</Tag>
-        {devices.length ? (
-          <ul className="space-y-2">
-            {devices.map((d) => (
-              <DeviceTile key={d.code} d={d} />
-            ))}
-          </ul>
-        ) : (
-          <Card>
-            <p className="mb-3 text-sm text-gray-500">Install Hopdrop on your other computer (or open the website on your phone) and enter its code:</p>
-            <AddDevice autoFocus />
-          </Card>
+          </section>
         )}
-      </section>
 
-      {recent.length > 0 && (
         <section>
-          <Tag>Recent</Tag>
-          <Card className="!p-2.5">
-            <ul className="divide-y divide-gray-100">
+          <SectionTitle>Send to</SectionTitle>
+          {devices.length ? (
+            <>
+              <ul className="space-y-2">
+                {devices.map((d) => (
+                  <DeviceRow key={d.code} d={d} />
+                ))}
+              </ul>
+              <p className="mt-2 text-[12.5px] text-muted">Drop files on a device to send them.</p>
+            </>
+          ) : (
+            <div className="panel p-3.5">
+              <p className="mb-3 text-sm text-muted">Open Hopdrop on your other computer or phone and type its code here.</p>
+              <AddDevice autoFocus />
+            </div>
+          )}
+        </section>
+
+        {state.nearby.length > 0 && (
+          <section className="panel p-3.5">
+            <NearbyList state={state} compact />
+          </section>
+        )}
+
+        {recent.length > 0 && (
+          <section>
+            <SectionTitle>Recent</SectionTitle>
+            <ul className="panel p-3">
               {recent.map((t) => (
-                <TransferRow key={t.id} t={t} compact />
+                <MiniTransfer key={t.id} t={t} />
               ))}
             </ul>
-          </Card>
-        </section>
-      )}
+          </section>
+        )}
 
-      <PrimaryButton onClick={() => client.openApp?.()}>
-        <ExternalLink size={15} strokeWidth={2} /> Open Hopdrop
-      </PrimaryButton>
+        <button type="button" className="btn btn-primary btn-lg btn-block" onClick={() => client.openApp?.()}>
+          Open Hopdrop
+        </button>
+      </div>
     </main>
   );
 }
