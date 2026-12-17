@@ -1,0 +1,100 @@
+# Sharely protocol (version 1)
+
+This is everything a new Sharely client (an Android or iOS app, a desktop app, a CLI) needs to find, pair with and transfer files to and from the existing clients: the website, the browser extension, and each other. The reference implementation is `src/core/engine.ts` and `src/core/protocol.ts`; where this document and the code disagree, the code wins and this document has a bug.
+
+Three layers:
+
+1. **Nearby discovery** (optional): an HTTPS endpoint that lists devices on the same network.
+2. **Signalling**: a PeerJS server introduces two devices so they can open a WebRTC connection.
+3. **Sharely messages** on a WebRTC data channel: pairing hello, offers, file bytes, acknowledgements, resume.
+
+## Device identity
+
+- Every device has an 8-character **code** from the alphabet `23456789ABCDEFGHJKMNPQRSTVWXYZ` (no 0, 1, I, L, O, U), generated with a cryptographic random source and stored permanently. It is shown as `XXXX-XXXX`.
+- When reading a typed code, accept lower case, spaces and dashes, map `O` to `0` and `I`/`L` to `1`, then reject anything that is not 8 alphabet characters. An invite link carries the code as `#c=CODE` (`https://<site>/#c=K7QM2XPA`).
+- The **peer id** on the signalling server is `sharely-v1-` followed by the code in lower case: `sharely-v1-k7qm2xpa`.
+- Each device also has a display **name** (for example `Ali's iPhone`) and a **platform** string (for example `Sharely app on Android`, `Chrome on Windows`). Both are at most 60 characters.
+
+## 1. Nearby discovery
+
+`POST https://<sharely website>/api/nearby`, JSON body:
+
+```json
+{ "code": "K7QM2XPA", "name": "Ali's iPhone", "platform": "Sharely app on iOS" }
+```
+
+Response:
+
+```json
+{ "devices": [{ "code": "N3JW8BJ8", "name": "Office PC", "platform": "Chrome on Windows" }] }
+```
+
+- The server groups devices by public address (IPv4 as is, IPv6 by its /64 prefix), so it returns the other devices on the same network. It stores a salted hash of the address, never the address itself.
+- Check in every 12 seconds while the app is open and connected to the signalling server. An entry expires 45 seconds after its last check-in.
+- When the app closes, or the user turns discovery off, send `{ "code": "...", "leave": true }`.
+- Leave out devices that are already saved. Show the others as "nearby" with a Connect action. Connect is the same as adding the device by code (section 3): the other side still has to accept.
+- The service is optional. Without it, pairing by code or QR code works exactly the same. Self-hosted version: `server/nearby.mjs`; the rules: `netlify/nearby-core.mjs`.
+
+## 2. Signalling (PeerJS)
+
+Clients use a [PeerJS](https://peerjs.com) server. By default this is the public cloud server `0.peerjs.com:443`, path `/`, key `peerjs`, over TLS. Users can set another one in Settings; all of their devices must use the same server. In JavaScript, use the `peerjs` package. In a native app, either embed a WebView running the engine (see "Native apps" below), or speak the PeerJS server protocol directly:
+
+- **WebSocket:** `wss://<host>:<port><path>peerjs?key=<key>&id=<peer id>&token=<random>&version=1.5.5`. The server answers `{"type":"OPEN"}`, or `{"type":"ID-TAKEN"}` if the id is in use (wait and retry: it is usually your own previous connection timing out).
+- **Keep-alive:** send `{"type":"HEARTBEAT"}` every 5 s.
+- **Messages:** `{ "type": "OFFER" | "ANSWER" | "CANDIDATE" | "LEAVE", "dst": "<peer id>", "payload": { ... } }`. Messages from the server carry `src` instead of `dst`.
+- **The device that connects** creates the RTCPeerConnection and one data channel, then sends `OFFER` with payload `{ "sdp": { "type": "offer", "sdp": "..." }, "type": "data", "connectionId": "dc_<random>", "label": "dc_<random>", "reliable": true, "serialization": "raw", "metadata": { "v": 1 } }`. ICE candidates go as `CANDIDATE` with `{ "candidate": RTCIceCandidateInit, "type": "data", "connectionId": "..." }`.
+- **The device that answers** sends `ANSWER` with `{ "sdp": { "type": "answer", ... }, "type": "data", "connectionId": "..." }` and its own candidates.
+- **ICE servers:** `stun:stun.l.google.com:19302`, `stun:stun.cloudflare.com:3478`, `stun:global.stun.twilio.com:3478`, plus any TURN servers the user configured.
+- **Duplicate connections:** if both devices connect to each other at the same time, both keep the connection started by the device whose code sorts first, and close the other one.
+
+## 3. Sharely messages
+
+The data channel is reliable and ordered. **Text frames** are JSON control messages. **Binary frames** are file bytes. Each JSON message has a type field `t`.
+
+### Pairing
+
+Right after the channel opens, both sides send:
+
+```json
+{ "t": "hello", "v": 1, "name": "Ali's iPhone", "platform": "Sharely app on iOS", "paired": true, "app": "1.0.0" }
+```
+
+`paired` says whether the sender has the receiver saved. A device that receives a hello from an unsaved device with `paired: true` shows "<name> wants to connect" with Add and Ignore. Adding a device saves it, connects (or reuses the open connection), and sends a new hello with `paired: true`. Removing a device sends `{ "t": "bye" }`.
+
+Files from saved devices may start without asking (a user setting, on by default). Unsaved devices always ask first.
+
+### Sending files
+
+| Step | Direction | Message |
+|---|---|---|
+| Offer | sender → receiver | `{ "t": "offer", "id": "<transfer id>", "total": <bytes>, "files": [{ "name", "dir", "size", "mime" }] }` |
+| Accept | receiver → sender | `{ "t": "accept", "id", "index": 0, "offset": 0 }` |
+| Or decline | receiver → sender | `{ "t": "decline", "id" }` |
+| File start | sender → receiver | `{ "t": "fs", "id", "index", "offset" }`, then binary frames with that file's bytes |
+| File end | sender → receiver | `{ "t": "fe", "id", "index" }` |
+| Progress | receiver → sender | `{ "t": "ack", "id", "bytes": <bytes of the whole transfer on disk> }`, at least every 2 MB and after each file |
+| Finished | receiver → sender | `{ "t": "done", "id" }` once the last file is saved |
+
+- `id` is a random string (18 hex characters in the reference client). `dir` is the folder path inside a sent folder (`"Holiday/Day 1"`), or `""` for a loose file. The receiver must clean names and paths: drop `..` and empty segments, and replace characters that are invalid on Windows. See `safeSegment` and `safePath` in `src/core/format.ts`.
+- One outgoing transfer at a time per device; queue the rest. Binary frames always belong to the file of the last `fs` received on that connection.
+- **Frame size:** `min(max(16 KB, sctp.maxMessageSize), 256 KB)`, or 64 KB if unknown.
+- **Flow control:** never have more than 24 MB sent but not acknowledged, and keep the data channel's buffered amount under 6 MB. This keeps memory flat for files of any size. Receivers write bytes to disk as they arrive.
+- The receiver checks that each file's size matches the offer at `fe`, and fails the transfer otherwise.
+
+### Text and links
+
+`{ "t": "text", "id", "text": "<up to 1 MB>" }`. The receiver answers `{ "t": "got", "id" }` once it has shown it (at once for saved devices, after the user accepts for unsaved ones), or `decline`.
+
+### Cancel, failure, resume
+
+- `{ "t": "cancel", "id", "reason"? }` and `{ "t": "fail", "id", "reason" }` end a transfer from either side. The receiver deletes partial files.
+- **Resume:** if the connection drops, both sides keep the transfer as paused. The receiver keeps what it has written. When the devices reconnect, the sender offers the same transfer id again. A receiver that knows that id answers `accept` with the file index and byte offset to continue from; the sender continues from there.
+
+## Native apps
+
+Two ways to build an app that works with everything above:
+
+1. **Wrap the web code (fastest).** Capacitor or a plain WebView loads the website's app. WebRTC works in Android WebView and iOS WKWebView (iOS 14.3 or later). The engine runs unchanged; only the host adapter (`Host` in `src/core/engine.ts`) needs native versions for saving files to the phone's storage, the share sheet and notifications. Because the code is the same, compatibility is guaranteed.
+2. **Fully native (Kotlin, Swift, Flutter, React Native).** Use a WebRTC library (Google's libwebrtc, `flutter_webrtc`, `react-native-webrtc`), speak the PeerJS signalling described in section 2, and implement the messages in section 3. Test against the website: pair by code, send a large file both ways, interrupt Wi-Fi halfway to check resume, and compare checksums (`tests/e2e-web.mjs` does this for the website and the extension).
+
+Apps should use the same codes, peer ids, signalling server and nearby endpoint. That way they appear next to the website and the extension, and a user can send between any two of them.

@@ -5,7 +5,7 @@ import type { Device } from '../core/types';
 import { CopyButton, DeviceIcon, deviceLabel, Logo, StatusChip } from './bits';
 import { useClient, useEngineState } from './client';
 import { Card, Dot, IconButton, PrimaryButton, Tag } from './components';
-import { AddDevice, PairRequests } from './Devices';
+import { AddDevice, NearbyDevices, PairRequests } from './Devices';
 import { itemsFromDrop, textFromDrop } from './files';
 import { isActive, Requests, TransferRow } from './Transfers';
 
@@ -100,6 +100,7 @@ export function Popup() {
 
       <Requests state={state} />
       <PairRequests state={state} />
+      <NearbyDevices state={state} />
 
       {active.length > 0 && (
         <section>

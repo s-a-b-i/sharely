@@ -1,16 +1,26 @@
 import { useEffect, useState } from 'react';
 import { Engine } from '../core/engine';
 import { pruneStored } from '../core/sink';
+import { unlockSound } from '../core/sound';
 import type { OutItem } from '../core/engine';
 import type { CommandName, Transfer } from '../core/types';
 import { AppPage } from './ui/AppPage';
+import { DialogProvider } from './ui/Dialog';
 import { ClientContext, type Client } from '../ui/client';
 import { webHost } from './host';
 import { navigate, takePendingFiles } from './nav';
 import { takeShared } from './shared';
 
 const toasts = new Set<(t: string) => void>();
-const engine = new Engine(webHost((t) => toasts.forEach((fn) => fn(t))));
+const engine: Engine = new Engine(
+  webHost(
+    (t) => toasts.forEach((fn) => fn(t)),
+    () => engine.getState().settings.sounds,
+  ),
+);
+// Browsers allow sound only after an interaction with the page.
+document.addEventListener('pointerdown', unlockSound, { once: true, capture: true });
+document.addEventListener('keydown', unlockSound, { once: true, capture: true });
 
 const client: Client = {
   kind: 'web',
@@ -220,8 +230,10 @@ export default function WebApp() {
   useEffect(startOnce, []);
   return (
     <ClientContext.Provider value={client}>
-      <Root />
-      <Toaster />
+      <DialogProvider>
+        <Root />
+        <Toaster />
+      </DialogProvider>
     </ClientContext.Provider>
   );
 }

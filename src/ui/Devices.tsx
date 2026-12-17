@@ -138,6 +138,44 @@ export function PairRequests({ state }: { state: EngineState }) {
   );
 }
 
+/** Devices on the same network that are not in your list: one click sends them a connect request. */
+export function NearbyDevices({ state }: { state: EngineState }) {
+  const client = useClient();
+  const [asked, setAsked] = useState<string[]>([]);
+  if (!state.settings.discoverable || !state.nearby.length) return null;
+  return (
+    <section>
+      <Tag>Nearby</Tag>
+      <Card>
+        <ul className="divide-y divide-gray-100">
+          {state.nearby.map((d) => (
+            <li key={d.code} className="flex items-center gap-2.5 py-2 first:pt-0 last:pb-0">
+              <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-gray-100 text-gray-600">
+                <DeviceIcon platform={d.platform} />
+              </span>
+              <div className="min-w-0 flex-1">
+                <div className="truncate text-sm font-medium text-gray-900">{d.name}</div>
+                <div className="truncate text-xs text-gray-500">{d.platform || formatCode(d.code)}</div>
+              </div>
+              <Button
+                tone="violet"
+                disabled={asked.includes(d.code)}
+                onClick={() => {
+                  setAsked((a) => [...a, d.code]);
+                  void client.call('addDevice', d.code, d.name);
+                }}
+              >
+                {asked.includes(d.code) ? 'Asked' : 'Connect'}
+              </Button>
+            </li>
+          ))}
+        </ul>
+        <p className="mt-2 text-xs text-gray-500">On the same network. The other device gets a request to accept.</p>
+      </Card>
+    </section>
+  );
+}
+
 export function DeviceList({ state }: { state: EngineState }) {
   const paired = state.devices.filter((d) => d.paired);
   return (

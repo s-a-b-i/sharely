@@ -69,6 +69,10 @@ body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.6 'Plu
   .btn-primary:hover { background: var(--primary-2); }
   .btn-primary:active { box-shadow: 0 0 0 var(--primary-edge), 0 2px 4px rgb(108 76 245 / 0.25), inset 0 1px 0 rgb(255 255 255 / 0.18); }
   .btn-primary::before { background: linear-gradient(180deg, rgb(255 255 255 / 0.38) 0%, rgb(255 255 255 / 0.1) 48%, rgb(255 255 255 / 0) 52%, rgb(0 0 0 / 0.12) 100%) !important; }
+  .btn-danger { background: #dc2626; color: #fff; border-color: #991b1b;
+    box-shadow: 0 3px 0 #991b1b, 0 6px 14px rgb(220 38 38 / 0.25), inset 0 1px 0 rgb(255 255 255 / 0.45), inset 0 -2px 0 rgb(0 0 0 / 0.14); }
+  .btn-danger:hover { background: #c81e1e; }
+  .btn-danger:active { box-shadow: 0 0 0 #991b1b; }
   .btn-sm { height: 38px; padding: 0 14px; font-size: 0.87rem; }
   .btn-lg { height: 52px; padding: 0 24px; font-size: 1rem; border-radius: 12px; }
   .btn-block { width: 100%; }

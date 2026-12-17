@@ -12,7 +12,7 @@ import { codeFromPeerId, newCode, normalizeCode, peerId } from './codes';
 import { isUrl, platformName, safePath, safeSegment, uid } from './format';
 import { ACK_EVERY, frameSize, MAX_BUFFERED, MAX_TEXT, parseIce, parseMsg, PROTOCOL, READ_BLOCK, WINDOW, type Msg, type WireFile } from './protocol';
 import { openSink, removeStored, type Sink } from './sink';
-import { DEFAULT_SETTINGS, type Device, type EngineState, type Me, type Settings, type Transfer, type TransferFile } from './types';
+import { DEFAULT_SETTINGS, type Device, type EngineState, type Me, type NearbyDevice, type Settings, type Transfer, type TransferFile } from './types';
 
 export type EngineEvent =
   | { type: 'request'; transfer: Transfer }
@@ -32,6 +32,8 @@ export interface Host {
   /** A finished transfer was removed from history: free what is stored for it. */
   forget(t: Transfer): void;
   event(e: EngineEvent): void;
+  /** Where the nearby service is (null: no nearby discovery on this platform). */
+  discoveryUrl?(settings: Settings): string | null;
 }
 
 export interface OutItem {
@@ -105,6 +107,8 @@ export class Engine {
   private stopped = false;
   /** Consecutive "code already in use" answers from the server. */
   private idTaken = 0;
+  private nearby: NearbyDevice[] = [];
+  private nearbyBusy = false;
 
   constructor(private host: Host) {}
 
@@ -128,6 +132,7 @@ export class Engine {
     }
     setInterval(() => this.tick(), 1000);
     setInterval(() => this.dialAll(), 15000);
+    setInterval(() => void this.checkNearby(), 12000);
     if (typeof window !== 'undefined') {
       window.addEventListener('online', () => this.reconnect());
     }
@@ -144,6 +149,7 @@ export class Engine {
    * is released on the server at once instead of after a timeout.
    */
   stop() {
+    this.leaveNearby();
     this.stopped = true;
     if (this.retryTimer) clearTimeout(this.retryTimer);
     this.retryTimer = null;
@@ -192,6 +198,7 @@ export class Engine {
       this.me = { ...this.me, status: 'online', error: undefined };
       this.emit();
       this.dialAll();
+      void this.checkNearby();
     });
     peer.on('connection', (conn) => {
       if (this.peer !== peer) return;
@@ -256,6 +263,59 @@ export class Engine {
     this.retryDelay = 1000;
     this.idTaken = 0;
     this.connectPeer();
+  }
+
+  // ---------- nearby discovery ----------
+
+  /**
+   * Checks in with the nearby service and learns which devices share this network. Only the code, name and
+   * platform are shared; a device found this way still has to accept before anything can be sent.
+   */
+  private async checkNearby() {
+    const url = this.host.discoveryUrl?.(this.settings);
+    if (!url || !this.settings.discoverable || this.stopped || this.me.status !== 'online' || this.nearbyBusy) {
+      if (this.nearby.length && (!this.settings.discoverable || this.stopped)) {
+        this.nearby = [];
+        this.emit();
+      }
+      return;
+    }
+    this.nearbyBusy = true;
+    try {
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ code: this.me.code, name: this.deviceName(), platform: platformName() }),
+      });
+      if (!res.ok) throw new Error(String(res.status));
+      const data = (await res.json()) as { devices?: NearbyDevice[] };
+      const next = (Array.isArray(data.devices) ? data.devices : [])
+        .map((d) => ({ code: normalizeCode(String(d.code ?? '')) ?? '', name: String(d.name ?? 'Device').slice(0, 60), platform: String(d.platform ?? '').slice(0, 60) }))
+        .filter((d) => d.code && d.code !== this.me.code)
+        .slice(0, 20);
+      if (JSON.stringify(next) !== JSON.stringify(this.nearby)) {
+        this.nearby = next;
+        this.emit();
+      }
+    } catch {
+      // No nearby service here (local preview, offline, blocked): codes and QR codes still work.
+      if (this.nearby.length) {
+        this.nearby = [];
+        this.emit();
+      }
+    } finally {
+      this.nearbyBusy = false;
+    }
+  }
+
+  private leaveNearby() {
+    const url = this.host.discoveryUrl?.(this.settings);
+    if (!url || !this.me.code) return;
+    try {
+      void fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code: this.me.code, leave: true }), keepalive: true }).catch(() => undefined);
+    } catch {
+      /* page closing */
+    }
   }
 
   // ---------- connections ----------
@@ -958,6 +1018,8 @@ export class Engine {
     this.settings = { ...prev, ...patch };
     await this.host.save(SETTINGS, this.settings);
     this.me = { ...this.me, name: this.deviceName() };
+    if (prev.discoverable && !this.settings.discoverable) this.leaveNearby();
+    if (prev.discoverable !== this.settings.discoverable || prev.discoveryUrl !== this.settings.discoveryUrl || prev.webUrl !== this.settings.webUrl) void this.checkNearby();
     const net = (['signalHost', 'signalPort', 'signalPath', 'signalSecure', 'signalKey', 'iceServers'] as const).some((k) => prev[k] !== this.settings[k]);
     if (net) this.connectPeer();
     else if (prev.deviceName !== this.settings.deviceName) {
@@ -1030,7 +1092,9 @@ export class Engine {
       .sort((a, b) => b.createdAt - a.createdAt)
       .map((t) => ({ ...t, files: t.files.slice(0, STATE_FILES).map((f) => ({ ...f })), fileCount: t.files.length }));
     const devices = [...this.devices.values()].map((d) => ({ ...d })).sort((a, b) => Number(b.paired) - Number(a.paired) || Number(b.online) - Number(a.online) || (a.alias || a.name).localeCompare(b.alias || b.name));
-    return { me: { ...this.me }, devices, transfers, settings: { ...this.settings }, version: __VERSION__, host: this.host.kind };
+    // Nearby devices already in the list are shown there, not twice.
+    const nearby = this.nearby.filter((n) => !this.devices.get(n.code)?.paired);
+    return { me: { ...this.me }, devices, nearby, transfers, settings: { ...this.settings }, version: __VERSION__, host: this.host.kind };
   }
 
   onState(fn: (s: EngineState) => void): () => void {

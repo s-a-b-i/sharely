@@ -1,6 +1,7 @@
 /** The website's engine host: localStorage for state, OPFS for received files, browser downloads to save them. */
 import type { Host } from '../core/engine';
 import { getStored, removeStored } from '../core/sink';
+import { playSound, soundFor } from '../core/sound';
 
 function download(file: File) {
   const url = URL.createObjectURL(file);
@@ -16,7 +17,7 @@ function download(file: File) {
 
 export type Toast = (text: string) => void;
 
-export function webHost(toast: Toast): Host {
+export function webHost(toast: Toast, soundsOn: () => boolean): Host {
   return {
     kind: 'web',
     async load(key) {
@@ -44,7 +45,14 @@ export function webHost(toast: Toast): Host {
     forget(t) {
       for (const f of t.files) if (f.saved?.key) void removeStored(f.saved.key);
     },
+    discoveryUrl(s) {
+      if (s.discoveryUrl.trim()) return s.discoveryUrl.trim();
+      // The Netlify Function next to the site (not available on a plain local preview, which is fine).
+      return location.protocol === 'https:' ? `${location.origin}/api/nearby` : null;
+    },
     event(e) {
+      const sound = soundFor(e.type);
+      if (sound && soundsOn()) playSound(sound);
       let text = '';
       if (e.type === 'request') text = `${e.transfer.peerName} wants to send you something`;
       else if (e.type === 'received') text = `Received from ${e.transfer.peerName}`;

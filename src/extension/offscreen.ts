@@ -5,14 +5,19 @@
  */
 import { Engine, type Host } from '../core/engine';
 import { pruneStored, removeStored } from '../core/sink';
+import { playSound, soundFor } from '../core/sound';
 import type { CommandName, Transfer } from '../core/types';
 import { CHANNEL, type EngineToPage, type PageToEngine, type ToBackground, type ToEngine } from './messages';
 
 const toBg = (m: ToBackground) => chrome.runtime.sendMessage(m).catch(() => undefined);
 
+/** The Sharely website that runs the nearby service, unless Settings name another. */
+const DEFAULT_SITE = 'https://s-h-a-r-e-l-y.netlify.app';
+
 /** downloadId -> what to free once Chrome has the file. */
 const pendingDownloads = new Map<number, { url: string; key: string }>();
 let settingsNotifications = true;
+let settingsSounds = true;
 
 const host: Host = {
   kind: 'extension',
@@ -42,7 +47,13 @@ const host: Host = {
     const busy = new Set([...pendingDownloads.values()].map((p) => p.key));
     for (const f of t.files) if (f.saved?.key && !busy.has(f.saved.key)) void removeStored(f.saved.key);
   },
+  discoveryUrl(s) {
+    if (s.discoveryUrl.trim()) return s.discoveryUrl.trim();
+    return `${(s.webUrl.trim() || DEFAULT_SITE).replace(/\/+$/, '')}/api/nearby`;
+  },
   event(event) {
+    const sound = soundFor(event.type);
+    if (sound && settingsSounds) playSound(sound);
     void toBg({ target: 'bg', type: 'event', event, notifications: settingsNotifications });
   },
 };
@@ -117,6 +128,7 @@ chrome.runtime.onMessage.addListener((msg: ToEngine, _sender, reply) => {
 
 engine.onState((s) => {
   settingsNotifications = s.settings.notifications;
+  settingsSounds = s.settings.sounds;
   post({ kind: 'state', state: s });
   pushDevices();
 });

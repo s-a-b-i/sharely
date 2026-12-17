@@ -1,4 +1,4 @@
-import { Check, Laptop, Link2, MonitorSmartphone, Pencil, Plus, QrCode, Trash2 } from 'lucide-react';
+import { Laptop, Link2, MonitorSmartphone, Pencil, Plus, QrCode, Radar, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { formatCode, inviteLink, normalizeCode } from '../../core/codes';
 import { timeAgo } from '../../core/format';
@@ -6,6 +6,7 @@ import type { Device, EngineState } from '../../core/types';
 import { useClient } from '../../ui/client';
 import { CopyButton, DeviceIcon, deviceLabel, Qr } from './bits';
 import { Button, Hint, IconButton, Panel, Status, TextButton, TextInput } from './components';
+import { useDialog } from './Dialog';
 
 function inviteFor(state: EngineState): string | null {
   // On the website, invite links point at the site itself; a webUrl from Settings wins if set.
@@ -87,10 +88,53 @@ function CodeBlock({ state, qrOpen = false }: { state: EngineState; qrOpen?: boo
   );
 }
 
+/** Devices on the same network that are not in your list: one tap sends them a connect request. */
+export function NearbyList({ state, compact = false }: { state: EngineState; compact?: boolean }) {
+  const client = useClient();
+  const [asked, setAsked] = useState<string[]>([]);
+  if (!state.settings.discoverable || !state.nearby.length) return null;
+  return (
+    <div className={compact ? '' : 'rounded-xl border border-line bg-alt p-4'}>
+      <div className="mb-2 flex items-center gap-2 text-sm font-semibold text-fg">
+        <Radar size={16} strokeWidth={2} className="text-primary" /> Nearby on your network
+      </div>
+      <ul className="divide-y divide-line">
+        {state.nearby.map((d) => (
+          <li key={d.code} className="flex items-center gap-3 py-2.5">
+            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-line bg-surface text-muted">
+              <DeviceIcon platform={d.platform} />
+            </span>
+            <div className="min-w-0 flex-1">
+              <div className="truncate text-[15px] font-bold text-fg">{d.name}</div>
+              <div className="truncate text-[13px] text-muted">{d.platform || formatCode(d.code)}</div>
+            </div>
+            <Button
+              tone="violet"
+              disabled={asked.includes(d.code)}
+              onClick={() => {
+                setAsked((a) => [...a, d.code]);
+                void client.call('addDevice', d.code, d.name);
+              }}
+            >
+              {asked.includes(d.code) ? 'Asked' : 'Connect'}
+            </Button>
+          </li>
+        ))}
+      </ul>
+      <Hint className="mt-1 text-xs">The other device gets a request to accept. Nothing is sent before that.</Hint>
+    </div>
+  );
+}
+
 /** First run: nothing is paired yet, so connecting is the whole screen. */
 export function ConnectFirst({ state }: { state: EngineState }) {
   return (
-    <Panel className="lg:col-span-12" icon={<Link2 size={22} strokeWidth={2} />} title="Connect your first device" subtitle="Open Sharely on your other computer or phone. Type its code here, or this device's code there. You only do this once.">
+    <Panel className="lg:col-span-12" icon={<Link2 size={22} strokeWidth={2} />} title="Connect your first device" subtitle="Open Sharely on your other computer or phone. Devices on the same Wi-Fi show up below; anywhere else, use the code. You only do this once.">
+      {state.nearby.length > 0 && (
+        <div className="mb-5">
+          <NearbyList state={state} />
+        </div>
+      )}
       <div className="grid overflow-hidden rounded-xl border border-line md:grid-cols-2">
         <div className="border-b border-line p-5 md:border-b-0 md:border-r">
           <div className="mb-3 flex items-center justify-between gap-2 text-sm font-semibold text-fg">
@@ -140,73 +184,73 @@ export function PairRequests({ state }: { state: EngineState }) {
   );
 }
 
-function DeviceRow({ d, editing }: { d: Device; editing: boolean }) {
+function DeviceRow({ d }: { d: Device }) {
   const client = useClient();
-  const [renaming, setRenaming] = useState(false);
-  const [name, setName] = useState(deviceLabel(d));
+  const dialog = useDialog();
   return (
     <li className="flex items-center gap-3.5 py-3">
       <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl border border-line bg-alt text-muted">
         <DeviceIcon platform={d.platform} />
       </span>
       <div className="min-w-0 flex-1">
-        {renaming ? (
-          <form
-            className="flex gap-2"
-            onSubmit={(e) => {
-              e.preventDefault();
-              void client.call('renameDevice', d.code, name);
-              setRenaming(false);
-            }}
-          >
-            <TextInput autoFocus value={name} onChange={(e) => setName(e.target.value)} className="!h-9" aria-label="Device name" maxLength={60} />
-            <IconButton label="Save name" type="submit" tone="violet">
-              <Check size={15} strokeWidth={2.5} />
-            </IconButton>
-          </form>
-        ) : (
-          <>
-            <div className="truncate text-[15px] font-bold text-fg">{deviceLabel(d)}</div>
-            <div className="truncate">
-              {d.online ? (
-                <Status tone="ok" dot>{d.pairedBack ? 'Online' : 'Online, has not added you yet'}</Status>
-              ) : (
-                <Status tone="muted" dot>{d.lastSeen ? `Offline, seen ${timeAgo(d.lastSeen)}` : 'Not seen yet'}</Status>
-              )}
-            </div>
-          </>
-        )}
-      </div>
-      {editing && !renaming && (
-        <div className="flex shrink-0 gap-2">
-          <IconButton label="Rename" onClick={() => setRenaming(true)}>
-            <Pencil size={14} strokeWidth={2} />
-          </IconButton>
-          <IconButton
-            label="Remove device"
-            onClick={() => {
-              if (confirm(`Remove ${deviceLabel(d)}? You can add it again with its code.`)) void client.call('removeDevice', d.code);
-            }}
-          >
-            <Trash2 size={14} strokeWidth={2} />
-          </IconButton>
+        <div className="truncate text-[15px] font-bold text-fg">{deviceLabel(d)}</div>
+        <div className="truncate">
+          {d.online ? (
+            <Status tone="ok" dot>
+              {d.pairedBack ? 'Online' : 'Online, has not added you yet'}
+            </Status>
+          ) : (
+            <Status tone="muted" dot>
+              {d.lastSeen ? `Offline, seen ${timeAgo(d.lastSeen)}` : 'Not seen yet'}
+            </Status>
+          )}
         </div>
-      )}
+      </div>
+      <div className="flex shrink-0 gap-2">
+        <IconButton
+          label={`Rename ${deviceLabel(d)}`}
+          onClick={() =>
+            void dialog
+              .prompt({ title: 'Rename device', label: 'Name', value: deviceLabel(d), maxLength: 60, confirmLabel: 'Save', message: 'Only you see this name.' })
+              .then((name) => {
+                if (name !== null) void client.call('renameDevice', d.code, name);
+              })
+          }
+        >
+          <Pencil size={15} strokeWidth={2} />
+        </IconButton>
+        <IconButton
+          label={`Remove ${deviceLabel(d)}`}
+          onClick={() =>
+            void dialog
+              .confirm({ title: `Remove ${deviceLabel(d)}?`, message: 'It disappears from your list. You can add it again later with its code or from Nearby.', confirmLabel: 'Remove', danger: true })
+              .then((yes) => {
+                if (yes) void client.call('removeDevice', d.code);
+              })
+          }
+        >
+          <Trash2 size={15} strokeWidth={2} />
+        </IconButton>
+      </div>
     </li>
   );
 }
 
 export function DeviceList({ state }: { state: EngineState }) {
-  const [editing, setEditing] = useState(false);
   const [adding, setAdding] = useState(false);
   const paired = state.devices.filter((d) => d.paired);
   return (
-    <Panel icon={<MonitorSmartphone size={22} strokeWidth={2} />} title="Devices" subtitle="Your saved devices" action={<TextButton onClick={() => setEditing((e) => !e)}>{editing ? 'Done' : 'Edit'}</TextButton>}>
+    <Panel icon={<MonitorSmartphone size={22} strokeWidth={2} />} title="Devices" subtitle="Your saved devices">
       <ul className="-my-3 divide-y divide-line">
         {paired.map((d) => (
-          <DeviceRow key={d.code} d={d} editing={editing} />
+          <DeviceRow key={d.code} d={d} />
         ))}
       </ul>
+      {state.nearby.length > 0 && (
+        <div className="mt-4 border-t border-line pt-4">
+          <NearbyList state={state} compact />
+        </div>
+      )}
       <div className="mt-4 border-t border-line pt-4">
         {adding ? (
           <>
@@ -228,6 +272,7 @@ export function DeviceList({ state }: { state: EngineState }) {
 
 export function ThisDevice({ state }: { state: EngineState }) {
   const client = useClient();
+  const dialog = useDialog();
   return (
     <Panel
       icon={<Laptop size={22} strokeWidth={2} />}
@@ -237,7 +282,11 @@ export function ThisDevice({ state }: { state: EngineState }) {
         <TextButton
           className="text-muted"
           onClick={() => {
-            if (confirm('Make a new code for this device? Devices that saved the old code will have to add it again.')) void client.call('newCode');
+            void dialog
+              .confirm({ title: 'Make a new code?', message: 'Devices that saved the current code will have to add this device again.', confirmLabel: 'Make new code' })
+              .then((yes) => {
+                if (yes) void client.call('newCode');
+              });
           }}
         >
           New code

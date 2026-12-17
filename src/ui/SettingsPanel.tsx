@@ -35,6 +35,12 @@ export function SettingsPanel({ state }: { state: EngineState }) {
         <Field title="This device's name" hint="What your other devices see.">
           <TextSetting value={s.deviceName} placeholder={state.me.name} maxLength={60} aria-label="Device name" onSave={(deviceName) => update({ deviceName })} />
         </Field>
+        <Row title="Sounds" hint="A short chime when something arrives, is sent, asks to connect or fails.">
+          <Switch label="Sounds" checked={s.sounds} onChange={(sounds) => update({ sounds })} />
+        </Row>
+        <Row title="Show this device to nearby devices" hint="Devices on the same network see each other and can ask to connect without a code. They still need your OK.">
+          <Switch label="Nearby" checked={s.discoverable} onChange={(discoverable) => update({ discoverable })} />
+        </Row>
         <Row title="Accept from my devices without asking" hint="Devices you have not added always ask first.">
           <Switch label="Auto accept" checked={s.autoAccept} onChange={(autoAccept) => update({ autoAccept })} />
         </Row>
@@ -108,6 +114,9 @@ export function SettingsPanel({ state }: { state: EngineState }) {
                   aria-label="ICE servers"
                   className={`py-2 font-mono text-xs ${INPUT}`}
                 />
+              </Field>
+              <Field title="Nearby service" hint="Empty = the Sharely website. Self-host with: node server/nearby.mjs">
+                <TextSetting value={s.discoveryUrl} placeholder="https://your-site/api/nearby" aria-label="Nearby service" onSave={(discoveryUrl) => update({ discoveryUrl: discoveryUrl.trim() })} />
               </Field>
               <Row title="Reconnect now" hint={state.me.error || `Status: ${state.me.status}`}>
                 <Button onClick={() => void client.call('reconnect')}>Reconnect</Button>

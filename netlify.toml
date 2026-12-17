@@ -7,3 +7,8 @@
   NODE_VERSION = "22"
   # Puppeteer is only for the local end-to-end tests; skip its Chrome download on the build server.
   PUPPETEER_SKIP_DOWNLOAD = "true"
+
+# Nearby discovery (POST /api/nearby), state in Netlify Blobs. See netlify/nearby-core.mjs.
+[functions]
+  directory = "netlify/functions"
+  node_bundler = "esbuild"

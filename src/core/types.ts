@@ -73,6 +73,8 @@ export interface Settings {
   /** Folder inside Downloads (extension) for received files. */
   folder: string;
   notifications: boolean;
+  /** Short sounds when something arrives, is sent, asks to connect or fails. */
+  sounds: boolean;
   /** Custom PeerJS signalling server; empty host = the free public PeerJS cloud. */
   signalHost: string;
   signalPort: number;
@@ -83,11 +85,24 @@ export interface Settings {
   iceServers: string;
   /** Address of your hosted Sharely website, used for QR codes and invite links. */
   webUrl: string;
+  /** Show this device to others on the same network (nearby discovery) and see theirs. */
+  discoverable: boolean;
+  /** Custom nearby service (self-hosted); empty = the Sharely website's /api/nearby. */
+  discoveryUrl: string;
+}
+
+/** A device on the same network found by the nearby service, not saved yet. */
+export interface NearbyDevice {
+  code: string;
+  name: string;
+  platform: string;
 }
 
 export interface EngineState {
   me: Me;
   devices: Device[];
+  /** Devices on the same network that are not in your list yet. */
+  nearby: NearbyDevice[];
   transfers: Transfer[];
   settings: Settings;
   version: string;
@@ -100,6 +115,7 @@ export const DEFAULT_SETTINGS: Settings = {
   autoAccept: true,
   folder: 'Sharely',
   notifications: true,
+  sounds: true,
   signalHost: '',
   signalPort: 443,
   signalPath: '/',
@@ -107,6 +123,8 @@ export const DEFAULT_SETTINGS: Settings = {
   signalKey: 'peerjs',
   iceServers: '',
   webUrl: '',
+  discoverable: true,
+  discoveryUrl: '',
 };
 
 /** Commands every client can call. File sending is separate because File objects cannot go through JSON. */

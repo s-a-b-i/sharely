@@ -4,7 +4,7 @@ import { formatCode, normalizeCode } from '../core/codes';
 import { Logo, StatusChip } from './bits';
 import { useClient, useEngineState } from './client';
 import { Card, IconButton } from './components';
-import { DeviceList, PairRequests } from './Devices';
+import { DeviceList, NearbyDevices, PairRequests } from './Devices';
 import { MeCard } from './MeCard';
 import type { OutItem } from '../core/engine';
 import { SharedTray } from './SharedTray';
@@ -94,6 +94,7 @@ export function AppPage({ initialTo, invite, shared }: { initialTo?: string; inv
           <div className="space-y-5">
             <MeCard state={state} />
             <PairRequests state={state} />
+      <NearbyDevices state={state} />
             <DeviceList state={state} />
           </div>
           {/* On phones the columns stack: once devices exist, sending comes first. */}

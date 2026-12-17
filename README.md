@@ -42,6 +42,8 @@ Sharely comes in two forms that talk to each other: a **browser extension** for 
 | **Receives in the background** | The extension keeps a hidden offscreen page connected while the browser runs, so no Sharely tab has to be open. |
 | **Right-click to send** | Send the current page, a link, an image, a video or selected text from the context menu. |
 | **Links and text** | Paste a link on the laptop, open it on the phone. Received links open with one click. |
+| **Finds nearby devices** | Devices on the same Wi-Fi appear by themselves, on the website and in the extension, with a one-tap Connect. No code to type. |
+| **Sounds** | A short chime when a file arrives, a device asks to connect, a file finishes sending or something fails. Made in the browser (Web Audio), switchable in Settings. |
 | **Asks before accepting** | Devices you have not added must ask first. Files from your own devices can arrive without a prompt (a setting). |
 | **Phone friendly** | The web app installs to the home screen, appears in the Android share menu and keeps the screen awake during a transfer. |
 
@@ -142,6 +144,19 @@ Then enter the site address in the extension under **Settings → Your Sharely w
 
 **Locally:** `npm run preview:web` serves the site at http://localhost:4173. A phone on the same Wi-Fi cannot use the full feature set over `http://<computer-ip>:4173`, because browsers only allow OPFS and service workers over HTTPS or on localhost.
 
+## Nearby devices
+
+Browsers cannot scan the local network, so nearby discovery works the way Snapdrop and PairDrop do: every open Sharely checks in with a small service every 12 seconds, and the service returns the other devices behind the same public address (IPv4 as is, IPv6 by its /64 network). Only a salted hash of the address is stored, and entries expire after 45 seconds.
+
+- On Netlify it runs as a function (`netlify/functions/nearby.mjs`, `POST /api/nearby`) with state in Netlify Blobs, so it needs no other server. The extension uses the website's endpoint (`https://s-h-a-r-e-l-y.netlify.app` unless Settings name another site or service).
+- Self-hosted: `npm run nearby` (`server/nearby.mjs`), then set **Settings → Network → Nearby service**.
+- Connecting to a nearby device sends a request; nothing can be sent until the other device accepts. Turn it off with **Settings → Show this device to nearby devices**.
+- Devices on different networks (phone on mobile data, laptop on Wi-Fi) do not see each other; use the code or QR code. Some networks give IPv4 to one device and IPv6 to another, which also hides them from each other.
+
+## Building a phone app
+
+[docs/PROTOCOL.md](docs/PROTOCOL.md) describes everything a new client needs to work with the website and the extension: device codes, nearby discovery, PeerJS signalling, and every message on the data channel, including flow control and resume. An app can wrap the web code in Capacitor or a WebView (the same engine, so guaranteed compatible), or implement the protocol natively in Kotlin, Swift or Flutter.
+
 ## Network and limits
 
 - **Connection server.** Devices find each other through the free public PeerJS server (`0.peerjs.com`) unless you set your own. It only relays connection set-up messages. To run your own: `npm run signal` (see `server/signal.mjs`), put it behind HTTPS, and enter it under **Settings → Network** on every device. All devices must use the same server.
@@ -188,6 +203,7 @@ docs/images/   README images (node scripts/readme-shots.mjs for the extension, n
 
 - **`npm test`**: unit tests for device codes, safe file names (no `..` path escapes, no Windows reserved names), size formatting and protocol helpers.
 - **`npm run e2e`**: starts two separate Chrome for Testing instances with the built extension. They pair through the UI, B closes its Sharely page, A sends a 2.2 GB file, and the copy in B's `Downloads/Sharely` is compared with the original by SHA-256. B then sends a link back. `SHARELY_E2E_MB=200` uses a smaller file; `SHARELY_E2E_HEADFUL=1` shows the windows.
+- **`npm run e2e:nearby`**: starts the self-hosted nearby service and opens the website in two browsers and the extension in a third. All three must find each other without codes, and one tap on Connect must pair a phone website with the extension. Needs `npm run preview:web` running.
 - **`npm run e2e:tabs`**: two tabs in one browser (the second offers to take over, takeover works, a reload reconnects in about a second) and the home page drop area opening the app with the picked file. Needs `npm run preview:web` running.
 - **`npm run e2e:web`**: serves the website, opens it in a phone-sized browser next to the extension, pairs them through the UI and sends a file in each direction, each checked by SHA-256.
 
