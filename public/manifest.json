@@ -1,0 +1,37 @@
+{
+  "manifest_version": 3,
+  "name": "Sharely: Send Files Between Devices",
+  "short_name": "Sharely",
+  "version": "1.0.0",
+  "description": "Send files of any size, folders, links and text straight between your computers and phones. Peer to peer, encrypted.",
+  "minimum_chrome_version": "116",
+  "icons": {
+    "16": "icons/16.png",
+    "32": "icons/32.png",
+    "48": "icons/48.png",
+    "128": "icons/128.png"
+  },
+  "permissions": ["offscreen", "storage", "unlimitedStorage", "downloads", "downloads.open", "notifications", "contextMenus"],
+  "optional_host_permissions": ["<all_urls>"],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_title": "Sharely",
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "icons/16.png",
+      "32": "icons/32.png"
+    }
+  },
+  "commands": {
+    "_execute_action": {
+      "suggested_key": { "default": "Alt+Shift+S", "mac": "MacCtrl+Shift+S" },
+      "description": "Open Sharely"
+    },
+    "open-app": {
+      "suggested_key": { "default": "Alt+Shift+F", "mac": "MacCtrl+Shift+F" },
+      "description": "Open the full Sharely page"
+    }
+  }
+}

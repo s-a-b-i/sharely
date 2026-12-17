@@ -1,0 +1,23 @@
+// Screenshots of the full page and the popup (for the store listing or a quick look): node scripts/screenshots.mjs <out-dir>
+import puppeteer from 'puppeteer';
+import { resolve } from 'node:path';
+const out = process.argv[2];
+const browser = await puppeteer.launch({ headless: true, enableExtensions: [resolve('dist')], protocolTimeout: 30000 });
+const sw = await browser.waitForTarget((t) => t.type() === 'service_worker');
+const id = new URL(sw.url()).host;
+const page = await browser.newPage();
+await page.setViewport({ width: 1280, height: 900 });
+await page.goto(`chrome-extension://${id}/app.html`);
+await page.waitForSelector('[aria-label="Your device code"]');
+await page.type('input[aria-label="Device code"]', 'K7QM-2XPA');
+await page.keyboard.press('Enter');
+await page.evaluate(() => new Promise((res) => { const bc = new BroadcastChannel('sharely-engine'); bc.onmessage = (e) => e.data?.kind === 'res' && res(1); bc.postMessage({ kind: 'cmd', id: 'r', cmd: 'renameDevice', args: ['K7QM2XPA', 'Office laptop'] }); }));
+await new Promise((r) => setTimeout(r, 2500));
+await page.screenshot({ path: `${out}/app.png`, fullPage: true });
+const pop = await browser.newPage();
+await pop.setViewport({ width: 380, height: 640 });
+await pop.goto(`chrome-extension://${id}/popup.html`);
+await new Promise((r) => setTimeout(r, 2000));
+await pop.screenshot({ path: `${out}/popup.png`, fullPage: true });
+await browser.close();
+console.log('ok');

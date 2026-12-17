@@ -1,0 +1,1034 @@
+/**
+ * The transfer engine. One instance per device: in the extension it lives in the offscreen document (so the
+ * browser can receive while no Sharely page is open); on the website it lives in the page.
+ *
+ * Devices find each other through a PeerJS signalling server (only connection set-up goes through it), then talk
+ * over an end-to-end encrypted WebRTC data channel (DTLS). File bytes go straight from one device to the other.
+ * There is no size limit: the sender reads the file in blocks, the receiver writes each block to disk as it
+ * arrives, and a window of acknowledged bytes keeps memory flat on both sides however big the file is.
+ */
+import { Peer, type DataConnection, type PeerError } from 'peerjs';
+import { codeFromPeerId, newCode, normalizeCode, peerId } from './codes';
+import { isUrl, platformName, safePath, safeSegment, uid } from './format';
+import { ACK_EVERY, frameSize, MAX_BUFFERED, MAX_TEXT, parseIce, parseMsg, PROTOCOL, READ_BLOCK, WINDOW, type Msg, type WireFile } from './protocol';
+import { openSink, removeStored, type Sink } from './sink';
+import { DEFAULT_SETTINGS, type Device, type EngineState, type Me, type Settings, type Transfer, type TransferFile } from './types';
+
+export type EngineEvent =
+  | { type: 'request'; transfer: Transfer }
+  | { type: 'received'; transfer: Transfer }
+  | { type: 'sent'; transfer: Transfer }
+  | { type: 'failed'; transfer: Transfer }
+  | { type: 'pair'; device: Device }
+  | { type: 'badge'; text: string };
+
+export interface Host {
+  kind: 'extension' | 'web';
+  load<T>(key: string): Promise<T | undefined>;
+  save(key: string, value: unknown): Promise<void>;
+  /** Hands a finished file to the platform (Downloads folder, or keep for "Save"). */
+  saveFile(t: Transfer, index: number, file: File, path: string[], key: string): Promise<TransferFile['saved']>;
+  openFile(t: Transfer, index: number, show: boolean): void;
+  /** A finished transfer was removed from history: free what is stored for it. */
+  forget(t: Transfer): void;
+  event(e: EngineEvent): void;
+}
+
+export interface OutItem {
+  file: File;
+  dir: string;
+}
+
+interface Link {
+  code: string;
+  conn: DataConnection;
+  initiator: string;
+  open: boolean;
+  /** Outgoing transfer currently offered or streaming on this link. */
+  sending?: string;
+  /** Incoming transfer whose bytes are arriving now. */
+  receiving?: string;
+  wake: () => void;
+}
+
+interface Incoming {
+  index: number;
+  sink: Sink | null;
+  /** Every disk operation runs in order on this chain. */
+  chain: Promise<unknown>;
+  lastAck: number;
+  failed: boolean;
+}
+
+interface Outgoing {
+  items: OutItem[];
+  acked: number;
+  accepted?: { index: number; offset: number };
+  resolveAccept?: (v: { index: number; offset: number } | null) => void;
+  resolveDone?: () => void;
+}
+
+const HISTORY = 'history';
+const DEVICES = 'devices';
+const SETTINGS = 'settings';
+const CODE = 'code';
+const MAX_HISTORY = 300;
+const STATE_FILES = 60;
+
+const DEFAULT_ICE: RTCIceServer[] = [
+  { urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] },
+  { urls: 'stun:stun.cloudflare.com:3478' },
+  { urls: 'stun:global.stun.twilio.com:3478' },
+];
+
+const isFinished = (t: Transfer) => t.status === 'done' || t.status === 'declined' || t.status === 'cancelled' || t.status === 'failed';
+
+export class Engine {
+  private me: Me = { code: '', name: '', status: 'starting' };
+  private settings: Settings = { ...DEFAULT_SETTINGS };
+  private devices = new Map<string, Device>();
+  private transfers = new Map<string, Transfer>();
+  private peer: Peer | null = null;
+  private links = new Map<string, Link>();
+  private dialing = new Map<string, { conn: DataConnection; at: number }>();
+  private out = new Map<string, Outgoing>();
+  private incoming = new Map<string, Incoming>();
+  private listeners = new Set<(s: EngineState) => void>();
+  private emitTimer: ReturnType<typeof setTimeout> | null = null;
+  private saveTimer: ReturnType<typeof setTimeout> | null = null;
+  private retryTimer: ReturnType<typeof setTimeout> | null = null;
+  private retryDelay = 1000;
+  private lastBadge = '';
+  private speedSamples = new Map<string, { at: number; done: number }>();
+  private started = false;
+
+  constructor(private host: Host) {}
+
+  // ---------- lifecycle ----------
+
+  async start(): Promise<void> {
+    if (this.started) return;
+    this.started = true;
+    this.settings = { ...DEFAULT_SETTINGS, ...((await this.host.load<Partial<Settings>>(SETTINGS)) ?? {}) };
+    let code = await this.host.load<string>(CODE);
+    if (!code || !normalizeCode(code)) {
+      code = newCode();
+      await this.host.save(CODE, code);
+    }
+    this.me = { code, name: this.deviceName(), status: 'starting' };
+    for (const d of (await this.host.load<Device[]>(DEVICES)) ?? []) this.devices.set(d.code, { ...d, paired: true, online: false, pairedBack: false });
+    for (const t of (await this.host.load<Transfer[]>(HISTORY)) ?? []) {
+      // Anything unfinished from a previous run cannot continue: the sender's files are gone.
+      if (!isFinished(t)) Object.assign(t, { status: 'failed', error: 'Interrupted (the browser was closed)', speed: 0 });
+      this.transfers.set(t.id, t);
+    }
+    setInterval(() => this.tick(), 1000);
+    setInterval(() => this.dialAll(), 15000);
+    if (typeof window !== 'undefined') {
+      window.addEventListener('online', () => this.reconnect());
+    }
+    this.connectPeer();
+    this.emit();
+  }
+
+  private deviceName() {
+    return this.settings.deviceName.trim() || platformName();
+  }
+
+  private connectPeer() {
+    if (this.retryTimer) clearTimeout(this.retryTimer);
+    this.retryTimer = null;
+    this.peer?.destroy();
+    this.links.clear();
+    this.dialing.clear();
+    const s = this.settings;
+    const iceServers = [...DEFAULT_ICE, ...parseIce(s.iceServers)];
+    const custom = s.signalHost.trim();
+    const peer = new Peer(peerId(this.me.code), {
+      ...(custom ? { host: custom, port: s.signalPort || (s.signalSecure ? 443 : 80), path: s.signalPath || '/', secure: s.signalSecure, key: s.signalKey || 'peerjs' } : {}),
+      config: { iceServers },
+      debug: 0,
+      pingInterval: 5000,
+    });
+    this.peer = peer;
+    this.me = { ...this.me, status: 'starting', error: undefined };
+    this.emit();
+
+    peer.on('open', () => {
+      if (this.peer !== peer) return;
+      this.retryDelay = 1000;
+      this.me = { ...this.me, status: 'online', error: undefined };
+      this.emit();
+      this.dialAll();
+    });
+    peer.on('connection', (conn) => {
+      if (this.peer !== peer) return;
+      const code = codeFromPeerId(conn.peer);
+      if (!code) return conn.close();
+      this.attach(conn, code, code);
+    });
+    peer.on('disconnected', () => {
+      if (this.peer !== peer || peer.destroyed) return;
+      // Lost the signalling server. Open data channels keep working; new connections need it back.
+      this.me = { ...this.me, status: 'offline' };
+      this.emit();
+      this.scheduleRetry(() => {
+        if (this.peer === peer && !peer.destroyed) peer.reconnect();
+      });
+    });
+    peer.on('error', (err: PeerError<string>) => {
+      if (this.peer !== peer) return;
+      const type = err.type;
+      if (type === 'peer-unavailable') {
+        const m = /sharely-v1-[a-z0-9]+/i.exec(err.message);
+        const code = m ? codeFromPeerId(m[0].toLowerCase()) : null;
+        if (code) this.dropDial(code);
+        return;
+      }
+      if (type === 'unavailable-id') {
+        this.me = { ...this.me, status: 'error', error: 'This device code is already in use (Sharely open somewhere else?). Retrying…' };
+        this.emit();
+        this.scheduleRetry(() => this.connectPeer(), 5000);
+        return;
+      }
+      if (type === 'invalid-id' || type === 'invalid-key' || type === 'ssl-unavailable' || type === 'browser-incompatible') {
+        this.me = { ...this.me, status: 'error', error: err.message };
+        this.emit();
+        return;
+      }
+      // network, server-error, socket-error, socket-closed, webrtc …
+      this.me = { ...this.me, status: 'offline', error: navigator.onLine === false ? 'No internet connection' : 'Cannot reach the connection server. Retrying…' };
+      this.emit();
+      this.scheduleRetry(() => this.connectPeer());
+    });
+  }
+
+  private scheduleRetry(fn: () => void, delay?: number) {
+    if (this.retryTimer) return;
+    const d = delay ?? this.retryDelay;
+    this.retryDelay = Math.min(this.retryDelay * 2, 30000);
+    this.retryTimer = setTimeout(() => {
+      this.retryTimer = null;
+      fn();
+    }, d);
+  }
+
+  reconnect() {
+    this.retryDelay = 1000;
+    this.connectPeer();
+  }
+
+  // ---------- connections ----------
+
+  private dialAll() {
+    if (!this.peer || this.me.status !== 'online') return;
+    const now = Date.now();
+    for (const [code, d] of this.dialing) if (now - d.at > 20000) this.dropDial(code);
+    for (const d of this.devices.values()) if (d.paired) this.dial(d.code);
+    // Devices with queued transfers that are not paired (sent to once) are dialled too.
+    for (const t of this.transfers.values()) if (t.direction === 'out' && (t.status === 'queued' || t.status === 'paused')) this.dial(t.peer);
+  }
+
+  private dial(code: string) {
+    if (!this.peer || this.peer.destroyed || this.me.status !== 'online') return;
+    if (code === this.me.code || this.links.get(code)?.open || this.dialing.has(code)) return;
+    const conn = this.peer.connect(peerId(code), { reliable: true, serialization: 'raw', metadata: { v: PROTOCOL } });
+    if (!conn) return;
+    this.dialing.set(code, { conn, at: Date.now() });
+    this.attach(conn, code, this.me.code);
+  }
+
+  private dropDial(code: string) {
+    const d = this.dialing.get(code);
+    if (!d) return;
+    this.dialing.delete(code);
+    try {
+      d.conn.close();
+    } catch {
+      /* already gone */
+    }
+    this.setOnline(code, false);
+  }
+
+  private attach(conn: DataConnection, code: string, initiator: string) {
+    const link: Link = { code, conn, initiator, open: false, wake: () => undefined };
+    conn.on('open', () => {
+      if (this.dialing.get(code)?.conn === conn) this.dialing.delete(code);
+      const existing = this.links.get(code);
+      if (existing?.open && existing.conn !== conn) {
+        // Both sides dialled at once. Both keep the connection started by the smaller code.
+        const keepNew = initiator === (code < this.me.code ? code : this.me.code) && existing.initiator !== initiator;
+        if (!keepNew) {
+          conn.close();
+          return;
+        }
+        this.links.delete(code);
+        existing.conn.close();
+      }
+      link.open = true;
+      this.links.set(code, link);
+      const dc = conn.dataChannel;
+      if (dc) {
+        dc.bufferedAmountLowThreshold = 1024 * 1024;
+        dc.addEventListener('bufferedamountlow', () => link.wake());
+      }
+      this.send(link, { t: 'hello', v: PROTOCOL, name: this.deviceName(), platform: platformName(), paired: !!this.devices.get(code)?.paired, app: __VERSION__ });
+      this.setOnline(code, true);
+      this.pump(link);
+    });
+    conn.on('data', (data) => {
+      if (this.links.get(code) !== link) return;
+      if (typeof data === 'string') {
+        const m = parseMsg(data);
+        if (m) this.onMsg(link, m);
+      } else if (data instanceof ArrayBuffer) {
+        this.onBytes(link, data);
+      } else if (ArrayBuffer.isView(data)) {
+        const v = data as ArrayBufferView;
+        this.onBytes(link, v.buffer.slice(v.byteOffset, v.byteOffset + v.byteLength) as ArrayBuffer);
+      }
+    });
+    const closed = () => {
+      if (this.dialing.get(code)?.conn === conn) this.dialing.delete(code);
+      if (this.links.get(code) !== link) return;
+      this.links.delete(code);
+      link.open = false;
+      link.wake();
+      this.onLinkLost(link);
+      this.setOnline(code, false);
+    };
+    conn.on('close', closed);
+    conn.on('error', closed);
+    // ICE can fail silently on some networks; PeerJS reports it through the peer connection.
+    conn.on('iceStateChanged', (s: RTCIceConnectionState) => {
+      if (s === 'failed' || s === 'closed') closed();
+      if (s === 'disconnected') setTimeout(() => conn.peerConnection?.iceConnectionState === 'disconnected' && conn.close(), 8000);
+    });
+  }
+
+  private setOnline(code: string, online: boolean) {
+    const d = this.devices.get(code);
+    if (!d) return;
+    if (d.online !== online) {
+      d.online = online;
+      d.lastSeen = Date.now();
+      if (!online && !d.paired) this.devices.delete(code);
+      this.saveSoon();
+      this.emit();
+    }
+  }
+
+  private send(link: Link, m: Msg) {
+    if (!link.open) return false;
+    try {
+      link.conn.send(JSON.stringify(m));
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  private linkFor(code: string): Link | undefined {
+    const l = this.links.get(code);
+    return l?.open ? l : undefined;
+  }
+
+  // ---------- messages ----------
+
+  private onMsg(link: Link, m: Msg) {
+    switch (m.t) {
+      case 'hello': {
+        let d = this.devices.get(link.code);
+        const fresh = !d;
+        if (!d) {
+          d = { code: link.code, name: '', platform: '', paired: false, pairedBack: false, online: true };
+          this.devices.set(link.code, d);
+        }
+        d.name = String(m.name || 'Device').slice(0, 60);
+        d.platform = String(m.platform || '').slice(0, 60);
+        d.pairedBack = !!m.paired;
+        d.online = true;
+        d.lastSeen = Date.now();
+        if (fresh && m.paired) this.host.event({ type: 'pair', device: { ...d } });
+        if (d.paired) this.saveSoon();
+        this.emit();
+        return;
+      }
+      case 'offer':
+        return this.onOffer(link, m);
+      case 'text':
+        return this.onText(link, m);
+      case 'accept': {
+        const o = this.out.get(m.id);
+        o?.resolveAccept?.({ index: m.index | 0, offset: Math.max(0, Number(m.offset) || 0) });
+        return;
+      }
+      case 'decline': {
+        const t = this.transfers.get(m.id);
+        if (t?.direction === 'out') this.finish(t, 'declined', 'Declined by the other device');
+        this.out.get(m.id)?.resolveAccept?.(null);
+        this.out.get(m.id)?.resolveDone?.();
+        return;
+      }
+      case 'fs':
+        return this.onFileStart(link, m.id, m.index, m.offset);
+      case 'fe':
+        return this.onFileEnd(link, m.id, m.index);
+      case 'ack': {
+        const o = this.out.get(m.id);
+        const t = this.transfers.get(m.id);
+        if (o && t && m.bytes > o.acked) {
+          o.acked = m.bytes;
+          t.done = Math.min(t.total, m.bytes);
+          this.emit();
+        }
+        link.wake();
+        return;
+      }
+      case 'got':
+      case 'done': {
+        const t = this.transfers.get(m.id);
+        if (t?.direction === 'out' && !isFinished(t)) {
+          t.done = t.total;
+          for (const f of t.files) f.done = f.size;
+          this.finish(t, 'done');
+          this.host.event({ type: 'sent', transfer: { ...t } });
+        }
+        this.out.get(m.id)?.resolveDone?.();
+        if (link.sending === m.id) link.sending = undefined;
+        this.pump(link);
+        return;
+      }
+      case 'cancel':
+      case 'fail': {
+        const t = this.transfers.get(m.id);
+        if (t && !isFinished(t)) {
+          if (m.t === 'cancel') this.finish(t, 'cancelled', 'Cancelled by the other device');
+          else this.finish(t, 'failed', String(m.reason || 'Failed on the other device'));
+          if (t.direction === 'in') this.dropIncoming(t.id, true);
+        }
+        this.out.get(m.id)?.resolveAccept?.(null);
+        this.out.get(m.id)?.resolveDone?.();
+        if (link.sending === m.id) link.sending = undefined;
+        if (link.receiving === m.id) link.receiving = undefined;
+        link.wake();
+        this.pump(link);
+        return;
+      }
+      case 'bye': {
+        const d = this.devices.get(link.code);
+        if (d) d.pairedBack = false;
+        this.emit();
+        return;
+      }
+    }
+  }
+
+  private onOffer(link: Link, m: Extract<Msg, { t: 'offer' }>) {
+    const existing = this.transfers.get(m.id);
+    if (existing && existing.direction === 'in') {
+      if (existing.status === 'paused' || existing.status === 'active') {
+        // Resume after a dropped connection: continue from what is safely on disk.
+        const st = this.incoming.get(m.id);
+        if (!st) return void this.send(link, { t: 'fail', id: m.id, reason: 'Cannot resume' });
+        void (st.chain = st.chain.then(async () => {
+          if (st.sink) {
+            await st.sink.close().catch(() => undefined);
+          }
+          // st.index is the file in progress (or the next one once a file is saved); st.sink holds its bytes.
+          const offset = st.sink ? st.sink.written : 0;
+          const f = existing.files[st.index];
+          if (f) f.done = offset;
+          this.recount(existing);
+          st.lastAck = existing.done;
+          st.sink = null;
+          st.failed = false;
+          existing.status = 'active';
+          existing.error = undefined;
+          this.send(link, { t: 'accept', id: m.id, index: st.index, offset });
+          this.emit();
+        }));
+        return;
+      }
+      if (existing.status === 'requested') return; // still waiting for the user
+      return void this.send(link, { t: 'decline', id: m.id });
+    }
+    const files: TransferFile[] = (Array.isArray(m.files) ? m.files : []).slice(0, 100000).map((f: WireFile) => ({
+      name: safeSegment(String(f.name ?? 'file')),
+      dir: safePath(String(f.dir ?? '')).join('/'),
+      size: Math.max(0, Number(f.size) || 0),
+      mime: String(f.mime ?? '').slice(0, 120),
+      done: 0,
+    }));
+    const t: Transfer = {
+      id: m.id,
+      direction: 'in',
+      kind: 'files',
+      peer: link.code,
+      peerName: this.nameOf(link.code),
+      files,
+      total: files.reduce((a, f) => a + f.size, 0),
+      done: 0,
+      status: 'requested',
+      createdAt: Date.now(),
+      speed: 0,
+    };
+    this.transfers.set(t.id, t);
+    const d = this.devices.get(link.code);
+    if (d?.paired && this.settings.autoAccept) this.respond(t.id, true);
+    else this.host.event({ type: 'request', transfer: { ...t } });
+    this.emit();
+  }
+
+  private onText(link: Link, m: Extract<Msg, { t: 'text' }>) {
+    if (this.transfers.has(m.id)) return void this.send(link, { t: 'got', id: m.id });
+    const t: Transfer = {
+      id: m.id,
+      direction: 'in',
+      kind: 'text',
+      peer: link.code,
+      peerName: this.nameOf(link.code),
+      files: [],
+      text: String(m.text ?? '').slice(0, MAX_TEXT),
+      total: 0,
+      done: 0,
+      status: 'requested',
+      createdAt: Date.now(),
+      speed: 0,
+    };
+    this.transfers.set(t.id, t);
+    if (this.devices.get(link.code)?.paired) {
+      this.finish(t, 'done');
+      this.send(link, { t: 'got', id: t.id });
+      this.host.event({ type: 'received', transfer: { ...t } });
+    } else {
+      this.host.event({ type: 'request', transfer: { ...t } });
+    }
+    this.emit();
+  }
+
+  private onFileStart(link: Link, id: string, index: number, offset: number) {
+    const t = this.transfers.get(id);
+    const st = this.incoming.get(id);
+    if (!t || !st || t.direction !== 'in' || isFinished(t)) return void this.send(link, { t: 'cancel', id });
+    const f = t.files[index];
+    if (!f) return void this.send(link, { t: 'fail', id, reason: 'Bad file index' });
+    link.receiving = id;
+    st.index = index;
+    st.chain = st.chain.then(async () => {
+      if (st.failed) return;
+      if (st.sink) await st.sink.close().catch(() => undefined);
+      st.sink = await openSink(this.key(t, index), f.name, f.mime, offset);
+      f.done = st.sink.written;
+      this.recount(t);
+    }).catch((e) => this.failIncoming(link, t, st, e));
+  }
+
+  private onBytes(link: Link, buf: ArrayBuffer) {
+    const id = link.receiving;
+    const t = id ? this.transfers.get(id) : undefined;
+    const st = id ? this.incoming.get(id) : undefined;
+    if (!t || !st || st.failed) return;
+    st.chain = st.chain.then(async () => {
+      if (st.failed || !st.sink) return;
+      await st.sink.write(buf);
+      const f = t.files[st.index];
+      if (f) f.done = st.sink.written;
+      t.done += buf.byteLength;
+      if (t.done - st.lastAck >= ACK_EVERY) {
+        st.lastAck = t.done;
+        this.send(link, { t: 'ack', id: t.id, bytes: t.done });
+      }
+      this.emit();
+    }).catch((e) => this.failIncoming(link, t, st, e));
+  }
+
+  private onFileEnd(link: Link, id: string, index: number) {
+    const t = this.transfers.get(id);
+    const st = this.incoming.get(id);
+    if (!t || !st) return;
+    st.chain = st.chain.then(async () => {
+      if (st.failed || !st.sink) return;
+      const f = t.files[index] as TransferFile;
+      const file = await st.sink.close();
+      st.sink = null;
+      if (file.size !== f.size) throw new Error(`${f.name}: received ${file.size} of ${f.size} bytes`);
+      f.done = f.size;
+      st.index = index + 1;
+      const path = [...safePath(this.settings.folder || ''), ...safePath(f.dir), f.name];
+      f.saved = await this.host.saveFile(t, index, file, path, this.key(t, index));
+      this.recount(t);
+      st.lastAck = t.done;
+      this.send(link, { t: 'ack', id: t.id, bytes: t.done });
+      if (index === t.files.length - 1) {
+        this.finish(t, 'done');
+        this.incoming.delete(t.id);
+        if (link.receiving === t.id) link.receiving = undefined;
+        this.send(link, { t: 'done', id: t.id });
+        this.host.event({ type: 'received', transfer: { ...t } });
+      }
+      this.emit();
+    }).catch((e) => this.failIncoming(link, t, st, e));
+  }
+
+  private failIncoming(link: Link, t: Transfer, st: Incoming, e: unknown) {
+    if (st.failed) return;
+    st.failed = true;
+    const quota = e instanceof DOMException && e.name === 'QuotaExceededError';
+    const reason = quota ? 'Not enough disk space on the receiving device' : `Could not save: ${e instanceof Error ? e.message : String(e)}`;
+    this.send(link, { t: 'fail', id: t.id, reason });
+    this.finish(t, 'failed', reason);
+    this.dropIncoming(t.id, true);
+    this.host.event({ type: 'failed', transfer: { ...t } });
+  }
+
+  private dropIncoming(id: string, removeFiles: boolean) {
+    const st = this.incoming.get(id);
+    const t = this.transfers.get(id);
+    if (!st) return;
+    this.incoming.delete(id);
+    st.failed = true;
+    void st.chain.finally(async () => {
+      await st.sink?.abort().catch(() => undefined);
+      if (removeFiles && t) for (let i = 0; i < t.files.length; i++) if (!t.files[i]?.saved) await removeStored(this.key(t, i));
+    });
+  }
+
+  private onLinkLost(link: Link) {
+    for (const t of this.transfers.values()) {
+      if (t.peer !== link.code || isFinished(t)) continue;
+      if (t.status === 'active' || t.status === 'offered') {
+        t.status = 'paused';
+        t.error = 'Connection lost. It continues when the device is back.';
+        t.speed = 0;
+        const st = this.incoming.get(t.id);
+        if (st) st.chain = st.chain.then(async () => {
+          // Commit what arrived so a resume continues from there.
+          if (st.sink) {
+            const s = st.sink;
+            await s.close().catch(() => undefined);
+          }
+        });
+        const o = this.out.get(t.id);
+        o?.resolveAccept?.(null);
+      }
+    }
+    link.sending = undefined;
+    link.receiving = undefined;
+    this.emit();
+  }
+
+  // ---------- sending ----------
+
+  sendFiles(code: string, items: OutItem[]): string {
+    const c = normalizeCode(code);
+    if (!c) throw new Error('Unknown device');
+    if (!items.length) throw new Error('No files');
+    const files: TransferFile[] = items.map((it) => ({ name: it.file.name || 'file', dir: it.dir, size: it.file.size, mime: it.file.type, done: 0 }));
+    const t: Transfer = {
+      id: uid(),
+      direction: 'out',
+      kind: 'files',
+      peer: c,
+      peerName: this.nameOf(c),
+      files,
+      total: files.reduce((a, f) => a + f.size, 0),
+      done: 0,
+      status: 'queued',
+      createdAt: Date.now(),
+      speed: 0,
+    };
+    this.transfers.set(t.id, t);
+    this.out.set(t.id, { items, acked: 0 });
+    this.kick(c);
+    this.emit();
+    return t.id;
+  }
+
+  sendText(code: string, text: string): string {
+    const c = normalizeCode(code);
+    if (!c) throw new Error('Unknown device');
+    const body = text.slice(0, MAX_TEXT);
+    if (!body.trim()) throw new Error('Nothing to send');
+    const t: Transfer = { id: uid(), direction: 'out', kind: 'text', peer: c, peerName: this.nameOf(c), files: [], text: body, total: 0, done: 0, status: 'queued', createdAt: Date.now(), speed: 0 };
+    this.transfers.set(t.id, t);
+    this.out.set(t.id, { items: [], acked: 0 });
+    this.kick(c);
+    this.emit();
+    return t.id;
+  }
+
+  /** Context menu: an image, video or file URL. Sent as a file when it can be fetched, otherwise as a link. */
+  async sendUrl(code: string, url: string, name?: string): Promise<string> {
+    try {
+      if (!/^(https?|data|blob):/i.test(url)) throw new Error('not fetchable');
+      const res = await fetch(url, { credentials: 'include' });
+      if (!res.ok) throw new Error(String(res.status));
+      const blob = await res.blob();
+      let fname = name || decodeURIComponent(new URL(url, 'https://x').pathname.split('/').pop() || '') || 'file';
+      if (!/\.[a-z0-9]{2,5}$/i.test(fname)) {
+        const ext = (blob.type.split('/')[1] || 'bin').replace('jpeg', 'jpg').replace(/[^a-z0-9]/gi, '').slice(0, 5);
+        fname = `${fname}.${ext}`;
+      }
+      return this.sendFiles(code, [{ file: new File([blob], safeSegment(fname), { type: blob.type }), dir: '' }]);
+    } catch {
+      return this.sendText(code, url);
+    }
+  }
+
+  private kick(code: string) {
+    const link = this.linkFor(code);
+    if (link) this.pump(link);
+    else this.dial(code);
+  }
+
+  /** Starts the next waiting outgoing transfer on this link (one at a time per device). */
+  private pump(link: Link) {
+    if (!link.open || link.sending) return;
+    const next = [...this.transfers.values()]
+      .filter((t) => t.direction === 'out' && t.peer === link.code && (t.status === 'queued' || t.status === 'paused') && this.out.has(t.id))
+      .sort((a, b) => a.createdAt - b.createdAt)[0];
+    if (!next) return;
+    link.sending = next.id;
+    void this.runOut(link, next).catch((e) => {
+      if (!isFinished(next) && next.status !== 'paused') {
+        this.finish(next, 'failed', e instanceof Error ? e.message : String(e));
+        this.send(link, { t: 'cancel', id: next.id, reason: 'Sender error' });
+        this.host.event({ type: 'failed', transfer: { ...next } });
+      }
+    }).finally(() => {
+      if (link.sending === next.id) link.sending = undefined;
+      if (link.open) setTimeout(() => this.pump(link), 0);
+    });
+  }
+
+  private async runOut(link: Link, t: Transfer) {
+    const o = this.out.get(t.id) as Outgoing;
+    t.peerName = this.nameOf(t.peer);
+    if (t.kind === 'text') {
+      t.status = 'offered';
+      this.emit();
+      const done = new Promise<void>((r) => (o.resolveDone = r));
+      this.send(link, { t: 'text', id: t.id, text: t.text ?? '' });
+      await done;
+      return;
+    }
+    const accepted = new Promise<{ index: number; offset: number } | null>((r) => (o.resolveAccept = r));
+    t.status = 'offered';
+    t.error = undefined;
+    this.emit();
+    this.send(link, {
+      t: 'offer',
+      id: t.id,
+      total: t.total,
+      files: t.files.map((f) => ({ name: f.name, dir: f.dir, size: f.size, mime: f.mime })),
+    });
+    const start = await accepted;
+    o.resolveAccept = undefined;
+    if (!start || isFinished(t) || !link.open) return;
+    t.status = 'active';
+    t.error = undefined;
+    const before = t.files.slice(0, start.index).reduce((a, f) => a + f.size, 0);
+    o.acked = before + start.offset;
+    t.done = o.acked;
+    this.speedSamples.delete(t.id);
+    this.emit();
+    const done = new Promise<void>((r) => (o.resolveDone = r));
+    const frame = frameSize(link.conn.peerConnection?.sctp?.maxMessageSize);
+    let sent = o.acked;
+    const alive = () => link.open && t.status === 'active' && this.links.get(link.code) === link;
+    const waitRoom = async () => {
+      while (alive()) {
+        const dc = link.conn.dataChannel;
+        if (sent - o.acked < WINDOW && (!dc || dc.bufferedAmount < MAX_BUFFERED)) return;
+        await new Promise<void>((r) => {
+          const timer = setTimeout(r, 200);
+          link.wake = () => {
+            clearTimeout(timer);
+            r();
+          };
+        });
+      }
+    };
+
+    for (let i = start.index; i < t.files.length; i++) {
+      const file = o.items[i]?.file;
+      const f = t.files[i] as TransferFile;
+      if (!file) throw new Error('File no longer available');
+      let off = i === start.index ? Math.min(start.offset, file.size) : 0;
+      if (!this.send(link, { t: 'fs', id: t.id, index: i, offset: off })) return;
+      while (off < file.size) {
+        if (!alive()) return;
+        let block: ArrayBuffer;
+        try {
+          block = await file.slice(off, Math.min(off + READ_BLOCK, file.size)).arrayBuffer();
+        } catch {
+          throw new Error(`Cannot read ${f.name} (was it moved or deleted?)`);
+        }
+        for (let p = 0; p < block.byteLength; p += frame) {
+          await waitRoom();
+          if (!alive()) return;
+          const chunk = block.slice(p, Math.min(p + frame, block.byteLength));
+          try {
+            link.conn.send(chunk);
+          } catch {
+            return;
+          }
+          sent += chunk.byteLength;
+        }
+        off += block.byteLength;
+        f.done = off;
+      }
+      this.send(link, { t: 'fe', id: t.id, index: i });
+    }
+    // Wait for the receiver to confirm everything is on disk.
+    await Promise.race([done, new Promise<void>((r) => {
+      const check = setInterval(() => {
+        if (!alive() || isFinished(t)) {
+          clearInterval(check);
+          r();
+        }
+      }, 500);
+    })]);
+  }
+
+  // ---------- commands ----------
+
+  respond(id: string, accept: boolean, pair = false) {
+    const t = this.transfers.get(id);
+    if (!t || t.direction !== 'in' || t.status !== 'requested') return;
+    const link = this.linkFor(t.peer);
+    if (pair) this.addDevice(t.peer);
+    if (!accept) {
+      if (link) this.send(link, { t: 'decline', id });
+      this.finish(t, 'declined');
+      return;
+    }
+    if (!link) {
+      this.finish(t, 'failed', 'The sender went offline');
+      return;
+    }
+    if (t.kind === 'text') {
+      this.finish(t, 'done');
+      this.send(link, { t: 'got', id });
+      this.host.event({ type: 'received', transfer: { ...t } });
+      return;
+    }
+    if (t.files.length === 0) {
+      this.finish(t, 'done');
+      this.send(link, { t: 'done', id });
+      return;
+    }
+    t.status = 'active';
+    this.incoming.set(id, { index: 0, sink: null, chain: Promise.resolve(), lastAck: 0, failed: false });
+    this.send(link, { t: 'accept', id, index: 0, offset: 0 });
+    this.emit();
+  }
+
+  cancel(id: string) {
+    const t = this.transfers.get(id);
+    if (!t || isFinished(t)) return;
+    const link = this.linkFor(t.peer);
+    if (link) this.send(link, { t: 'cancel', id });
+    this.finish(t, 'cancelled');
+    if (t.direction === 'in') this.dropIncoming(id, true);
+    const o = this.out.get(id);
+    o?.resolveAccept?.(null);
+    o?.resolveDone?.();
+    if (link) {
+      if (link.sending === id) link.sending = undefined;
+      if (link.receiving === id) link.receiving = undefined;
+      link.wake();
+      this.pump(link);
+    }
+  }
+
+  retry(id: string) {
+    const t = this.transfers.get(id);
+    const o = this.out.get(id);
+    if (!t || t.direction !== 'out' || !o || !isFinished(t) || t.status === 'done') return;
+    const copy: Transfer = { ...t, id: uid(), files: t.files.map((f) => ({ ...f, done: 0 })), done: 0, status: 'queued', error: undefined, createdAt: Date.now(), finishedAt: undefined, speed: 0 };
+    this.transfers.delete(id);
+    this.out.delete(id);
+    this.transfers.set(copy.id, copy);
+    this.out.set(copy.id, { items: o.items, acked: 0 });
+    this.kick(copy.peer);
+    this.emit();
+  }
+
+  canRetry(id: string) {
+    return this.out.has(id);
+  }
+
+  removeTransfer(id: string) {
+    const t = this.transfers.get(id);
+    if (!t) return;
+    if (!isFinished(t)) this.cancel(id);
+    this.transfers.delete(id);
+    this.out.delete(id);
+    this.host.forget(t);
+    this.saveSoon();
+    this.emit();
+  }
+
+  clearHistory() {
+    for (const t of [...this.transfers.values()]) if (isFinished(t)) this.removeTransfer(t.id);
+  }
+
+  addDevice(code: string, name?: string): Device {
+    const c = normalizeCode(code);
+    if (!c) throw new Error('That code is not valid. It has 8 letters and numbers, like K7QM-2XPA.');
+    if (c === this.me.code) throw new Error('That is this device’s own code.');
+    let d = this.devices.get(c);
+    if (!d) {
+      d = { code: c, name: name?.trim() || 'New device', platform: '', paired: true, pairedBack: false, online: false };
+      this.devices.set(c, d);
+    }
+    d.paired = true;
+    const link = this.linkFor(c);
+    if (link) this.send(link, { t: 'hello', v: PROTOCOL, name: this.deviceName(), platform: platformName(), paired: true, app: __VERSION__ });
+    else this.dial(c);
+    this.saveSoon();
+    this.emit();
+    return { ...d };
+  }
+
+  removeDevice(code: string) {
+    const d = this.devices.get(code);
+    if (!d) return;
+    const link = this.linkFor(code);
+    if (link) this.send(link, { t: 'bye' });
+    d.paired = false;
+    d.alias = undefined;
+    if (!d.online) this.devices.delete(code);
+    this.saveSoon();
+    this.emit();
+  }
+
+  renameDevice(code: string, name: string) {
+    const d = this.devices.get(code);
+    if (!d) return;
+    d.alias = name.trim().slice(0, 60) || undefined;
+    this.saveSoon();
+    this.emit();
+  }
+
+  async updateSettings(patch: Partial<Settings>): Promise<Settings> {
+    const prev = this.settings;
+    this.settings = { ...prev, ...patch };
+    await this.host.save(SETTINGS, this.settings);
+    this.me = { ...this.me, name: this.deviceName() };
+    const net = (['signalHost', 'signalPort', 'signalPath', 'signalSecure', 'signalKey', 'iceServers'] as const).some((k) => prev[k] !== this.settings[k]);
+    if (net) this.connectPeer();
+    else if (prev.deviceName !== this.settings.deviceName) {
+      for (const l of this.links.values()) this.send(l, { t: 'hello', v: PROTOCOL, name: this.deviceName(), platform: platformName(), paired: !!this.devices.get(l.code)?.paired, app: __VERSION__ });
+    }
+    this.emit();
+    return this.settings;
+  }
+
+  /** A new code: devices that saved the old one must add this device again. */
+  async newCode(): Promise<string> {
+    const code = newCode();
+    await this.host.save(CODE, code);
+    this.me = { ...this.me, code };
+    this.connectPeer();
+    return code;
+  }
+
+  openFile(id: string, index: number, show: boolean) {
+    const t = this.transfers.get(id);
+    if (t) this.host.openFile(t, index, show);
+  }
+
+  // ---------- state ----------
+
+  private nameOf(code: string) {
+    const d = this.devices.get(code);
+    return d?.alias || d?.name || code;
+  }
+
+  private key(t: Transfer, index: number) {
+    return `${t.id}-${index}`;
+  }
+
+  private recount(t: Transfer) {
+    t.done = t.files.reduce((a, f) => a + f.done, 0);
+  }
+
+  private finish(t: Transfer, status: Transfer['status'], error?: string) {
+    t.status = status;
+    t.error = error;
+    t.speed = 0;
+    t.finishedAt = Date.now();
+    this.speedSamples.delete(t.id);
+    // Keep outgoing file handles only while a retry could still use them.
+    if (status === 'done' || status === 'declined') this.out.delete(t.id);
+    this.saveSoon();
+    this.emit();
+  }
+
+  private tick() {
+    const now = Date.now();
+    let changed = false;
+    for (const t of this.transfers.values()) {
+      if (t.status !== 'active') continue;
+      const prev = this.speedSamples.get(t.id);
+      this.speedSamples.set(t.id, { at: now, done: t.done });
+      if (prev) {
+        const inst = ((t.done - prev.done) * 1000) / Math.max(1, now - prev.at);
+        t.speed = t.speed ? t.speed * 0.6 + inst * 0.4 : inst;
+        changed = true;
+      }
+    }
+    if (changed) this.emit();
+  }
+
+  getState(): EngineState {
+    // A folder can hold thousands of files: the UI gets the first ones and a count.
+    const transfers = [...this.transfers.values()]
+      .sort((a, b) => b.createdAt - a.createdAt)
+      .map((t) => ({ ...t, files: t.files.slice(0, STATE_FILES).map((f) => ({ ...f })), fileCount: t.files.length }));
+    const devices = [...this.devices.values()].map((d) => ({ ...d })).sort((a, b) => Number(b.paired) - Number(a.paired) || Number(b.online) - Number(a.online) || (a.alias || a.name).localeCompare(b.alias || b.name));
+    return { me: { ...this.me }, devices, transfers, settings: { ...this.settings }, version: __VERSION__, host: this.host.kind };
+  }
+
+  onState(fn: (s: EngineState) => void): () => void {
+    this.listeners.add(fn);
+    // Before start() the code is not loaded yet; the first emit after start delivers the state.
+    if (this.me.code) fn(this.getState());
+    return () => this.listeners.delete(fn);
+  }
+
+  private emit() {
+    if (this.emitTimer) return;
+    this.emitTimer = setTimeout(() => {
+      this.emitTimer = null;
+      const s = this.getState();
+      for (const fn of this.listeners) fn(s);
+      const pending = s.transfers.filter((t) => t.status === 'requested').length;
+      const active = s.transfers.filter((t) => t.status === 'active' || t.status === 'offered').length;
+      const badge = pending ? String(pending) : active ? '↕' : '';
+      if (badge !== this.lastBadge) {
+        this.lastBadge = badge;
+        this.host.event({ type: 'badge', text: badge });
+      }
+    }, 120);
+  }
+
+  private saveSoon() {
+    if (this.saveTimer) return;
+    this.saveTimer = setTimeout(() => {
+      this.saveTimer = null;
+      const devices = [...this.devices.values()].filter((d) => d.paired).map(({ code, name, alias, platform, lastSeen }) => ({ code, name, alias, platform, lastSeen }));
+      const history = [...this.transfers.values()].sort((a, b) => b.createdAt - a.createdAt).slice(0, MAX_HISTORY).map((t) => ({ ...t, speed: 0 }));
+      void this.host.save(DEVICES, devices);
+      void this.host.save(HISTORY, history);
+    }, 400);
+  }
+
+  /** Text pasted into the send box: a link stays a link. */
+  static describe(text: string) {
+    return isUrl(text) ? 'link' : 'text';
+  }
+}

@@ -1,0 +1,15 @@
+import { StrictMode } from 'react';
+import { createRoot } from 'react-dom/client';
+import { extensionClient } from '../extension/client';
+import { ClientContext } from '../ui/client';
+import { Popup } from '../ui/Popup';
+import './index.css';
+
+const client = extensionClient();
+createRoot(document.getElementById('root') as HTMLElement).render(
+  <StrictMode>
+    <ClientContext.Provider value={client}>
+      <Popup />
+    </ClientContext.Provider>
+  </StrictMode>,
+);
