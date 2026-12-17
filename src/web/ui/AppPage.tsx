@@ -1,10 +1,9 @@
-import { ArrowLeft, Download, Info, Settings as Cog } from 'lucide-react';
+import { ArrowLeft, Info, Settings as Cog } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { formatCode, normalizeCode } from '../../core/codes';
 import { formatBytes } from '../../core/format';
 import type { OutItem } from '../../core/engine';
 import { useClient, useEngineState } from '../../ui/client';
-import { navigate } from '../nav';
 import { Logo, StatusChip, ThemeToggle } from './bits';
 import { IconButton, Panel, TextButton } from './components';
 import { ConnectFirst, DeviceList, PairRequests, ThisDevice } from './Devices';
@@ -74,28 +73,6 @@ export function AppPage({ invite, shared, initialFiles, home }: { invite?: strin
     <div className="min-h-screen bg-alt dark:bg-page">
       <SiteHeader home={home}>
         {state && <StatusChip me={state.me} />}
-        <a
-          href="/download"
-          onClick={(e) => {
-            e.preventDefault();
-            navigate('/download');
-          }}
-          className="btn btn-sm hidden sm:inline-flex"
-        >
-          <Download size={16} strokeWidth={2} /> Get the app
-        </a>
-        <a
-          href="/download"
-          aria-label="Get the app"
-          title="Get the app"
-          onClick={(e) => {
-            e.preventDefault();
-            navigate('/download');
-          }}
-          className="hbtn sm:hidden"
-        >
-          <Download size={17} strokeWidth={2} />
-        </a>
         <ThemeToggle />
         {view === 'home' ? (
           <IconButton label="Settings" onClick={() => setView('settings')}>

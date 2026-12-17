@@ -1,7 +1,7 @@
-// Website: one active tab per browser, the download page, and old /app links. Opens Hopdrop in two tabs of the same browser: the second tab must offer to
+// Website: one active tab per browser, and the home page drop area. Opens Hopdrop in two tabs of the same browser: the second tab must offer to
 // take over instead of fighting over the device code; taking over must move it cleanly; a reload must reconnect fast.
 //   npm run build:site && npm run preview:web (in another terminal) && node tests/e2e-tabs.mjs
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import puppeteer from 'puppeteer';
@@ -23,12 +23,12 @@ async function until(what, fn, timeout = 30000) {
 const browser = await puppeteer.launch({ headless: true, userDataDir: join(work, 'p') });
 try {
   const t1 = await browser.newPage();
-  await t1.goto(`${SITE}/`);
+  await t1.goto(`${SITE}/app`);
   await until('tab 1 online', async () => /Online/.test(await text(t1)));
   log('tab 1 online');
 
   const t2 = await browser.newPage();
-  await t2.goto(`${SITE}/`);
+  await t2.goto(`${SITE}/app`);
   await until('tab 2 offers to take over', async () => /open in another tab/i.test(await text(t2)));
   if (/already in use|Not connected/i.test(await text(t1))) throw new Error('tab 1 lost its connection');
   log('tab 2 shows "open in another tab", tab 1 still online');
@@ -46,17 +46,18 @@ try {
   if (/already in use/i.test(await text(t2))) throw new Error('code in use after reload');
   log(`reload: online again in ${secs.toFixed(1)} s`);
 
-  // The download page, and old /app links landing on the app (the home page).
+  // Home page drop area: picking files there opens the app with them listed, ready to send.
   const b2 = await puppeteer.launch({ headless: true, userDataDir: join(work, 'q') });
   try {
-    const pg = await b2.newPage();
-    await pg.goto(`${SITE}/download`);
-    await until('download page', async () => /Get Hopdrop on every device/.test(await text(pg)) && /Download the extension/.test(await text(pg)));
-    const zip = await fetch(`${SITE}/hopdrop-extension.zip`);
-    if (!zip.ok || (await zip.arrayBuffer()).byteLength < 10000) throw new Error('extension zip missing');
-    await pg.goto(`${SITE}/app`);
-    await until('old /app link opens the app at /', async () => new URL(pg.url()).pathname === '/' && /Your device code|Connect your first device/.test(await text(pg)));
-    log('download page works, the extension zip is there, /app opens the app at /');
+    const home = await b2.newPage();
+    await home.goto(`${SITE}/`);
+    await home.waitForSelector('input[type="file"]');
+    const f = join(work, 'holiday.mov');
+    writeFileSync(f, Buffer.alloc(1024 * 1024, 3));
+    await (await home.$('input[type="file"]')).uploadFile(f);
+    await until('app opened from home', async () => new URL(home.url()).pathname === '/app');
+    await until('file listed in app', async () => /holiday\.mov \(1\.00 MB\) is ready to send/.test(await text(home)));
+    log('home page drop: app opened at /app with the file listed');
   } finally {
     await b2.close();
   }

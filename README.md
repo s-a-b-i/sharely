@@ -120,10 +120,10 @@ One React app with clean routes (no `.html` in the address):
 
 | Route or file | Purpose |
 |---|---|
-| `/` | The app itself: your code, the drop area, devices, activity. Opening the site shows it straight away |
-| `/download` | Install the app from the browser (Install button in Chrome, Edge and Android; Add to Home Screen steps on iPhone), the browser extension download, how it works, questions |
-| `_redirects` | Netlify: every route serves `index.html`; old `/app` and `/app.html` links redirect to `/` |
-| `hopdrop-extension.zip` | The packaged extension, offered on `/download` |
+| `/` | Home page: drop area (files picked there open in the app), how it works, features, download, questions |
+| `/app` | The web app. Its code (engine, PeerJS) is a separate chunk, loaded when `/app` opens or in the background once the home page is idle |
+| `_redirects` | Netlify: `/app` and every other route serve `index.html`; old `/app.html` links redirect to `/app` |
+| `hopdrop-extension.zip` | The packaged extension, offered as a download |
 | `sw.js`, `manifest.webmanifest` | Home-screen install, offline shell, Android share target |
 | `_headers` | Cache rules for Netlify and Cloudflare Pages |
 
