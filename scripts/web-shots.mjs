@@ -22,8 +22,8 @@ try {
   const pb = await b.newPage();
   await pa.emulateMediaFeatures([{ name: 'prefers-color-scheme', value: 'light' }]);
   await pa.setViewport({ width: 1280, height: 860, deviceScaleFactor: 2 });
-  await pa.goto(`${SITE}/app?e2e`);
-  await pb.goto(`${SITE}/app?e2e`);
+  await pa.goto(`${SITE}/?e2e`);
+  await pb.goto(`${SITE}/?e2e`);
   let ma, mb;
   do {
     await sleep(300);
@@ -65,7 +65,7 @@ try {
   const l = await a.newPage();
   await l.emulateMediaFeatures([{ name: 'prefers-color-scheme', value: 'light' }]);
   await l.setViewport({ width: 1280, height: 800, deviceScaleFactor: 2 });
-  await l.goto(`${SITE}/`);
+  await l.goto(`${SITE}/download`);
   await sleep(1200);
   await l.bringToFront();
   await l.screenshot({ path: join(DOCS, 'landing.png') });

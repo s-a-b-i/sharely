@@ -35,7 +35,7 @@ async function until(what, fn, timeout = 120000) {
 const server = spawn(process.execPath, [resolve('node_modules/vite/bin/vite.js'), 'preview', '--mode', 'web', '--port', String(PORT), '--strictPort'], { stdio: 'pipe' });
 let ext, web;
 try {
-  await until('preview server', async () => (await fetch(`http://localhost:${PORT}/app`)).ok, 30000);
+  await until('preview server', async () => (await fetch(`http://localhost:${PORT}/`)).ok, 30000);
   const toWeb = join(work, 'to-web.bin');
   const toExt = join(work, 'to-extension.bin');
   const hashToWeb = makeFile(toWeb, MB);
@@ -59,7 +59,7 @@ try {
   const pw = await web.newPage();
   pw.on('pageerror', (e) => log('web pageerror', e.message));
   await pw.setViewport({ width: 390, height: 844, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
-  await pw.goto(`http://localhost:${PORT}/app?e2e`);
+  await pw.goto(`http://localhost:${PORT}/?e2e`);
   await pw.waitForSelector('[aria-label="Your device code"]');
 
   const code = (page) => page.$eval('[aria-label="Your device code"]', (el) => el.textContent.trim());

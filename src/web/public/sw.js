@@ -20,7 +20,7 @@ async function receiveShare(request) {
   }
   const text = ['title', 'text', 'url'].map((k) => form.get(k)).filter((v) => typeof v === 'string' && v.trim()).join('\n');
   if (text) await cache.put(new Request('shared/text'), new Response(text));
-  return Response.redirect('/app?shared=1', 303);
+  return Response.redirect('/?shared=1', 303);
 }
 
 self.addEventListener('fetch', (e) => {

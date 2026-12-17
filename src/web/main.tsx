@@ -1,30 +1,24 @@
 import { lazy, StrictMode, Suspense } from 'react';
 import { createRoot } from 'react-dom/client';
-import { Landing } from './landing';
+import { DownloadPage } from './download';
 import { useRoute } from './nav';
 import './web.css';
 
-// The app (connection engine, PeerJS) is loaded only when /app is opened, so the home page stays small and fast.
+// The app is the home page. Its code (engine, PeerJS) is a separate chunk so /download stays small.
 const WebApp = lazy(() => import('./app'));
 
-// Old links (/app.html) and invite links on the home page (#c=CODE, from QR codes) go to the app.
-if (/\/app\.html$/.test(location.pathname) || /[#&]c=/.test(location.hash)) history.replaceState(null, '', `/app${location.search}${location.hash}`);
+// Old addresses (/app, /app.html) now live at the home page; invite links (#c=CODE) keep their hash.
+if (/^\/app(\.html)?\/?$/.test(location.pathname)) history.replaceState(null, '', `/${location.search}${location.hash}`);
 
 function Router() {
   const route = useRoute();
-  if (route === 'app')
-    return (
-      <Suspense fallback={<div className="min-h-screen bg-alt dark:bg-page" />}>
-        <WebApp />
-      </Suspense>
-    );
-  return <Landing />;
+  if (route === 'download') return <DownloadPage />;
+  return (
+    <Suspense fallback={<div className="min-h-screen bg-alt dark:bg-page" />}>
+      <WebApp />
+    </Suspense>
+  );
 }
-
-// Warm the app chunk once the home page is idle, so "Open the app" feels instant.
-const idle = (window as Window & { requestIdleCallback?: (fn: () => void) => void }).requestIdleCallback ?? ((fn: () => void) => setTimeout(fn, 1500));
-idle(() => void import('./app'));
-
 
 createRoot(document.getElementById('root') as HTMLElement).render(
   <StrictMode>

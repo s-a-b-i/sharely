@@ -1,3 +1,4 @@
-# Clean URLs: the site is one React app. Old .html links still work.
-/app.html  /app  301
+# The site is one React app: "/" is the app, "/download" the install page. Old /app links go home.
+/app.html  /  301
+/app       /  301
 /*         /index.html  200

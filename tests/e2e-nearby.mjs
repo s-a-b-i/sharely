@@ -33,7 +33,7 @@ try {
     await p.setViewport({ width: 1280, height: 900 });
     // Point this device at the local nearby service and give it a name, before the app starts.
     await p.evaluateOnNewDocument((url, n) => localStorage.setItem('hopdrop:settings', JSON.stringify({ discoveryUrl: url, deviceName: n })), NEARBY, name);
-    await p.goto(`${SITE}/app`);
+    await p.goto(`${SITE}/`);
     return p;
   }
   const phone = await webDevice('Phone');
