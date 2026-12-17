@@ -2,7 +2,7 @@ import { QrCode, RefreshCw } from 'lucide-react';
 import { useState } from 'react';
 import { formatCode, inviteLink } from '../core/codes';
 import type { EngineState } from '../core/types';
-import { CopyButton, Qr, StatusChip } from './bits';
+import { CopyButton, Qr } from './bits';
 import { useClient } from './client';
 import { Card, IconButton, Tag } from './components';
 
@@ -15,44 +15,37 @@ export function MeCard({ state, compact = false }: { state: EngineState; compact
   const code = formatCode(state.me.code);
   return (
     <section>
-      <Tag tone="violet">This device</Tag>
+      <Tag>This device</Tag>
       <Card>
-        <div className="flex items-start justify-between gap-2">
-          <div className="min-w-0">
-            <div className="truncate text-sm font-extrabold">{state.me.name}</div>
-            <div className="mt-0.5 text-xs font-medium opacity-70">Others add this device with its code</div>
-          </div>
-          <StatusChip me={state.me} />
-        </div>
+        <div className="truncate text-sm font-medium text-gray-900">{state.me.name}</div>
+        <div className="mt-0.5 text-xs text-gray-500">Other devices add this one with its code</div>
         <div className="mt-3 flex items-center gap-2">
-          <div className="flex-1 select-all rounded-lg border-2 border-ink bg-sun px-3 py-2 text-center font-mono text-2xl font-extrabold tracking-[0.2em] text-black shadow-brut-sm" aria-label="Your device code">
+          <div className="flex-1 select-all rounded-lg bg-gray-50 px-3 py-2 text-center font-mono text-xl font-medium tracking-[0.15em] text-gray-900" aria-label="Your device code">
             {code}
           </div>
-          <CopyButton text={link ?? code} label={link ? 'Copy invite link' : 'Copy code'} className="h-11 w-11" />
+          <CopyButton text={link ?? code} label={link ? 'Copy invite link' : 'Copy code'} className="h-10 w-10" />
           {compact && (
-            <IconButton label="Show QR code" className="h-11 w-11" onClick={() => setQr((q) => !q)}>
-              <QrCode size={17} strokeWidth={2.6} />
+            <IconButton label="Show QR code" className="h-10 w-10" onClick={() => setQr((q) => !q)}>
+              <QrCode size={16} strokeWidth={2} />
             </IconButton>
           )}
         </div>
-        {state.me.error && <p className="mt-2 rounded-lg border-2 border-ink bg-coral px-2 py-1.5 text-xs font-bold text-white">{state.me.error}</p>}
+        {state.me.error && <p className="mt-2 rounded-lg bg-coral/10 px-2.5 py-1.5 text-xs text-coral">{state.me.error}</p>}
         {qr && (
           <div className="mt-3 flex items-center gap-3">
-            <Qr text={link ?? state.me.code} size={compact ? 120 : 140} />
-            <div className="min-w-0 text-xs font-medium leading-relaxed opacity-80">
-              {link ? (
-                <>Scan with a phone camera to open Sharely and connect to this device.</>
-              ) : (
-                <>Scan from the Sharely app or website on another device. Set your website address in Settings to make this QR open it directly.</>
-              )}
+            <Qr text={link ?? state.me.code} size={compact ? 112 : 128} />
+            <div className="min-w-0 text-xs leading-relaxed text-gray-500">
+              {link
+                ? 'Scan with a phone camera to open Sharely and connect to this device.'
+                : 'Scan from Sharely on another device. Set your website address in Settings to make this QR open it directly.'}
               <button
                 type="button"
-                className="mt-2 flex items-center gap-1 font-extrabold underline decoration-2 underline-offset-2"
+                className="mt-2 flex items-center gap-1 font-medium text-gray-700 hover:text-gray-900"
                 onClick={() => {
                   if (confirm('Make a new code for this device? Devices that saved the old code will have to add it again.')) void client.call('newCode');
                 }}
               >
-                <RefreshCw size={12} strokeWidth={3} /> New code
+                <RefreshCw size={12} strokeWidth={2} /> New code
               </button>
             </div>
           </div>

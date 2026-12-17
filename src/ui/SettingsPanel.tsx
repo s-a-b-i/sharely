@@ -2,7 +2,7 @@ import { ChevronDown } from 'lucide-react';
 import { useState } from 'react';
 import type { EngineState, Settings } from '../core/types';
 import { useClient } from './client';
-import { Button, FOCUS, Field, Row, Section, Switch, TextInput } from './components';
+import { Button, FOCUS, Field, INPUT, Row, Section, Switch, TextInput } from './components';
 
 /** Text setting saved when the field loses focus (or on Enter). */
 function TextSetting({ value, onSave, ...rest }: { value: string; onSave: (v: string) => void } & Omit<React.InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange'>) {
@@ -69,10 +69,10 @@ export function SettingsPanel({ state }: { state: EngineState }) {
           type="button"
           aria-expanded={more}
           onClick={() => setMore((m) => !m)}
-          className={`flex w-full items-center justify-between rounded-lg border-2 border-ink bg-card px-3 py-2 text-sm font-extrabold shadow-brut-sm hover:bg-paper ${FOCUS}`}
+          className={`flex w-full items-center justify-between rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm font-medium text-gray-900 hover:bg-gray-50 ${FOCUS}`}
         >
           Network (advanced)
-          <ChevronDown size={16} strokeWidth={3} className={`transition-transform ${more ? 'rotate-180' : ''}`} aria-hidden="true" />
+          <ChevronDown size={16} strokeWidth={2} className={`transition-transform ${more ? 'rotate-180' : ''}`} aria-hidden="true" />
         </button>
         {more && (
           <div className="mt-3">
@@ -106,7 +106,7 @@ export function SettingsPanel({ state }: { state: EngineState }) {
                   spellCheck={false}
                   placeholder="turn:turn.example.com:3478|user|secret"
                   aria-label="ICE servers"
-                  className={`w-full rounded-lg border-2 border-ink bg-card px-2.5 py-2 font-mono text-xs font-bold shadow-brut-sm ${FOCUS}`}
+                  className={`py-2 font-mono text-xs ${INPUT}`}
                 />
               </Field>
               <Row title="Reconnect now" hint={state.me.error || `Status: ${state.me.status}`}>
@@ -116,7 +116,7 @@ export function SettingsPanel({ state }: { state: EngineState }) {
           </div>
         )}
       </section>
-      <p className="text-center font-mono text-[11px] font-bold opacity-60">Sharely {state.version} · end-to-end encrypted (WebRTC DTLS) · no file size limit</p>
+      <p className="text-center text-xs text-gray-400">Sharely {state.version} · end-to-end encrypted (WebRTC DTLS) · no file size limit</p>
     </div>
   );
 }

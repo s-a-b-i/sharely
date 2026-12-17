@@ -25,18 +25,18 @@ export function SharedTray({ state, items, text, onDone }: { state: EngineState;
   };
   return (
     <section>
-      <Tag tone="coral">Shared with Sharely</Tag>
-      <Card tone="sun">
+      <Tag>Shared with Sharely</Tag>
+      <Card tone="highlight">
         <div className="flex items-start justify-between gap-2">
-          <div className="min-w-0 text-sm font-extrabold">
+          <div className="min-w-0 text-sm font-medium text-gray-900">
             {items.length > 0 && <div className="truncate">{items.length === 1 ? items[0]?.file.name : `${items.length} files`} · {formatBytes(total)}</div>}
-            {text && <div className="truncate font-mono text-xs">{text}</div>}
+            {text && <div className="truncate text-xs font-normal text-gray-500">{text}</div>}
           </div>
           <IconButton label="Dismiss" className="h-8 w-8" onClick={onDone}>
-            <X size={14} strokeWidth={3} />
+            <X size={14} strokeWidth={2.5} />
           </IconButton>
         </div>
-        <div className="mt-2.5 text-xs font-extrabold uppercase tracking-wide opacity-70">Send to</div>
+        <div className="mt-3 text-xs font-medium text-gray-500">Send to</div>
         {targets.length ? (
           <div className="mt-1.5 flex flex-wrap gap-2">
             {targets.map((d) => (
@@ -44,12 +44,12 @@ export function SharedTray({ state, items, text, onDone }: { state: EngineState;
                 <Dot on={d.online} />
                 <DeviceIcon platform={d.platform} size={14} />
                 {deviceLabel(d)}
-                <SendIcon size={13} strokeWidth={2.8} />
+                <SendIcon size={13} strokeWidth={2} />
               </Button>
             ))}
           </div>
         ) : (
-          <p className="mt-1 text-xs font-bold">Add a device below first.</p>
+          <p className="mt-1 text-sm text-gray-500">Add a device below first.</p>
         )}
       </Card>
     </section>

@@ -63,7 +63,7 @@ try {
   await pw.waitForSelector('[aria-label="Your device code"]');
 
   const code = (page) => page.$eval('[aria-label="Your device code"]', (el) => el.textContent.trim());
-  await until('both online', async () => (await pe.$eval('body', (b) => b.innerText.includes('ONLINE'))) && (await pw.$eval('body', (b) => b.innerText.includes('ONLINE'))));
+  await until('both online', async () => (await pe.$eval('body', (b) => /online/i.test(b.innerText))) && (await pw.$eval('body', (b) => /online/i.test(b.innerText))));
   const ce = await code(pe);
   const cw = await code(pw);
   log(`extension ${ce}, website ${cw}`);

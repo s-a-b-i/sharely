@@ -37,14 +37,14 @@ export function AddDevice({ onAdded, autoFocus = false }: { onAdded?: (d: Device
           onChange={(e) => setCode(e.target.value)}
           placeholder="Other device's code, e.g. K7QM-2XPA"
           aria-label="Device code"
-          className="font-mono uppercase tracking-wider placeholder:font-sans placeholder:normal-case placeholder:tracking-normal"
+          className="font-mono uppercase placeholder:font-sans placeholder:normal-case"
           maxLength={200}
         />
-        <Button tone="violet" type="submit" className="h-9 shrink-0 px-3">
-          <Plus size={14} strokeWidth={3} /> Add
+        <Button tone="violet" type="submit" className="h-9 shrink-0">
+          <Plus size={14} strokeWidth={2.5} /> Add
         </Button>
       </div>
-      {error && <p className="text-xs font-bold text-coral">{error}</p>}
+      {error && <p className="text-xs text-coral">{error}</p>}
     </form>
   );
 }
@@ -55,7 +55,7 @@ function DeviceRow({ d }: { d: Device }) {
   const [name, setName] = useState(deviceLabel(d));
   return (
     <li className="flex items-center gap-2.5 py-2 first:pt-0 last:pb-0">
-      <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-lg border-2 border-ink ${d.online ? 'bg-mint' : 'bg-paper'}`}>
+      <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-gray-100 text-gray-600">
         <DeviceIcon platform={d.platform} />
       </span>
       <div className="min-w-0 flex-1">
@@ -69,16 +69,16 @@ function DeviceRow({ d }: { d: Device }) {
             }}
           >
             <TextInput autoFocus value={name} onChange={(e) => setName(e.target.value)} className="h-8" aria-label="Device name" maxLength={60} />
-            <IconButton label="Save name" type="submit" tone="mint" className="h-8 w-8">
-              <Check size={14} strokeWidth={3} />
+            <IconButton label="Save name" type="submit" tone="violet" className="h-8 w-8">
+              <Check size={14} strokeWidth={2.5} />
             </IconButton>
           </form>
         ) : (
           <>
-            <div className="flex items-center gap-1.5 truncate text-sm font-extrabold">
+            <div className="flex items-center gap-1.5 truncate text-sm font-medium text-gray-900">
               <Dot on={d.online} /> <span className="truncate">{deviceLabel(d)}</span>
             </div>
-            <div className="truncate font-mono text-[11px] font-bold opacity-60">
+            <div className="truncate text-xs text-gray-500">
               {formatCode(d.code)} · {d.online ? d.platform || 'online' : d.lastSeen ? `seen ${timeAgo(d.lastSeen)}` : 'not seen yet'}
               {!d.pairedBack && d.online && ' · has not added you'}
             </div>
@@ -88,7 +88,7 @@ function DeviceRow({ d }: { d: Device }) {
       {!editing && (
         <>
           <IconButton label="Rename" className="h-8 w-8" onClick={() => setEditing(true)}>
-            <Pencil size={13} strokeWidth={2.8} />
+            <Pencil size={13} strokeWidth={2} />
           </IconButton>
           <IconButton
             label="Remove device"
@@ -97,7 +97,7 @@ function DeviceRow({ d }: { d: Device }) {
               if (confirm(`Remove ${deviceLabel(d)}?`)) void client.call('removeDevice', d.code);
             }}
           >
-            <Trash2 size={13} strokeWidth={2.8} />
+            <Trash2 size={13} strokeWidth={2} />
           </IconButton>
         </>
       )}
@@ -112,23 +112,23 @@ export function PairRequests({ state }: { state: EngineState }) {
   if (!list.length) return null;
   return (
     <section>
-      <Tag tone="coral">Wants to connect</Tag>
-      <Card tone="sun">
-        <ul className="divide-y-2 divide-dashed divide-ink">
+      <Tag>Wants to connect</Tag>
+      <Card tone="highlight">
+        <ul className="divide-y divide-gray-200">
           {list.map((d) => (
             <li key={d.code} className="flex items-center gap-2 py-2 first:pt-0 last:pb-0">
               <DeviceIcon platform={d.platform} />
               <div className="min-w-0 flex-1">
-                <div className="truncate text-sm font-extrabold">{d.name}</div>
-                <div className="font-mono text-[11px] font-bold opacity-70">
+                <div className="truncate text-sm font-medium text-gray-900">{d.name}</div>
+                <div className="text-xs text-gray-500">
                   {formatCode(d.code)} · {d.platform}
                 </div>
               </div>
               <Button tone="violet" onClick={() => void client.call('addDevice', d.code, d.name)}>
-                <Check size={13} strokeWidth={3} /> Add
+                <Check size={13} strokeWidth={2.5} /> Add
               </Button>
               <IconButton label="Ignore" className="h-8 w-8" onClick={() => void client.call('removeDevice', d.code)}>
-                <X size={14} strokeWidth={3} />
+                <X size={14} strokeWidth={2.5} />
               </IconButton>
             </li>
           ))}
@@ -145,13 +145,13 @@ export function DeviceList({ state }: { state: EngineState }) {
       <Tag>My devices</Tag>
       <Card>
         {paired.length > 0 ? (
-          <ul className="mb-3 divide-y-2 divide-dashed divide-ink border-b-2 border-dashed border-ink pb-3">
+          <ul className="mb-3 divide-y divide-gray-100 border-b border-gray-100 pb-3">
             {paired.map((d) => (
               <DeviceRow key={d.code} d={d} />
             ))}
           </ul>
         ) : (
-          <p className="mb-3 text-xs font-medium opacity-75">
+          <p className="mb-3 text-sm text-gray-500">
             Open Sharely on your other computer or phone, then type its code here. Do the same there with this device's code, or accept its request.
           </p>
         )}

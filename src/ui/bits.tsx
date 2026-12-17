@@ -5,23 +5,23 @@ import type { Device, Me } from '../core/types';
 import { Chip, IconButton } from './components';
 
 export function Logo({ size = 'sm' }: { size?: 'sm' | 'lg' }) {
-  const box = size === 'lg' ? 'h-10 w-10' : 'h-8 w-8';
+  const box = size === 'lg' ? 'h-8 w-8' : 'h-7 w-7';
   return (
-    <div className="flex items-center gap-2.5">
-      <span className={`grid ${box} place-items-center rounded-lg border-2 border-ink bg-beam text-ink shadow-brut-sm`}>
-        <Zap size={size === 'lg' ? 20 : 17} strokeWidth={2.8} />
+    <div className="flex items-center gap-2">
+      <span className={`grid ${box} place-items-center rounded-lg bg-violet text-white`}>
+        <Zap size={size === 'lg' ? 17 : 15} strokeWidth={2.4} />
       </span>
-      <h1 className={`${size === 'lg' ? 'text-xl' : 'text-base'} font-extrabold uppercase tracking-tight`}>Sharely</h1>
+      <h1 className={`${size === 'lg' ? 'text-lg' : 'text-base'} font-semibold text-gray-900`}>Sharely</h1>
     </div>
   );
 }
 
 export function StatusChip({ me }: { me: Me }) {
   const map = {
-    online: { tone: 'mint' as const, text: 'ONLINE' },
-    starting: { tone: 'sun' as const, text: 'CONNECTING' },
-    offline: { tone: 'coral' as const, text: 'OFFLINE' },
-    error: { tone: 'coral' as const, text: 'ERROR' },
+    online: { tone: 'ok' as const, text: 'Online' },
+    starting: { tone: 'wait' as const, text: 'Connecting' },
+    offline: { tone: 'bad' as const, text: 'Offline' },
+    error: { tone: 'bad' as const, text: 'Error' },
   }[me.status];
   return (
     <Chip tone={map.tone} title={me.error || (me.status === 'online' ? 'Ready to send and receive' : 'Connecting to the network')}>
@@ -31,7 +31,7 @@ export function StatusChip({ me }: { me: Me }) {
 }
 
 export function DeviceIcon({ platform, size = 16 }: { platform: string; size?: number }) {
-  return /android|ios|iphone|ipad/i.test(platform) ? <Smartphone size={size} strokeWidth={2.6} /> : <Laptop size={size} strokeWidth={2.6} />;
+  return /android|ios|iphone|ipad/i.test(platform) ? <Smartphone size={size} strokeWidth={2} /> : <Laptop size={size} strokeWidth={2} />;
 }
 
 export const deviceLabel = (d: Device) => d.alias || d.name || 'Device';
@@ -42,7 +42,7 @@ export function CopyButton({ text, label = 'Copy', className = 'h-8 w-8' }: { te
     <IconButton
       label={done ? 'Copied' : label}
       className={className}
-      tone={done ? 'mint' : 'card'}
+      tone="card"
       onClick={() => {
         void copyText(text).then(() => {
           setDone(true);
@@ -50,7 +50,7 @@ export function CopyButton({ text, label = 'Copy', className = 'h-8 w-8' }: { te
         });
       }}
     >
-      {done ? <Check size={15} strokeWidth={3} /> : <Copy size={15} strokeWidth={2.6} />}
+      {done ? <Check size={15} strokeWidth={2.5} className="text-mint" /> : <Copy size={15} strokeWidth={2} />}
     </IconButton>
   );
 }
@@ -79,7 +79,7 @@ export function Qr({ text, size = 168 }: { text: string; size?: number }) {
     };
   }, [text, size]);
   return (
-    <div className="inline-block shrink-0 rounded-xl border-2 border-ink bg-white p-1.5 shadow-brut-sm" style={{ width: size + 16, height: size + 16 }}>
+    <div className="inline-block shrink-0 rounded-lg border border-gray-200 bg-white p-1.5" style={{ width: size + 14, height: size + 14 }}>
       {url && <img src={url} alt="QR code" width={size} height={size} className="block" />}
     </div>
   );

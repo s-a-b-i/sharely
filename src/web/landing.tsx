@@ -16,8 +16,8 @@ import {
 } from 'lucide-react';
 import { StrictMode, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { Logo } from '../ui/bits';
-import { Card, Chip, FOCUS, PRESS, ProgressBar, Tag } from '../ui/components';
+
+import { Card, Chip, FOCUS, Logo, PRESS, ProgressBar, Tag } from './brut';
 import '../pages/index.css';
 
 const EXTENSION_ZIP = 'sharely-extension.zip';

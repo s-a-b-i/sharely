@@ -35,17 +35,17 @@ function DeviceTile({ d }: { d: Device }) {
           if (t) void client.call('sendText', d.code, t).then(() => flash('Sent'));
         }
       }}
-      className={`flex items-center gap-2.5 rounded-lg border-2 border-ink p-2 transition ${over ? 'bg-sun' : 'bg-card'}`}
+      className={`flex items-center gap-2.5 rounded-xl border p-2.5 transition ${over ? 'border-violet bg-violet/[0.06]' : 'border-gray-200 bg-white'}`}
     >
-      <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-lg border-2 border-ink ${d.online ? 'bg-mint' : 'bg-paper'}`}>
+      <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-gray-100 text-gray-600">
         <DeviceIcon platform={d.platform} />
       </span>
       <div className="min-w-0 flex-1">
-        <div className="flex items-center gap-1.5 text-sm font-extrabold">
+        <div className="flex items-center gap-1.5 text-sm font-medium text-gray-900">
           <Dot on={d.online} />
           <span className="truncate">{deviceLabel(d)}</span>
         </div>
-        <div className="truncate font-mono text-[11px] font-bold opacity-60">{note || (over ? 'Drop to send' : d.online ? 'online · drop files here' : 'offline · queued until online')}</div>
+        <div className="truncate text-xs text-gray-500">{note || (over ? 'Drop to send' : d.online ? 'Online · drop files here' : 'Offline · sends when it is back')}</div>
       </div>
       <IconButton
         label="Send this tab's link"
@@ -56,10 +56,10 @@ function DeviceTile({ d }: { d: Device }) {
           })
         }
       >
-        <Link2 size={14} strokeWidth={2.8} />
+        <Link2 size={14} strokeWidth={2} />
       </IconButton>
       <IconButton label="Send files" tone="violet" className="h-8 w-8" onClick={() => client.openApp?.(d.code)}>
-        <FilePlus2 size={14} strokeWidth={2.8} />
+        <FilePlus2 size={14} strokeWidth={2} />
       </IconButton>
     </li>
   );
@@ -87,25 +87,25 @@ export function Popup() {
           <StatusChip me={state.me} />
         </div>
         <IconButton label="Open Sharely" className="h-8 w-8" onClick={() => client.openApp?.()}>
-          <Maximize2 size={15} strokeWidth={2.8} />
+          <Maximize2 size={15} strokeWidth={2} />
         </IconButton>
       </header>
 
-      <div className="flex items-center gap-2 rounded-lg border-2 border-ink bg-sun px-2.5 py-1.5 shadow-brut-sm">
-        <span className="text-[11px] font-extrabold uppercase tracking-wide text-black/70">My code</span>
-        <span className="flex-1 select-all font-mono text-lg font-extrabold tracking-[0.18em] text-black">{formatCode(state.me.code)}</span>
+      <div className="flex items-center gap-2 rounded-xl border border-gray-200 bg-white py-1.5 pl-3 pr-1.5">
+        <span className="text-xs text-gray-500">My code</span>
+        <span className="flex-1 select-all font-mono text-base font-medium tracking-[0.12em] text-gray-900">{formatCode(state.me.code)}</span>
         <CopyButton text={formatCode(state.me.code)} label="Copy code" className="h-7 w-7" />
       </div>
-      {state.me.error && <p className="rounded-lg border-2 border-ink bg-coral px-2 py-1.5 text-xs font-bold text-white">{state.me.error}</p>}
+      {state.me.error && <p className="rounded-lg bg-coral/10 px-2.5 py-1.5 text-xs text-coral">{state.me.error}</p>}
 
       <Requests state={state} />
       <PairRequests state={state} />
 
       {active.length > 0 && (
         <section>
-          <Tag tone="violet">Now</Tag>
+          <Tag>Now</Tag>
           <Card className="!p-2.5">
-            <ul className="divide-y-2 divide-dashed divide-ink">
+            <ul className="divide-y divide-gray-100">
               {active.slice(0, 4).map((t) => (
                 <TransferRow key={t.id} t={t} compact />
               ))}
@@ -124,7 +124,7 @@ export function Popup() {
           </ul>
         ) : (
           <Card>
-            <p className="mb-2.5 text-xs font-medium opacity-80">Install Sharely on your other computer (or open the website on your phone) and enter its code:</p>
+            <p className="mb-3 text-sm text-gray-500">Install Sharely on your other computer (or open the website on your phone) and enter its code:</p>
             <AddDevice autoFocus />
           </Card>
         )}
@@ -134,7 +134,7 @@ export function Popup() {
         <section>
           <Tag>Recent</Tag>
           <Card className="!p-2.5">
-            <ul className="divide-y-2 divide-dashed divide-ink">
+            <ul className="divide-y divide-gray-100">
               {recent.map((t) => (
                 <TransferRow key={t.id} t={t} compact />
               ))}
@@ -144,7 +144,7 @@ export function Popup() {
       )}
 
       <PrimaryButton onClick={() => client.openApp?.()}>
-        <ExternalLink size={15} strokeWidth={2.8} /> Open Sharely
+        <ExternalLink size={15} strokeWidth={2} /> Open Sharely
       </PrimaryButton>
     </main>
   );

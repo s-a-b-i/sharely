@@ -5,7 +5,7 @@ import { formatBytes } from '../core/format';
 import type { EngineState } from '../core/types';
 import { DeviceIcon, deviceLabel } from './bits';
 import { useClient } from './client';
-import { Button, Card, Dot, FOCUS, Tag } from './components';
+import { Button, Card, Dot, FOCUS, INPUT, Tag } from './components';
 import { itemsFromDrop, itemsFromInput, textFromDrop } from './files';
 
 export function SendPanel({ state, initialTo }: { state: EngineState; initialTo?: string }) {
@@ -38,13 +38,13 @@ export function SendPanel({ state, initialTo }: { state: EngineState; initialTo?
 
   return (
     <section>
-      <Tag tone="violet">Send</Tag>
+      <Tag>Send</Tag>
       <Card>
         {targets.length === 0 ? (
-          <p className="text-sm font-bold">Add a device below (or on the other device, add this one) to start sending.</p>
+          <p className="text-sm text-gray-500">Add a device (or add this one on the other device) to start sending.</p>
         ) : (
           <>
-            <div className="mb-2 text-xs font-extrabold uppercase tracking-wide opacity-70">To</div>
+            <div className="mb-2 text-xs font-medium text-gray-500">To</div>
             <div role="radiogroup" aria-label="Send to" className="flex flex-wrap gap-2">
               {targets.map((d) => {
                 const on = d.code === target?.code;
@@ -55,7 +55,7 @@ export function SendPanel({ state, initialTo }: { state: EngineState; initialTo?
                     role="radio"
                     aria-checked={on}
                     onClick={() => setTo(d.code)}
-                    className={`flex items-center gap-1.5 rounded-lg border-2 border-ink px-2.5 py-1.5 text-xs font-extrabold transition active:translate-x-[2px] active:translate-y-[2px] ${FOCUS} ${on ? 'bg-sun text-black shadow-brut-sm' : 'bg-card hover:bg-paper'}`}
+                    className={`flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-sm transition ${FOCUS} ${on ? 'border-violet bg-violet/[0.06] font-medium text-gray-900' : 'border-gray-200 text-gray-700 hover:bg-gray-50'}`}
                   >
                     <Dot on={d.online} />
                     <DeviceIcon platform={d.platform} size={14} />
@@ -83,17 +83,17 @@ export function SendPanel({ state, initialTo }: { state: EngineState; initialTo?
               if (t) setText(t);
             }
           }}
-          className={`mt-3 grid place-items-center rounded-xl border-2 border-dashed border-ink px-4 py-8 text-center transition ${over ? 'bg-sun' : 'bg-paper'}`}
+          className={`mt-4 grid place-items-center rounded-xl border-2 border-dashed px-4 py-8 text-center transition ${over ? 'border-violet bg-violet/[0.06]' : 'border-gray-200 bg-gray-50/60'}`}
         >
-          <UploadCloud size={34} strokeWidth={2.4} aria-hidden="true" />
-          <div className="mt-2 text-sm font-extrabold">Drop files or folders here</div>
-          <div className="mt-0.5 text-xs font-medium opacity-70">Any size. Sent directly to the device, never stored on a server.</div>
-          <div className="mt-3 flex flex-wrap justify-center gap-2">
+          <UploadCloud size={30} strokeWidth={1.8} className="text-gray-400" aria-hidden="true" />
+          <div className="mt-2 text-sm font-medium text-gray-900">Drop files or folders here</div>
+          <div className="mt-0.5 text-xs text-gray-500">Any size. Sent directly to the device, never stored on a server.</div>
+          <div className="mt-4 flex flex-wrap justify-center gap-2.5">
             <Button tone="violet" onClick={() => fileRef.current?.click()} disabled={!target}>
-              <FilePlus2 size={14} strokeWidth={2.8} /> Choose files
+              <FilePlus2 size={15} strokeWidth={2} /> Choose files
             </Button>
             <Button onClick={() => dirRef.current?.click()} disabled={!target}>
-              <FolderUp size={14} strokeWidth={2.8} /> Choose a folder
+              <FolderUp size={15} strokeWidth={2} /> Choose a folder
             </Button>
           </div>
           <input
@@ -134,13 +134,13 @@ export function SendPanel({ state, initialTo }: { state: EngineState; initialTo?
             rows={2}
             placeholder="Or paste a link or text…"
             aria-label="Text or link to send"
-            className={`min-h-[2.75rem] flex-1 resize-y rounded-lg border-2 border-ink bg-card px-2.5 py-2 text-sm font-bold shadow-brut-sm placeholder:font-medium placeholder:opacity-50 ${FOCUS}`}
+            className={`min-h-[2.75rem] flex-1 resize-y py-2 ${INPUT}`}
           />
           <Button tone="violet" type="submit" disabled={!target || !text.trim()} className="self-stretch px-3" aria-label="Send text">
-            <SendIcon size={15} strokeWidth={2.8} />
+            <SendIcon size={15} strokeWidth={2} />
           </Button>
         </form>
-        {note && <p className="mt-2 text-xs font-bold opacity-80">{note}</p>}
+        {note && <p className="mt-2 text-xs text-gray-500">{note}</p>}
       </Card>
     </section>
   );

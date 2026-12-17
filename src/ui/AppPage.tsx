@@ -67,19 +67,19 @@ export function AppPage({ initialTo, invite, shared }: { initialTo?: string; inv
         </div>
         {view === 'home' ? (
           <IconButton label="Settings" className="h-10 w-10" onClick={() => setView('settings')}>
-            <Cog size={18} strokeWidth={2.6} />
+            <Cog size={17} strokeWidth={2} />
           </IconButton>
         ) : (
           <IconButton label="Back" className="h-10 w-10" onClick={() => setView('home')}>
-            <ArrowLeft size={18} strokeWidth={2.8} />
+            <ArrowLeft size={17} strokeWidth={2} />
           </IconButton>
         )}
       </header>
 
       {banner && (
-        <Card tone="mint" className="flex items-center justify-between gap-2 !py-2">
-          <span className="text-sm font-bold">{banner}</span>
-          <button type="button" className="font-mono text-xs font-extrabold underline" onClick={() => setBanner('')}>
+        <Card tone="success" className="flex items-center justify-between gap-2 !py-2.5">
+          <span className="text-sm text-gray-800">{banner}</span>
+          <button type="button" className="text-sm font-medium text-gray-600 hover:text-gray-900" onClick={() => setBanner('')}>
             OK
           </button>
         </Card>
@@ -106,7 +106,7 @@ export function AppPage({ initialTo, invite, shared }: { initialTo?: string; inv
         </div>
       )}
       {client.kind === 'web' && (
-        <p className="pb-4 text-center text-xs font-medium opacity-60">Keep this page open while sending or receiving. Files go straight between devices.</p>
+        <p className="pb-4 text-center text-xs text-gray-400">Keep this page open while sending or receiving. Files go straight between devices.</p>
       )}
     </main>
   );
