@@ -2,7 +2,7 @@ import { ChevronDown } from 'lucide-react';
 import { useState } from 'react';
 import type { EngineState, Settings } from '../core/types';
 import { useClient } from './client';
-import { Button, FOCUS, Field, INPUT, Row, Section, Switch, TextInput } from './components';
+import { Button, FOCUS, Field, INPUT, Row, SettingsGroup, Switch, TextInput } from './components';
 
 /** Text setting saved when the field loses focus (or on Enter). */
 function TextSetting({ value, onSave, ...rest }: { value: string; onSave: (v: string) => void } & Omit<React.InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange'>) {
@@ -30,8 +30,8 @@ export function SettingsPanel({ state }: { state: EngineState }) {
   const update = (patch: Partial<Settings>) => void client.call('updateSettings', patch);
 
   return (
-    <div className="space-y-5">
-      <Section title="General">
+    <div className="space-y-7">
+      <SettingsGroup title="General">
         <Field title="This device's name" hint="What your other devices see.">
           <TextSetting value={s.deviceName} placeholder={state.me.name} maxLength={60} aria-label="Device name" onSave={(deviceName) => update({ deviceName })} />
         </Field>
@@ -62,7 +62,7 @@ export function SettingsPanel({ state }: { state: EngineState }) {
           <TextSetting value={s.webUrl} placeholder="https://sharely.example.com" aria-label="Website address" onSave={(webUrl) => update({ webUrl: webUrl.trim() })} />
         </Field>
         )}
-      </Section>
+      </SettingsGroup>
 
       <section>
         <button
@@ -76,7 +76,7 @@ export function SettingsPanel({ state }: { state: EngineState }) {
         </button>
         {more && (
           <div className="mt-3">
-            <Section title="Network">
+            <SettingsGroup title="Network">
               <Field
                 title="Connection server"
                 hint="Only helps devices find each other; files never pass through it. Empty = the free public PeerJS server. All your devices must use the same one. Run your own with: npm run signal"
@@ -112,11 +112,11 @@ export function SettingsPanel({ state }: { state: EngineState }) {
               <Row title="Reconnect now" hint={state.me.error || `Status: ${state.me.status}`}>
                 <Button onClick={() => void client.call('reconnect')}>Reconnect</Button>
               </Row>
-            </Section>
+            </SettingsGroup>
           </div>
         )}
       </section>
-      <p className="text-center text-xs text-gray-400">Sharely {state.version} · end-to-end encrypted (WebRTC DTLS) · no file size limit</p>
+      <p className="text-center text-xs text-gray-400">Sharely {state.version}. Transfers are end-to-end encrypted (WebRTC DTLS).</p>
     </div>
   );
 }

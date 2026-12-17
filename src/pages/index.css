@@ -2,5 +2,5 @@
 @tailwind components;
 @tailwind utilities;
 
-/* Neubrutalism (light only), same family as Social Float and Social Download */
-body { @apply bg-paper font-sans text-ink antialiased; }
+/* Light only. Plain surfaces; buttons and the logo carry the 3D style (see src/ui/components.tsx). */
+body { @apply bg-white font-sans text-gray-900 antialiased; }

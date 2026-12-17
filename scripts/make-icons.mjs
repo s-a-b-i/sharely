@@ -1,5 +1,5 @@
 // Generates the PNG icons with no dependencies: the same construction as Social Float / Social Download
-// (hard ink shadow, thick ink outline, gradient tile) with Sharely's colours and a white lightning bolt.
+// (hard ink shadow, thick ink outline) with a flat violet tile and a white lightning bolt.
 import { deflateSync } from 'node:zlib';
 import { mkdirSync, writeFileSync } from 'node:fs';
 
@@ -54,17 +54,14 @@ function distToPoly(x, y, pts) {
 
 const W = [255, 255, 255];
 const K = [17, 17, 17];
-const STOPS = [[255, 216, 77], [46, 211, 160], [61, 139, 255], [108, 76, 245], [108, 76, 245]];
+const VIOLET = [108, 76, 245];
 
 function colorAt(u, v, size) {
   const outline = size <= 16 ? 0.055 : 0.04;
   let hit = null;
   if (inRound(u, v, 0.1, 0.1, 0.97, 0.97, 0.1)) hit = K; // hard shadow
   if (inRound(u, v, 0.03, 0.03, 0.9, 0.9, 0.1)) hit = K; // tile outline
-  if (inRound(u, v, 0.08, 0.08, 0.85, 0.85, 0.06)) {
-    const f = Math.min((u + (1 - v)) / 2, 0.999) * 3, i = Math.floor(f), k = f - i;
-    hit = STOPS[i].map((c, n) => c + (STOPS[i + 1][n] - c) * k);
-  }
+  if (inRound(u, v, 0.08, 0.08, 0.85, 0.85, 0.06)) hit = VIOLET; // flat violet tile, like the in-app mark
   const su = u - 0.03, sv = v - 0.03; // small hard shadow under the bolt
   if (inPoly(su, sv, BOLT) || distToPoly(su, sv, BOLT) < outline) hit = hit ? K : hit;
   if (inPoly(u, v, BOLT) || distToPoly(u, v, BOLT) < outline) hit = K;

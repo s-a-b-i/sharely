@@ -1,7 +1,7 @@
 // Screenshots for the README (docs/images/): two real browsers with the extension pair up and send a file and a
 // link, so the screens show real state; plus the website (needs `npm run preview:web` on :4173).
 //   npm run build:site && node scripts/readme-shots.mjs
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import puppeteer from 'puppeteer';
@@ -60,10 +60,20 @@ try {
   while (!(await state(A.page)).transfers.some((t) => t.direction === 'in' && t.status === 'done')) await sleep(300);
   await sleep(1500);
 
+  await A.page.bringToFront();
+  await A.page.setViewport({ width: 900, height: 1100, deviceScaleFactor: 2 });
+  await sleep(500);
   await A.page.screenshot({ path: join(OUT, 'app.png') });
+  // Phone-width view: the README and the landing page (src/web/public/screens) both use it.
+  await A.page.setViewport({ width: 390, height: 780, deviceScaleFactor: 2 });
+  await sleep(500);
+  await A.page.screenshot({ path: join(OUT, 'phone.png') });
+  mkdirSync(resolve('src/web/public/screens'), { recursive: true });
+  copyFileSync(join(OUT, 'phone.png'), resolve('src/web/public/screens/phone.png'));
   const pop = await A.browser.newPage();
   await pop.setViewport({ width: 380, height: 600, deviceScaleFactor: 2 });
   await pop.goto(`chrome-extension://${A.id}/popup.html`);
+  await pop.bringToFront();
   await sleep(1500);
   await pop.screenshot({ path: join(OUT, 'popup.png'), fullPage: true });
 } finally {
@@ -79,11 +89,6 @@ try {
   await p.goto('http://localhost:4173/');
   await sleep(800);
   await p.screenshot({ path: join(OUT, 'landing.png') });
-  await p.setViewport({ width: 390, height: 844, isMobile: true, deviceScaleFactor: 2 });
-  await p.goto('http://localhost:4173/app.html');
-  await p.waitForSelector('[aria-label="Your device code"]');
-  await sleep(1500);
-  await p.screenshot({ path: join(OUT, 'mobile.png') });
 } finally {
   await web.close();
 }

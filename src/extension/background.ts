@@ -95,10 +95,10 @@ async function onEvent(e: EngineEvent, enabled: boolean) {
       notify(`got:${t.id}`, `${isUrl(t.text ?? '') ? 'Link' : 'Text'} from ${t.peerName}`, (t.text ?? '').slice(0, 200), isUrl(t.text ?? '') ? [{ title: 'Open link' }] : undefined);
     } else {
       await remember(`got:${t.id}`, { downloadId: t.files[0]?.saved?.downloadId });
-      notify(`got:${t.id}`, `Received from ${t.peerName}`, `${fileTitle(t)} · ${formatBytes(t.total)} · in your Downloads`, [{ title: 'Show in folder' }]);
+      notify(`got:${t.id}`, `Received from ${t.peerName}`, `${fileTitle(t)} (${formatBytes(t.total)}) is in your Downloads folder.`, [{ title: 'Show in folder' }]);
     }
   } else if (e.type === 'sent') {
-    notify(`sent:${e.transfer.id}`, `Sent to ${e.transfer.peerName}`, e.transfer.kind === 'text' ? (e.transfer.text ?? '').slice(0, 120) : `${fileTitle(e.transfer)} · ${formatBytes(e.transfer.total)}`);
+    notify(`sent:${e.transfer.id}`, `Sent to ${e.transfer.peerName}`, e.transfer.kind === 'text' ? (e.transfer.text ?? '').slice(0, 120) : `${fileTitle(e.transfer)} (${formatBytes(e.transfer.total)})`);
   } else if (e.type === 'failed') {
     notify(`fail:${e.transfer.id}`, 'Transfer failed', e.transfer.error || 'Something went wrong');
   } else if (e.type === 'pair') {

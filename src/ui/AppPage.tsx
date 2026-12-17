@@ -1,15 +1,14 @@
 import { ArrowLeft, Settings as Cog } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { formatCode, normalizeCode } from '../core/codes';
-import { Logo, StatusChip } from './bits';
-import { useClient, useEngineState } from './client';
-import { Card, IconButton } from './components';
-import { DeviceList, PairRequests } from './Devices';
-import { MeCard } from './MeCard';
 import type { OutItem } from '../core/engine';
-import { SharedTray } from './SharedTray';
+import { Logo } from './bits';
+import { useClient, useEngineState } from './client';
+import { IconButton, Panel, TextButton } from './components';
+import { ConnectFirst, DeviceList, PairRequests, ThisDevice } from './Devices';
 import { SendPanel } from './Send';
 import { SettingsPanel } from './SettingsPanel';
+import { SharedTray } from './SharedTray';
 import { Requests, TransferList } from './Transfers';
 
 /** The full Sharely page: the extension's tab and the website are the same screen. */
@@ -31,7 +30,7 @@ export function AppPage({ initialTo, invite, shared }: { initialTo?: string; inv
     if (!code || code === state.me.code) return;
     void client
       .call('addDevice', code)
-      .then(() => setBanner(`Added device ${formatCode(code)}. It shows as online when it is open.`))
+      .then(() => setBanner(`Added device ${formatCode(code)}. It shows as online once Sharely is open on it.`))
       .catch((e) => setBanner(e instanceof Error ? e.message : String(e)));
     history.replaceState(null, '', location.pathname + location.search);
   }, [state, invite, client]);
@@ -39,32 +38,29 @@ export function AppPage({ initialTo, invite, shared }: { initialTo?: string; inv
   useEffect(() => {
     const pending = state?.transfers.filter((t) => t.status === 'requested').length ?? 0;
     const active = state?.transfers.find((t) => t.status === 'active');
-    document.title = pending ? `(${pending}) Sharely` : active && active.total ? `${Math.floor((active.done / active.total) * 100)}% · Sharely` : 'Sharely';
+    document.title = pending ? `(${pending}) Sharely` : active && active.total ? `${Math.floor((active.done / active.total) * 100)}% Sharely` : 'Sharely';
   }, [state]);
 
   if (!state) {
     return (
       <main className="grid min-h-screen place-items-center">
-        <div className="animate-pulse">
-          <Logo size="lg" />
-        </div>
+        <Logo size="lg" />
       </main>
     );
   }
 
+  const paired = state.devices.some((d) => d.paired);
+
   return (
-    <main className="mx-auto max-w-6xl space-y-5 px-4 py-6 sm:px-6">
-      <header className="flex items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
-          {client.kind === 'web' ? (
-            <a href="./" aria-label="Sharely home">
-              <Logo size="lg" />
-            </a>
-          ) : (
+    <main className="mx-auto max-w-2xl px-4 pb-10 pt-5 sm:px-6 sm:pt-8">
+      <header className="mb-6 flex items-center justify-between gap-3">
+        {client.kind === 'web' ? (
+          <a href="./" aria-label="Sharely home" className="rounded-lg">
             <Logo size="lg" />
-          )}
-          <StatusChip me={state.me} />
-        </div>
+          </a>
+        ) : (
+          <Logo size="lg" />
+        )}
         {view === 'home' ? (
           <IconButton label="Settings" className="h-10 w-10" onClick={() => setView('settings')}>
             <Cog size={17} strokeWidth={2} />
@@ -76,37 +72,38 @@ export function AppPage({ initialTo, invite, shared }: { initialTo?: string; inv
         )}
       </header>
 
-      {banner && (
-        <Card tone="success" className="flex items-center justify-between gap-2 !py-2.5">
-          <span className="text-sm text-gray-800">{banner}</span>
-          <button type="button" className="text-sm font-medium text-gray-600 hover:text-gray-900" onClick={() => setBanner('')}>
-            OK
-          </button>
-        </Card>
-      )}
-
       {view === 'settings' ? (
-        <div className="mx-auto max-w-xl">
-          <SettingsPanel state={state} />
-        </div>
+        <SettingsPanel state={state} />
       ) : (
-        <div className="grid grid-cols-[minmax(0,1fr)] gap-5 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
-          <div className="space-y-5">
-            <MeCard state={state} />
-            <PairRequests state={state} />
-            <DeviceList state={state} />
-          </div>
-          {/* On phones the columns stack: once devices exist, sending comes first. */}
-          <div className={`space-y-5 ${state.devices.some((d) => d.paired) ? 'order-first lg:order-none' : ''}`}>
-            {tray && <SharedTray state={state} items={tray.items} text={tray.text} onDone={() => setDismissed(shared)} />}
-            <Requests state={state} />
-            <SendPanel state={state} initialTo={initialTo} />
-            <TransferList state={state} />
-          </div>
+        <div className="space-y-7">
+          {(banner || tray || state.transfers.some((t) => t.status === 'requested') || state.devices.some((d) => !d.paired && d.online)) && (
+            <div className="space-y-2">
+              {banner && (
+                <Panel className="flex items-center justify-between gap-3 p-3.5">
+                  <span className="text-sm text-gray-800">{banner}</span>
+                  <TextButton onClick={() => setBanner('')}>OK</TextButton>
+                </Panel>
+              )}
+              {tray && <SharedTray state={state} items={tray.items} text={tray.text} onDone={() => setDismissed(shared)} />}
+              <Requests state={state} />
+              <PairRequests state={state} />
+            </div>
+          )}
+          {paired ? (
+            <>
+              <SendPanel state={state} initialTo={initialTo} />
+              <TransferList state={state} limit={30} skipSending />
+              <DeviceList state={state} />
+              <ThisDevice state={state} />
+            </>
+          ) : (
+            <>
+              <ConnectFirst state={state} />
+              {state.transfers.length > 0 && <TransferList state={state} limit={30} />}
+            </>
+          )}
+          {client.kind === 'web' && <p className="border-t border-gray-200 pt-5 text-xs leading-relaxed text-gray-500">Keep this page open while files are moving. They go straight between your devices and are never uploaded anywhere.</p>}
         </div>
-      )}
-      {client.kind === 'web' && (
-        <p className="pb-4 text-center text-xs text-gray-400">Keep this page open while sending or receiving. Files go straight between devices.</p>
       )}
     </main>
   );

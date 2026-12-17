@@ -71,7 +71,7 @@ try {
   // Website adds the extension through its UI; the extension accepts the "wants to connect" request.
   await pw.type('input[aria-label="Device code"]', ce);
   await pw.keyboard.press('Enter');
-  await until('request on extension', () => pe.$eval('body', (b) => b.textContent.includes('Wants to connect')));
+  await until('request on extension', () => pe.$eval('body', (b) => /wants to connect/i.test(b.textContent)));
   await pe.$$eval('button', (bs) => bs.find((b) => b.textContent.trim() === 'Add')?.click());
   await until('paired', () => pw.evaluate(() => window.__sharely.getState().devices.some((d) => d.paired && d.pairedBack && d.online)));
   log('paired');

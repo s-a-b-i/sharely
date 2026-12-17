@@ -50,7 +50,7 @@ Sharely comes in two forms that talk to each other: a **browser extension** for 
 <table>
   <tr>
     <td align="center" width="33%"><img src="docs/images/popup.png" alt="Extension popup with device code, paired device and recent transfers" /><br /><sub><b>Extension popup</b>: drop files on a device to send</sub></td>
-    <td align="center" width="33%"><img src="docs/images/mobile.png" alt="The web app on a phone" /><br /><sub><b>Web app on a phone</b></sub></td>
+    <td align="center" width="33%"><img src="docs/images/phone.png" alt="Sharely at phone width with recent activity" /><br /><sub><b>On a phone</b></sub></td>
     <td align="center" width="33%"><img src="docs/images/landing.png" alt="Website landing page" /><br /><sub><b>Website landing page</b></sub></td>
   </tr>
 </table>
@@ -156,7 +156,9 @@ Then enter the site address in the extension under **Settings → Your Sharely w
 | `npm run e2e` / `npm run e2e:web` | End-to-end tests (see below) |
 | `npm run signal` | Run your own connection server |
 
-**Stack:** TypeScript, React 19, Tailwind CSS 3, Vite, PeerJS, `qrcode`, `lucide-react`. The look matches Social Float and Social Download: 2px ink outlines, hard offset shadows, buttons that press down, mono uppercase tags. Colours: violet `#6C4CF5`, sun `#FFD84D`, mint `#2ED3A0`, sky `#3D8BFF`, coral `#FF5A4E`.
+**Stack:** TypeScript, React 19, Tailwind CSS 3, Vite, PeerJS, `qrcode`, `lucide-react`.
+
+**Design:** white surfaces, one column, sections separated by space and thin lines rather than boxes. Violet (`#6C4CF5`) is the only accent; green and red appear only as status text. Buttons and the logo are the only elements with the 3D look (ink outline, hard shadow, press-down), which matches Social Float and Social Download.
 
 ## Project layout
 
