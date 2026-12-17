@@ -3,7 +3,7 @@ import type { OutItem } from '../core/engine';
 /** Files and text that arrived from the Android share menu (stored by sw.js), read once. */
 export async function takeShared(): Promise<{ items: OutItem[]; text: string } | null> {
   if (!new URLSearchParams(location.search).has('shared') || !('caches' in window)) return null;
-  const cache = await caches.open('sharely-shared');
+  const cache = await caches.open('hopdrop-shared');
   const items: OutItem[] = [];
   let text = '';
   for (const req of await cache.keys()) {
@@ -16,7 +16,7 @@ export async function takeShared(): Promise<{ items: OutItem[]; text: string } |
       items.push({ file: new File([blob], name, { type: blob.type }), dir: '' });
     }
   }
-  await caches.delete('sharely-shared');
+  await caches.delete('hopdrop-shared');
   history.replaceState(null, '', location.pathname);
   return items.length || text ? { items, text } : null;
 }

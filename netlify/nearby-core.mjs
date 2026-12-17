@@ -21,7 +21,7 @@ export function networkOf(ip) {
   return full.slice(0, 4).map((g) => g.toLowerCase().replace(/^0+(?=.)/, '')).join(':') + '::/64';
 }
 
-export function roomOf(ip, salt = 'sharely-nearby') {
+export function roomOf(ip, salt = 'hopdrop-nearby') {
   return createHash('sha256').update(`${salt}|${networkOf(ip)}`).digest('hex').slice(0, 24);
 }
 

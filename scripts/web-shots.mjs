@@ -10,9 +10,9 @@ import puppeteer from 'puppeteer';
 const SITE = 'http://localhost:4173';
 const DOCS = resolve('docs/images');
 mkdirSync(DOCS, { recursive: true });
-const work = mkdtempSync(join(tmpdir(), 'sharely-web-shots-'));
+const work = mkdtempSync(join(tmpdir(), 'hopdrop-web-shots-'));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const me = (p) => p.evaluate(() => window.__sharely.getState().me);
+const me = (p) => p.evaluate(() => window.__hopdrop.getState().me);
 const clickSend = (p) => p.$$eval('button', (bs) => [...bs].find((b) => /^Send \d+ file/.test(b.textContent.trim()))?.click());
 
 const a = await puppeteer.launch({ headless: true, userDataDir: join(work, 'a') });
@@ -30,12 +30,12 @@ try {
     ma = await me(pa);
     mb = await me(pb);
   } while (ma.status !== 'online' || mb.status !== 'online');
-  await pa.evaluate((c) => window.__sharely.updateSettings({ deviceName: 'iPhone' }).then(() => window.__sharely.addDevice(c)), mb.code);
-  await pb.evaluate((c) => window.__sharely.updateSettings({ deviceName: 'Windows PC' }).then(() => window.__sharely.addDevice(c)), ma.code);
-  while (!(await pa.evaluate(() => window.__sharely.getState().devices.some((d) => d.online && d.pairedBack)))) await sleep(300);
+  await pa.evaluate((c) => window.__hopdrop.updateSettings({ deviceName: 'iPhone' }).then(() => window.__hopdrop.addDevice(c)), mb.code);
+  await pb.evaluate((c) => window.__hopdrop.updateSettings({ deviceName: 'Windows PC' }).then(() => window.__hopdrop.addDevice(c)), ma.code);
+  while (!(await pa.evaluate(() => window.__hopdrop.getState().devices.some((d) => d.online && d.pairedBack)))) await sleep(300);
 
   // A link first, so Activity is not empty.
-  await pb.evaluate((c) => window.__sharely.sendText(c, 'https://github.com/s-a-b-i/sharely'), ma.code);
+  await pb.evaluate((c) => window.__hopdrop.sendText(c, 'https://github.com/s-a-b-i/hopdrop'), ma.code);
   await sleep(1500);
 
   // Pictures (real images from the repo) and one large file, so the transfer is still running for the shot.

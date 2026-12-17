@@ -11,7 +11,7 @@ await page.goto(`chrome-extension://${id}/app.html`);
 await page.waitForSelector('[aria-label="Your device code"]');
 await page.type('input[aria-label="Device code"]', 'K7QM-2XPA');
 await page.keyboard.press('Enter');
-await page.evaluate(() => new Promise((res) => { const bc = new BroadcastChannel('sharely-engine'); bc.onmessage = (e) => e.data?.kind === 'res' && res(1); bc.postMessage({ kind: 'cmd', id: 'r', cmd: 'renameDevice', args: ['K7QM2XPA', 'Office laptop'] }); }));
+await page.evaluate(() => new Promise((res) => { const bc = new BroadcastChannel('hopdrop-engine'); bc.onmessage = (e) => e.data?.kind === 'res' && res(1); bc.postMessage({ kind: 'cmd', id: 'r', cmd: 'renameDevice', args: ['K7QM2XPA', 'Office laptop'] }); }));
 await new Promise((r) => setTimeout(r, 2500));
 await page.screenshot({ path: `${out}/app.png`, fullPage: true });
 const pop = await browser.newPage();

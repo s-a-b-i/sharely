@@ -1,7 +1,7 @@
 // Website <-> extension test. Serves dist-web/, opens it in one browser (phone-sized window, no extension) and the
 // extension in another. They pair through the UI, the extension sends a file to the website, the website sends a
 // file back, and both arrive byte for byte identical (SHA-256).
-//   npm run build:site && npm run e2e:web        SHARELY_E2E_MB=300 for a bigger file
+//   npm run build:site && npm run e2e:web        HOPDROP_E2E_MB=300 for a bigger file
 import { spawn } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
@@ -9,9 +9,9 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import puppeteer from 'puppeteer';
 
-const MB = Number(process.env.SHARELY_E2E_MB || 120);
+const MB = Number(process.env.HOPDROP_E2E_MB || 120);
 const PORT = 4173;
-const work = mkdtempSync(join(process.env.SHARELY_E2E_TMP || tmpdir(), 'sharely-web-'));
+const work = mkdtempSync(join(process.env.HOPDROP_E2E_TMP || tmpdir(), 'hopdrop-web-'));
 const log = (...a) => console.log(`[${new Date().toISOString().slice(11, 19)}]`, ...a);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const sha = (buf) => createHash('sha256').update(buf).digest('hex');
@@ -73,9 +73,9 @@ try {
   await pw.keyboard.press('Enter');
   await until('request on extension', () => pe.$eval('body', (b) => /wants to connect/i.test(b.textContent)));
   await pe.$$eval('button', (bs) => bs.find((b) => b.textContent.trim() === 'Add')?.click());
-  await until('paired', () => pw.evaluate(() => window.__sharely.getState().devices.some((d) => d.paired && d.pairedBack && d.online)));
+  await until('paired', () => pw.evaluate(() => window.__hopdrop.getState().devices.some((d) => d.paired && d.pairedBack && d.online)));
   log('paired');
-  await pw.screenshot({ path: join(process.env.SHARELY_SHOTS || work, 'web-app-mobile.png'), fullPage: true });
+  await pw.screenshot({ path: join(process.env.HOPDROP_SHOTS || work, 'web-app-mobile.png'), fullPage: true });
 
   // Extension -> website.
   const t0 = Date.now();
@@ -86,11 +86,11 @@ try {
     'website received',
     () =>
       pw.evaluate(async () => {
-        const t = window.__sharely.getState().transfers.find((x) => x.direction === 'in' && x.kind === 'files');
+        const t = window.__hopdrop.getState().transfers.find((x) => x.direction === 'in' && x.kind === 'files');
         if (t?.status === 'failed') throw new Error(t.error);
         if (t?.status !== 'done') return null;
         const root = await navigator.storage.getDirectory();
-        const dir = await root.getDirectoryHandle('sharely-incoming');
+        const dir = await root.getDirectoryHandle('hopdrop-incoming');
         const f = await (await dir.getFileHandle(t.files[0].saved.key)).getFile();
         const h = await crypto.subtle.digest('SHA-256', await f.arrayBuffer());
         return { size: f.size, hash: Array.from(new Uint8Array(h), (b) => b.toString(16).padStart(2, '0')).join('') };
@@ -104,7 +104,7 @@ try {
   await (await pw.$('input[type="file"][multiple]')).uploadFile(toExt);
   await pw.waitForFunction(() => [...document.querySelectorAll('button')].some((b) => /^Send \d+ file/.test(b.textContent.trim())));
   await pw.$$eval('button', (bs) => [...bs].find((b) => /^Send \d+ file/.test(b.textContent.trim()))?.click());
-  const target = join(downloads, 'Sharely', 'to-extension.bin');
+  const target = join(downloads, 'Hopdrop', 'to-extension.bin');
   await until('extension saved it', async () => existsSync(target) && statSync(target).size === statSync(toExt).size && !existsSync(`${target}.crdownload`), 600000);
   await sleep(500);
   if (sha(readFileSync(target)) !== hashToExt) throw new Error('website -> extension: hash mismatch');
@@ -117,5 +117,5 @@ try {
   await ext?.close().catch(() => undefined);
   await web?.close().catch(() => undefined);
   server.kill();
-  if (!process.env.SHARELY_E2E_KEEP) rmSync(work, { recursive: true, force: true });
+  if (!process.env.HOPDROP_E2E_KEEP) rmSync(work, { recursive: true, force: true });
 }

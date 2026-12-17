@@ -11,7 +11,7 @@ export function Logo({ size = 'sm' }: { size?: 'sm' | 'lg' }) {
       <span className={`grid ${box} place-items-center rounded-lg bg-violet text-white`}>
         <Zap size={size === 'lg' ? 17 : 15} strokeWidth={2.4} />
       </span>
-      <h1 className={`${size === 'lg' ? 'text-lg' : 'text-base'} font-semibold text-gray-900`}>Sharely</h1>
+      <h1 className={`${size === 'lg' ? 'text-lg' : 'text-base'} font-semibold text-gray-900`}>Hopdrop</h1>
     </div>
   );
 }

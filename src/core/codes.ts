@@ -1,7 +1,7 @@
 /** Device codes: 8 characters from an alphabet without look-alikes (no 0/O, 1/I/L, U). ~1.1e12 combinations. */
 export const ALPHABET = '23456789ABCDEFGHJKMNPQRSTVWXYZ';
 export const CODE_LENGTH = 8;
-const PREFIX = 'sharely-v1-';
+const PREFIX = 'hopdrop-v1-';
 
 export function newCode(rand: (n: number) => Uint8Array = (n) => crypto.getRandomValues(new Uint8Array(n))): string {
   const out: string[] = [];

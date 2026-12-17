@@ -7,7 +7,7 @@ import { DeviceIcon, deviceLabel } from './bits';
 import { useClient } from '../../ui/client';
 import { Button, Panel } from './components';
 
-/** Items shared into Sharely from another app (the phone's share menu): pick a device and they go. */
+/** Items shared into Hopdrop from another app (the phone's share menu): pick a device and they go. */
 export function SharedTray({ state, items, text, onDone }: { state: EngineState; items: OutItem[]; text: string; onDone: () => void }) {
   const client = useClient();
   const [busy, setBusy] = useState(false);

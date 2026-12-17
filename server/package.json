@@ -1,8 +1,8 @@
 {
-  "name": "sharely-signal",
+  "name": "hopdrop-signal",
   "private": true,
   "type": "module",
-  "description": "Optional self-hosted connection (signalling) server for Sharely. Files never pass through it.",
+  "description": "Optional self-hosted connection (signalling) server for Hopdrop. Files never pass through it.",
   "scripts": { "start": "node signal.mjs" },
   "dependencies": { "peer": "^1.0.2" }
 }

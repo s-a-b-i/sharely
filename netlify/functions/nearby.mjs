@@ -12,14 +12,14 @@ export default async (req, context) => {
   } catch {
     return Response.json({ error: 'bad json' }, { status: 400, headers: CORS });
   }
-  const blobs = getStore({ name: 'sharely-nearby', consistency: 'strong' });
+  const blobs = getStore({ name: 'hopdrop-nearby', consistency: 'strong' });
   const store = {
     set: (k, v) => blobs.setJSON(k, v),
     get: (k) => blobs.get(k, { type: 'json' }),
     list: async (p) => (await blobs.list({ prefix: p })).blobs.map((b) => b.key),
     delete: (k) => blobs.delete(k),
   };
-  const result = await handle(store, roomOf(context.ip, process.env.NEARBY_SALT || 'sharely-nearby'), body);
+  const result = await handle(store, roomOf(context.ip, process.env.NEARBY_SALT || 'hopdrop-nearby'), body);
   return Response.json(result, { status: result.error ? 400 : 200, headers: { ...CORS, 'cache-control': 'no-store' } });
 };
 

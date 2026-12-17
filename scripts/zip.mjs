@@ -1,11 +1,11 @@
-// Packages dist/ into sharely.zip (or the file named on the command line), files at the zip root, the format the
+// Packages dist/ into hopdrop.zip (or the file named on the command line), files at the zip root, the format the
 // Chrome Web Store expects. Pure Node (zlib), so it works the same on Windows, macOS and Linux build servers.
 // The Store refuses a manifest with a "key" field (it assigns the ID itself), so the zip's manifest has none.
 import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join, relative, resolve, sep } from 'node:path';
 import { deflateRawSync } from 'node:zlib';
 
-const OUT = resolve(process.argv[2] ?? 'sharely.zip');
+const OUT = resolve(process.argv[2] ?? 'hopdrop.zip');
 const DIST = resolve('dist');
 
 const manifest = JSON.parse(readFileSync(join(DIST, 'manifest.json'), 'utf8'));

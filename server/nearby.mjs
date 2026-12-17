@@ -1,5 +1,5 @@
 // Self-hosted nearby discovery (the same rules as the Netlify Function), in memory.
-//   node server/nearby.mjs            then set "Nearby service" in Sharely settings to http(s)://your-host:8788/api/nearby
+//   node server/nearby.mjs            then set "Nearby service" in Hopdrop settings to http(s)://your-host:8788/api/nearby
 // Behind a proxy, set PROXIED=1 so the X-Forwarded-For address is used.
 import { createServer } from 'node:http';
 import { resolve } from 'node:path';
@@ -32,5 +32,5 @@ export function startNearby(port = Number(process.env.NEARBY_PORT || 8788)) {
 // Started directly (node server/nearby.mjs), not imported by a test.
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const port = Number(process.env.NEARBY_PORT || 8788);
-  void startNearby(port).then(() => console.log(`Sharely nearby service on :${port}/api/nearby`));
+  void startNearby(port).then(() => console.log(`Hopdrop nearby service on :${port}/api/nearby`));
 }

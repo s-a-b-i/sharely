@@ -10,7 +10,7 @@ export interface Client {
   sendFiles(code: string, items: OutItem[]): Promise<string>;
   /** Show (in its folder) or open a received file; the website saves it again. */
   openFile(t: Transfer, index: number, show: boolean): void;
-  /** Extension only: open the full Sharely tab, optionally to send to a device. */
+  /** Extension only: open the full Hopdrop tab, optionally to send to a device. */
   openApp?(to?: string): void;
   /** Extension only: the URL and title of the tab the popup was opened on. */
   currentTab?(): Promise<{ url: string; title: string } | null>;

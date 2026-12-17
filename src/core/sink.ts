@@ -3,7 +3,7 @@
  * so a 50 GB file never sits in memory. Browsers without OPFS writable streams (older Safari) fall back
  * to memory, which is fine for phone-sized files.
  */
-const DIR = 'sharely-incoming';
+const DIR = 'hopdrop-incoming';
 /** Coalesce small frames into one disk write. */
 const BATCH = 4 * 1024 * 1024;
 

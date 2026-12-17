@@ -1,4 +1,4 @@
-// Website: one active tab per browser, and the home page drop area. Opens Sharely in two tabs of the same browser: the second tab must offer to
+// Website: one active tab per browser, and the home page drop area. Opens Hopdrop in two tabs of the same browser: the second tab must offer to
 // take over instead of fighting over the device code; taking over must move it cleanly; a reload must reconnect fast.
 //   npm run build:site && npm run preview:web (in another terminal) && node tests/e2e-tabs.mjs
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -6,8 +6,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import puppeteer from 'puppeteer';
 
-const SITE = process.env.SHARELY_SITE || 'http://localhost:4173';
-const work = mkdtempSync(join(tmpdir(), 'sharely-tabs-'));
+const SITE = process.env.HOPDROP_SITE || 'http://localhost:4173';
+const work = mkdtempSync(join(tmpdir(), 'hopdrop-tabs-'));
 const log = (...a) => console.log(`[${new Date().toISOString().slice(11, 19)}]`, ...a);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const text = (p) => p.evaluate(() => document.body.innerText);
@@ -34,7 +34,7 @@ try {
   log('tab 2 shows "open in another tab", tab 1 still online');
 
   await t2.bringToFront();
-  await t2.$$eval('button', (bs) => [...bs].find((b) => /Use Sharely in this tab/.test(b.textContent))?.click());
+  await t2.$$eval('button', (bs) => [...bs].find((b) => /Use Hopdrop in this tab/.test(b.textContent))?.click());
   await until('tab 2 online after takeover', async () => /Online/.test(await text(t2)));
   await until('tab 1 shows moved', async () => /moved to another tab/i.test(await text(t1)));
   log('takeover: tab 2 online, tab 1 shows "moved"');

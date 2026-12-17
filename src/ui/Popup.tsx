@@ -86,7 +86,7 @@ export function Popup() {
           <Logo />
           <StatusChip me={state.me} />
         </div>
-        <IconButton label="Open Sharely" className="h-8 w-8" onClick={() => client.openApp?.()}>
+        <IconButton label="Open Hopdrop" className="h-8 w-8" onClick={() => client.openApp?.()}>
           <Maximize2 size={15} strokeWidth={2} />
         </IconButton>
       </header>
@@ -125,7 +125,7 @@ export function Popup() {
           </ul>
         ) : (
           <Card>
-            <p className="mb-3 text-sm text-gray-500">Install Sharely on your other computer (or open the website on your phone) and enter its code:</p>
+            <p className="mb-3 text-sm text-gray-500">Install Hopdrop on your other computer (or open the website on your phone) and enter its code:</p>
             <AddDevice autoFocus />
           </Card>
         )}
@@ -145,7 +145,7 @@ export function Popup() {
       )}
 
       <PrimaryButton onClick={() => client.openApp?.()}>
-        <ExternalLink size={15} strokeWidth={2} /> Open Sharely
+        <ExternalLink size={15} strokeWidth={2} /> Open Hopdrop
       </PrimaryButton>
     </main>
   );

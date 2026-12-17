@@ -150,7 +150,7 @@ function buildMenus(devices: { code: string; name: string }[]) {
     }
     for (const d of devices) chrome.contextMenus.create({ id: `send:${d.code}`, parentId: 'root', title: d.name, contexts: CONTEXTS });
     chrome.contextMenus.create({ id: 'sep', parentId: 'root', type: 'separator', contexts: CONTEXTS });
-    chrome.contextMenus.create({ id: 'open', parentId: 'root', title: 'Open Sharely', contexts: CONTEXTS });
+    chrome.contextMenus.create({ id: 'open', parentId: 'root', title: 'Open Hopdrop', contexts: CONTEXTS });
   });
 }
 

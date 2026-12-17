@@ -8,9 +8,9 @@ import { join, resolve } from 'node:path';
 import puppeteer from 'puppeteer';
 import { startNearby } from '../server/nearby.mjs';
 
-const SITE = process.env.SHARELY_SITE || 'http://localhost:4173';
+const SITE = process.env.HOPDROP_SITE || 'http://localhost:4173';
 const NEARBY = 'http://localhost:8788/api/nearby';
-const work = mkdtempSync(join(tmpdir(), 'sharely-nearby-'));
+const work = mkdtempSync(join(tmpdir(), 'hopdrop-nearby-'));
 const log = (...a) => console.log(`[${new Date().toISOString().slice(11, 19)}]`, ...a);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const text = (p) => p.evaluate(() => document.body.innerText);
@@ -32,7 +32,7 @@ try {
     const p = await b.newPage();
     await p.setViewport({ width: 1280, height: 900 });
     // Point this device at the local nearby service and give it a name, before the app starts.
-    await p.evaluateOnNewDocument((url, n) => localStorage.setItem('sharely:settings', JSON.stringify({ discoveryUrl: url, deviceName: n })), NEARBY, name);
+    await p.evaluateOnNewDocument((url, n) => localStorage.setItem('hopdrop:settings', JSON.stringify({ discoveryUrl: url, deviceName: n })), NEARBY, name);
     await p.goto(`${SITE}/app`);
     return p;
   }
@@ -48,7 +48,7 @@ try {
   await ext.evaluate(
     (url) =>
       new Promise((res) => {
-        const bc = new BroadcastChannel('sharely-engine');
+        const bc = new BroadcastChannel('hopdrop-engine');
         bc.onmessage = (e) => e.data?.kind === 'res' && res(1);
         bc.postMessage({ kind: 'cmd', id: 'n1', cmd: 'updateSettings', args: [{ discoveryUrl: url, deviceName: 'Office PC' }] });
       }),

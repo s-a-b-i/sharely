@@ -1,7 +1,7 @@
-// Sharely service worker: makes the site installable and usable offline (the app shell), and receives
+// Hopdrop service worker: makes the site installable and usable offline (the app shell), and receives
 // files and links from the Android share menu (Web Share Target) and hands them to the app.
-const SHELL = 'sharely-shell-v1';
-const SHARED = 'sharely-shared';
+const SHELL = 'hopdrop-shell-v1';
+const SHARED = 'hopdrop-shared';
 
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));

@@ -22,7 +22,7 @@ export default defineConfig(({ mode }) => {
         emptyOutDir: false,
         target: 'chrome116',
         minify: true,
-        lib: { entry: resolve(root, 'src/extension/background.ts'), formats: ['iife'], name: 'SharelyBg', fileName: () => 'background.js' },
+        lib: { entry: resolve(root, 'src/extension/background.ts'), formats: ['iife'], name: 'HopdropBg', fileName: () => 'background.js' },
       },
     };
   }

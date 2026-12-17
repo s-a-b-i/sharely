@@ -19,7 +19,7 @@ export function Logo({ size = 'sm' }: { size?: 'sm' | 'lg' }) {
   return (
     <span className="inline-flex items-center gap-2.5">
       <Mark size={size === 'lg' ? 30 : 26} />
-      <span className={`${size === 'lg' ? 'text-[1.15rem]' : 'text-base'} font-extrabold tracking-[-0.03em] text-fg`}>Sharely</span>
+      <span className={`${size === 'lg' ? 'text-[1.15rem]' : 'text-base'} font-extrabold tracking-[-0.03em] text-fg`}>Hopdrop</span>
     </span>
   );
 }
@@ -103,7 +103,7 @@ export function Qr({ text, size = 160 }: { text: string; size?: number }) {
 // ---------- light / dark ----------
 
 export type Theme = 'light' | 'dark';
-const THEME_KEY = 'sharely:theme';
+const THEME_KEY = 'hopdrop:theme';
 
 export function currentTheme(): Theme {
   return document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light';

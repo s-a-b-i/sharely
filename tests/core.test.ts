@@ -15,7 +15,7 @@ test('codes are 8 characters from the alphabet', () => {
 test('typed codes are normalised', () => {
   assert.equal(normalizeCode('k7qm-2xpa'), 'K7QM2XPA');
   assert.equal(normalizeCode(' K7QM 2XPA '), 'K7QM2XPA');
-  assert.equal(normalizeCode('https://sharely.example.com/#c=K7QM2XPA'), 'K7QM2XPA');
+  assert.equal(normalizeCode('https://hopdrop.example.com/#c=K7QM2XPA'), 'K7QM2XPA');
   assert.equal(normalizeCode('K7QM'), null);
   assert.equal(normalizeCode('K7QM-2XPU'), null); // U is not in the alphabet
   assert.equal(formatCode('K7QM2XPA'), 'K7QM-2XPA');
@@ -56,4 +56,31 @@ test('protocol helpers', () => {
     { urls: 'turn:t.example.com:3478', username: 'u', credential: 'p' },
     { urls: 'stun:s.example.com:3478' },
   ]);
+});
+
+test('saved data moves from the old name to the new one', async () => {
+  const { migrateStorage } = await import('../src/core/migrate');
+  const m = new Map<string, string>([
+    ['sharely:code', '"K7QM2XPA"'],
+    ['sharely:devices', '[]'],
+    ['hopdrop:settings', '{"sounds":false}'],
+    ['sharely:settings', '{"sounds":true}'],
+    ['other', 'x'],
+  ]);
+  const storage = {
+    get length() {
+      return m.size;
+    },
+    key: (i: number) => [...m.keys()][i] ?? null,
+    getItem: (k: string) => m.get(k) ?? null,
+    setItem: (k: string, v: string) => void m.set(k, v),
+    removeItem: (k: string) => void m.delete(k),
+    clear: () => m.clear(),
+  } as Storage;
+  migrateStorage(storage);
+  assert.equal(m.get('hopdrop:code'), '"K7QM2XPA"');
+  assert.equal(m.get('hopdrop:devices'), '[]');
+  assert.equal(m.get('hopdrop:settings'), '{"sounds":false}'); // a newer value is kept
+  assert.ok(![...m.keys()].some((k) => k.startsWith('sharely:')));
+  assert.equal(m.get('other'), 'x');
 });

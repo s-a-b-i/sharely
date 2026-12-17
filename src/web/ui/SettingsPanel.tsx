@@ -52,7 +52,7 @@ export function SettingsPanel({ state }: { state: EngineState }) {
             <Field title="Folder inside Downloads" hint={`Received files go to Downloads/${s.folder || ''}`}>
               <TextSetting value={s.folder} maxLength={60} aria-label="Folder" placeholder="Empty: straight into Downloads" onSave={(folder) => update({ folder })} />
             </Field>
-            <Row title="Send page images as files" hint={permission || 'From the right-click menu. Without this, some sites only let Sharely send the image link.'}>
+            <Row title="Send page images as files" hint={permission || 'From the right-click menu. Without this, some sites only let Hopdrop send the image link.'}>
               <Button
                 onClick={() =>
                   void chrome.permissions.request({ origins: ['<all_urls>'] }).then((ok) => setPermission(ok ? 'Allowed.' : 'Not allowed.'))
@@ -64,8 +64,8 @@ export function SettingsPanel({ state }: { state: EngineState }) {
           </>
         )}
         {state.host === 'extension' && (
-        <Field title="Your Sharely website" hint="Optional. When set, QR codes and invite links open it, so a phone can connect by scanning.">
-          <TextSetting value={s.webUrl} placeholder="https://sharely.example.com" aria-label="Website address" onSave={(webUrl) => update({ webUrl: webUrl.trim() })} />
+        <Field title="Your Hopdrop website" hint="Optional. When set, QR codes and invite links open it, so a phone can connect by scanning.">
+          <TextSetting value={s.webUrl} placeholder="https://hopdrop.example.com" aria-label="Website address" onSave={(webUrl) => update({ webUrl: webUrl.trim() })} />
         </Field>
         )}
       </SettingsGroup>
@@ -115,7 +115,7 @@ export function SettingsPanel({ state }: { state: EngineState }) {
                   className={`py-2 font-mono text-xs ${INPUT}`}
                 />
               </Field>
-              <Field title="Nearby service" hint="Empty = the Sharely website. Self-host with: node server/nearby.mjs">
+              <Field title="Nearby service" hint="Empty = the Hopdrop website. Self-host with: node server/nearby.mjs">
                 <TextSetting value={s.discoveryUrl} placeholder="https://your-site/api/nearby" aria-label="Nearby service" onSave={(discoveryUrl) => update({ discoveryUrl: discoveryUrl.trim() })} />
               </Field>
               <Row title="Reconnect now" hint={state.me.error || `Status: ${state.me.status}`}>
@@ -125,7 +125,7 @@ export function SettingsPanel({ state }: { state: EngineState }) {
           </div>
         )}
       </section>
-      <p className="text-center text-xs text-muted">Sharely {state.version}. Transfers are end-to-end encrypted (WebRTC DTLS).</p>
+      <p className="text-center text-xs text-muted">Hopdrop {state.version}. Transfers are end-to-end encrypted (WebRTC DTLS).</p>
     </div>
   );
 }

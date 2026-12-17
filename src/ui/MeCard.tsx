@@ -36,8 +36,8 @@ export function MeCard({ state, compact = false }: { state: EngineState; compact
             <Qr text={link ?? state.me.code} size={compact ? 112 : 128} />
             <div className="min-w-0 text-xs leading-relaxed text-gray-500">
               {link
-                ? 'Scan with a phone camera to open Sharely and connect to this device.'
-                : 'Scan from Sharely on another device. Set your website address in Settings to make this QR open it directly.'}
+                ? 'Scan with a phone camera to open Hopdrop and connect to this device.'
+                : 'Scan from Hopdrop on another device. Set your website address in Settings to make this QR open it directly.'}
               <button
                 type="button"
                 className="mt-2 flex items-center gap-1 font-medium text-gray-700 hover:text-gray-900"

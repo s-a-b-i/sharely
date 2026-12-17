@@ -23,7 +23,7 @@ export function SiteHeader({ children, home }: { children?: React.ReactNode; hom
             e.preventDefault();
             home();
           }}
-          aria-label="Sharely home"
+          aria-label="Hopdrop home"
           className="rounded-lg"
         >
           <Logo size="lg" />
@@ -55,7 +55,7 @@ export function AppPage({ invite, shared, initialFiles, home }: { invite?: strin
     if (!code || code === state.me.code) return;
     void client
       .call('addDevice', code)
-      .then(() => setBanner(`Added device ${formatCode(code)}. It shows as online once Sharely is open on it.`))
+      .then(() => setBanner(`Added device ${formatCode(code)}. It shows as online once Hopdrop is open on it.`))
       .catch((e) => setBanner(e instanceof Error ? e.message : String(e)));
     history.replaceState(null, '', location.pathname + location.search);
   }, [state, invite, client]);
@@ -63,7 +63,7 @@ export function AppPage({ invite, shared, initialFiles, home }: { invite?: strin
   useEffect(() => {
     const pending = state?.transfers.filter((t) => t.status === 'requested').length ?? 0;
     const active = state?.transfers.find((t) => t.status === 'active');
-    document.title = pending ? `(${pending}) Sharely` : active && active.total ? `${Math.floor((active.done / active.total) * 100)}% Sharely` : 'Sharely';
+    document.title = pending ? `(${pending}) Hopdrop` : active && active.total ? `${Math.floor((active.done / active.total) * 100)}% Hopdrop` : 'Hopdrop';
   }, [state]);
 
   const paired = !!state?.devices.some((d) => d.paired);

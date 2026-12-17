@@ -190,7 +190,7 @@ export function DeviceList({ state }: { state: EngineState }) {
           </ul>
         ) : (
           <p className="mb-3 text-sm text-gray-500">
-            Open Sharely on your other computer or phone, then type its code here. Do the same there with this device's code, or accept its request.
+            Open Hopdrop on your other computer or phone, then type its code here. Do the same there with this device's code, or accept its request.
           </p>
         )}
         <AddDevice />

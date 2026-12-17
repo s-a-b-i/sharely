@@ -1,6 +1,6 @@
 /**
  * The transfer engine. One instance per device: in the extension it lives in the offscreen document (so the
- * browser can receive while no Sharely page is open); on the website it lives in the page.
+ * browser can receive while no Hopdrop page is open); on the website it lives in the page.
  *
  * Devices find each other through a PeerJS signalling server (only connection set-up goes through it), then talk
  * over an end-to-end encrypted WebRTC data channel (DTLS). File bytes go straight from one device to the other.
@@ -219,7 +219,7 @@ export class Engine {
       if (this.peer !== peer) return;
       const type = err.type;
       if (type === 'peer-unavailable') {
-        const m = /sharely-v1-[a-z0-9]+/i.exec(err.message);
+        const m = /hopdrop-v1-[a-z0-9]+/i.exec(err.message);
         const code = m ? codeFromPeerId(m[0].toLowerCase()) : null;
         if (code) this.dropDial(code);
         return;
@@ -230,7 +230,7 @@ export class Engine {
         this.idTaken++;
         const lasting = this.idTaken > 6;
         this.me = lasting
-          ? { ...this.me, status: 'error', error: 'This device code is still in use somewhere else: Sharely may be open in another browser window or on another computer with the same profile. Close it there, or make a new code. Retrying…' }
+          ? { ...this.me, status: 'error', error: 'This device code is still in use somewhere else: Hopdrop may be open in another browser window or on another computer with the same profile. Close it there, or make a new code. Retrying…' }
           : { ...this.me, status: 'starting', error: undefined };
         this.emit();
         this.scheduleRetry(() => this.connectPeer(), lasting ? 10000 : 3000);

@@ -83,11 +83,11 @@ export interface Settings {
   signalKey: string;
   /** Extra ICE servers, one per line: "stun:host:port" or "turn:host:port|username|credential". */
   iceServers: string;
-  /** Address of your hosted Sharely website, used for QR codes and invite links. */
+  /** Address of your hosted Hopdrop website, used for QR codes and invite links. */
   webUrl: string;
   /** Show this device to others on the same network (nearby discovery) and see theirs. */
   discoverable: boolean;
-  /** Custom nearby service (self-hosted); empty = the Sharely website's /api/nearby. */
+  /** Custom nearby service (self-hosted); empty = the Hopdrop website's /api/nearby. */
   discoveryUrl: string;
 }
 
@@ -113,7 +113,7 @@ export interface EngineState {
 export const DEFAULT_SETTINGS: Settings = {
   deviceName: '',
   autoAccept: true,
-  folder: 'Sharely',
+  folder: 'Hopdrop',
   notifications: true,
   sounds: true,
   signalHost: '',

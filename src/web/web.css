@@ -3,7 +3,7 @@
 @tailwind components;
 @tailwind utilities;
 
-/* Sharely website. Same system as DoItAll: white (or near-black) surfaces, thin rules, one accent (violet),
+/* Hopdrop website. Same system as DoItAll: white (or near-black) surfaces, thin rules, one accent (violet),
    tactile glossy 3D buttons. Dark mode: <html data-theme="dark">. The extension keeps its own look. */
 :root {
   --bg: #ffffff;

@@ -81,7 +81,7 @@ function CodeBlock({ state, qrOpen = false }: { state: EngineState; qrOpen?: boo
       {qr && (
         <div className="mt-4 flex items-center gap-4">
           <Qr text={link ?? state.me.code} size={128} />
-          <Hint className="text-xs">{link ? 'Point a phone camera at this to open Sharely there and connect to this device.' : 'Scan it from Sharely on the other device.'}</Hint>
+          <Hint className="text-xs">{link ? 'Point a phone camera at this to open Hopdrop there and connect to this device.' : 'Scan it from Hopdrop on the other device.'}</Hint>
         </div>
       )}
     </div>
@@ -129,7 +129,7 @@ export function NearbyList({ state, compact = false }: { state: EngineState; com
 /** First run: nothing is paired yet, so connecting is the whole screen. */
 export function ConnectFirst({ state }: { state: EngineState }) {
   return (
-    <Panel className="lg:col-span-12" icon={<Link2 size={22} strokeWidth={2} />} title="Connect your first device" subtitle="Open Sharely on your other computer or phone. Devices on the same Wi-Fi show up below; anywhere else, use the code. You only do this once.">
+    <Panel className="lg:col-span-12" icon={<Link2 size={22} strokeWidth={2} />} title="Connect your first device" subtitle="Open Hopdrop on your other computer or phone. Devices on the same Wi-Fi show up below; anywhere else, use the code. You only do this once.">
       {state.nearby.length > 0 && (
         <div className="mb-5">
           <NearbyList state={state} />

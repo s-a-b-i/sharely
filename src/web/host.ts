@@ -21,11 +21,11 @@ export function webHost(toast: Toast, soundsOn: () => boolean): Host {
   return {
     kind: 'web',
     async load(key) {
-      const raw = localStorage.getItem(`sharely:${key}`);
+      const raw = localStorage.getItem(`hopdrop:${key}`);
       return raw ? JSON.parse(raw) : undefined;
     },
     async save(key, value) {
-      localStorage.setItem(`sharely:${key}`, JSON.stringify(value));
+      localStorage.setItem(`hopdrop:${key}`, JSON.stringify(value));
     },
     async saveFile(_t, _i, file, _path, key) {
       // Kept in the browser's private storage until removed from the list, so it can be saved again.
@@ -63,7 +63,7 @@ export function webHost(toast: Toast, soundsOn: () => boolean): Host {
       toast(text);
       if (document.hidden && 'Notification' in window && Notification.permission === 'granted') {
         try {
-          new Notification('Sharely', { body: text, icon: 'icons/192.png' });
+          new Notification('Hopdrop', { body: text, icon: 'icons/192.png' });
         } catch {
           /* some mobile browsers only allow notifications from a service worker */
         }

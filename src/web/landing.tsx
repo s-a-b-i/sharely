@@ -5,7 +5,7 @@ import { navigate, setPendingFiles } from './nav';
 import { Logo, ThemeToggle } from './ui/bits';
 import { FOCUS } from './ui/components';
 
-const EXTENSION_ZIP = '/sharely-extension.zip';
+const EXTENSION_ZIP = '/hopdrop-extension.zip';
 
 function go(e: React.MouseEvent) {
   e.preventDefault();
@@ -101,9 +101,9 @@ function Cell({ title, children }: { title: string; children: ReactNode }) {
 
 const FAQ: { q: string; a: string }[] = [
   { q: 'Is there a file size limit?', a: 'No. Files are written to disk piece by piece as they arrive, so a 50 GB video works the same way as a photo. The only limit is free space on the receiving device.' },
-  { q: 'Which file types work?', a: 'All of them. Sharely sends the bytes of any file without looking inside, so videos, photos, documents, archives, apps and anything else arrive exactly as they were sent.' },
+  { q: 'Which file types work?', a: 'All of them. Hopdrop sends the bytes of any file without looking inside, so videos, photos, documents, archives, apps and anything else arrive exactly as they were sent.' },
   { q: 'Where do my files go on the way?', a: 'Straight from one device to the other over an encrypted WebRTC connection. A small connection server helps the two devices find each other; file data never passes through it.' },
-  { q: 'Why does my iPhone take a while before sending videos?', a: 'When you pick videos from Photos, iOS prepares each one before handing it to the browser, and downloads it first if it is stored in iCloud. That happens before Sharely receives anything and can take minutes for long videos. Saving the videos to the Files app and picking them from there (Choose File or Browse) skips that step and keeps the original quality.' },
+  { q: 'Why does my iPhone take a while before sending videos?', a: 'When you pick videos from Photos, iOS prepares each one before handing it to the browser, and downloads it first if it is stored in iCloud. That happens before Hopdrop receives anything and can take minutes for long videos. Saving the videos to the Files app and picking them from there (Choose File or Browse) skips that step and keeps the original quality.' },
   { q: 'Do both devices need to be on at the same time?', a: 'Yes, because nothing is stored in between. With the extension, a transfer to an offline device waits and starts by itself when that device is back, as long as your browser stays open.' },
   { q: 'Is there an app for my phone?', a: 'Not in the App Store or Google Play. On a phone you use this website, which you can add to your home screen so it opens like an app.' },
   { q: 'Does it work over the internet or only on the same Wi-Fi?', a: 'Both. Most networks connect directly. A few strict ones, such as some mobile and office networks, need a relay (TURN) server, which you can add in Settings.' },
@@ -114,14 +114,14 @@ export function Landing() {
     <div className="bg-page">
       <header className="sticky top-0 z-40 border-b border-line bg-page/90 backdrop-blur-md">
         <div className="wrap flex h-16 items-center gap-8">
-          <a href="/" aria-label="Sharely home" className={`rounded-lg ${FOCUS}`}>
+          <a href="/" aria-label="Hopdrop home" className={`rounded-lg ${FOCUS}`}>
             <Logo size="lg" />
           </a>
           <nav className="hidden items-center gap-0.5 md:flex">
             {[
               ['#how', 'How it works'],
               ['#features', 'Features'],
-              ['#get', 'Get Sharely'],
+              ['#get', 'Get Hopdrop'],
               ['#faq', 'Questions'],
             ].map(([href, label]) => (
               <a key={href} href={href} className="rounded-lg px-3 py-1.5 text-[0.93rem] font-semibold text-muted hover:text-fg">
@@ -160,7 +160,7 @@ export function Landing() {
       <Band id="how">
         <H2 sub="You connect two devices once. After that, sending is pick, choose the device, send.">How it works</H2>
         <CellGrid cols="md:grid-cols-3">
-          <Cell title="Open Sharely on both devices">On a computer, use the browser extension or this website. On a phone, open this website; you can add it to your home screen.</Cell>
+          <Cell title="Open Hopdrop on both devices">On a computer, use the browser extension or this website. On a phone, open this website; you can add it to your home screen.</Cell>
           <Cell title="Connect them once">Each device has a code like K7QM-2XPA and a QR code. Type one device's code on the other, or scan the QR code with a phone camera.</Cell>
           <Cell title="Pick, choose, send">Pick or drop files, choose the device and press Send. Every file shows its own progress, and the other device saves it as it arrives.</Cell>
         </CellGrid>
@@ -179,7 +179,7 @@ export function Landing() {
       </Band>
 
       <Band id="get">
-        <H2 sub="Sharely is not in the App Store, Google Play or the Chrome Web Store. Use the website, or install the extension yourself.">Get Sharely</H2>
+        <H2 sub="Hopdrop is not in the App Store, Google Play or the Chrome Web Store. Use the website, or install the extension yourself.">Get Hopdrop</H2>
         <CellGrid cols="md:grid-cols-2">
           <div className="flex flex-col p-7 sm:p-9">
             <h3 className="text-[1.4rem] font-extrabold tracking-[-0.025em] text-fg">Web app</h3>
@@ -238,7 +238,7 @@ export function Landing() {
       <footer className="border-t border-line">
         <div className="wrap flex flex-wrap items-center justify-between gap-4 py-8">
           <Logo />
-          <p className="text-[0.9rem] text-muted">Sharely {__VERSION__}. Files go from device to device and are never stored on a server.</p>
+          <p className="text-[0.9rem] text-muted">Hopdrop {__VERSION__}. Files go from device to device and are never stored on a server.</p>
         </div>
       </footer>
     </div>

@@ -12,7 +12,7 @@ import { SendPanel } from './Send';
 import { SettingsPanel } from './SettingsPanel';
 import { Requests, TransferList } from './Transfers';
 
-/** The full Sharely page: the extension's tab and the website are the same screen. */
+/** The full Hopdrop page: the extension's tab and the website are the same screen. */
 export function AppPage({ initialTo, invite, shared }: { initialTo?: string; invite?: string; shared?: { items: OutItem[]; text: string } | null }) {
   const client = useClient();
   const state = useEngineState();
@@ -39,7 +39,7 @@ export function AppPage({ initialTo, invite, shared }: { initialTo?: string; inv
   useEffect(() => {
     const pending = state?.transfers.filter((t) => t.status === 'requested').length ?? 0;
     const active = state?.transfers.find((t) => t.status === 'active');
-    document.title = pending ? `(${pending}) Sharely` : active && active.total ? `${Math.floor((active.done / active.total) * 100)}% · Sharely` : 'Sharely';
+    document.title = pending ? `(${pending}) Hopdrop` : active && active.total ? `${Math.floor((active.done / active.total) * 100)}% · Hopdrop` : 'Hopdrop';
   }, [state]);
 
   if (!state) {
@@ -57,7 +57,7 @@ export function AppPage({ initialTo, invite, shared }: { initialTo?: string; inv
       <header className="flex items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           {client.kind === 'web' ? (
-            <a href="./" aria-label="Sharely home">
+            <a href="./" aria-label="Hopdrop home">
               <Logo size="lg" />
             </a>
           ) : (

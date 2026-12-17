@@ -2,7 +2,7 @@ import type { EngineEvent, OutItem } from '../core/engine';
 import type { CommandName, EngineState } from '../core/types';
 
 /** BroadcastChannel between extension pages (popup, app tab) and the offscreen engine. Carries File objects. */
-export const CHANNEL = 'sharely-engine';
+export const CHANNEL = 'hopdrop-engine';
 
 export type PageToEngine =
   | { kind: 'hello' }

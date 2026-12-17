@@ -1,9 +1,10 @@
 /**
- * The offscreen document: runs the engine for the whole browser, so Sharely stays reachable while no Sharely page
+ * The offscreen document: runs the engine for the whole browser, so Hopdrop stays reachable while no Hopdrop page
  * is open. Offscreen documents only get chrome.runtime, so settings and history live in this page's localStorage,
  * and downloads/notifications are asked of the service worker.
  */
 import { Engine, type Host } from '../core/engine';
+import { migrateStorage } from '../core/migrate';
 import { pruneStored, removeStored } from '../core/sink';
 import { playSound, soundFor } from '../core/sound';
 import type { CommandName, Transfer } from '../core/types';
@@ -11,7 +12,7 @@ import { CHANNEL, type EngineToPage, type PageToEngine, type ToBackground, type 
 
 const toBg = (m: ToBackground) => chrome.runtime.sendMessage(m).catch(() => undefined);
 
-/** The Sharely website that runs the nearby service, unless Settings name another. */
+/** The Hopdrop website that runs the nearby service, unless Settings name another. */
 const DEFAULT_SITE = 'https://s-h-a-r-e-l-y.netlify.app';
 
 /** downloadId -> what to free once Chrome has the file. */
@@ -22,11 +23,11 @@ let settingsSounds = true;
 const host: Host = {
   kind: 'extension',
   async load(key) {
-    const raw = localStorage.getItem(`sharely:${key}`);
+    const raw = localStorage.getItem(`hopdrop:${key}`);
     return raw ? JSON.parse(raw) : undefined;
   },
   async save(key, value) {
-    localStorage.setItem(`sharely:${key}`, JSON.stringify(value));
+    localStorage.setItem(`hopdrop:${key}`, JSON.stringify(value));
   },
   async saveFile(_t, _i, file, path, key) {
     const url = URL.createObjectURL(file);
@@ -58,6 +59,7 @@ const host: Host = {
   },
 };
 
+migrateStorage();
 const engine = new Engine(host);
 const bc = new BroadcastChannel(CHANNEL);
 const post = (m: EngineToPage) => bc.postMessage(m);

@@ -8,13 +8,13 @@ import puppeteer from 'puppeteer';
 
 const OUT = resolve('docs/images');
 mkdirSync(OUT, { recursive: true });
-const work = mkdtempSync(join(tmpdir(), 'sharely-shots-'));
+const work = mkdtempSync(join(tmpdir(), 'hopdrop-shots-'));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const cmd = (page, name, args) =>
   page.evaluate(
     (name, args) =>
       new Promise((res) => {
-        const bc = new BroadcastChannel('sharely-engine');
+        const bc = new BroadcastChannel('hopdrop-engine');
         const id = Math.random().toString(36).slice(2);
         bc.onmessage = (e) => e.data?.kind === 'res' && e.data.id === id && res(e.data.result);
         bc.postMessage({ kind: 'cmd', id, cmd: name, args });
@@ -23,7 +23,7 @@ const cmd = (page, name, args) =>
     args,
   );
 const state = (page) =>
-  page.evaluate(() => new Promise((res) => { const bc = new BroadcastChannel('sharely-engine'); bc.onmessage = (e) => e.data?.kind === 'state' && res(e.data.state); bc.postMessage({ kind: 'hello' }); }));
+  page.evaluate(() => new Promise((res) => { const bc = new BroadcastChannel('hopdrop-engine'); bc.onmessage = (e) => e.data?.kind === 'state' && res(e.data.state); bc.postMessage({ kind: 'hello' }); }));
 
 async function launch(name) {
   const prof = join(work, name);
@@ -56,7 +56,7 @@ try {
   await (await B.page.$('input[type="file"][multiple]')).uploadFile(file);
   await B.page.waitForFunction(() => [...document.querySelectorAll('button')].some((b) => /^Send \d+ file/.test(b.textContent.trim())));
   await B.page.$$eval('button', (bs) => [...bs].find((b) => /^Send \d+ file/.test(b.textContent.trim()))?.click());
-  await cmd(A.page, 'sendText', [sb.me.code, 'https://github.com/s-a-b-i/sharely']);
+  await cmd(A.page, 'sendText', [sb.me.code, 'https://github.com/s-a-b-i/hopdrop']);
   while (!(await state(A.page)).transfers.some((t) => t.direction === 'in' && t.status === 'done')) await sleep(300);
   await sleep(1500);
 
