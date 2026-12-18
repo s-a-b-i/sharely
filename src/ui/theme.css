@@ -191,47 +191,18 @@ body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.6 'Plu
   .icon-tile { display: grid; place-items: center; width: 48px; height: 48px; border-radius: 14px; background: var(--primary-soft); color: var(--primary); flex-shrink: 0; }
 }
 
-/* ---------- Home page (src/web/landing.tsx) ----------
-   Warm clay look: the page sits in a big rounded frame on a sunset backdrop, plum ink, terracotta buttons, pill
-   shapes. Only the home page uses it; the app keeps the violet look above. */
-.landing {
-  --bg: #fffaf4; --bg-alt: #f8efe4; --surface: #ffffff; --border: #efe1d2; --border-strong: #e0cbb6;
-  --text: #2b1b2e; --muted: #76636f;
-  --primary: #e07444; --primary-2: #d4683a; --primary-edge: #b2522a; --primary-soft: rgb(224 116 68 / 0.12);
-  --sc-far-0: #e2c0b0; --sc-far-1: #cf9c8b; --sc-far-2: #a26c5f; --sc-meadow-1: #c2b35c; --sc-meadow-2: #857a32;
-  --sc-front-1: #bb8676; --sc-front-2: #82534a; --sc-tree-1: #b5ad55; --sc-tree-2: #5e5a22; --sc-tree-b1: #c39a62; --sc-tree-b2: #6c4b28; --sc-trunk: #5b3f26;
-  --sc-shadow: rgb(60 35 25 / 0.25); --sc-dev: #f6efe6; --sc-dev-edge: #cdb9a6; --sc-screen: #2b1b2e;
-  --sc-hop: #e07444; --sc-ok: #22b07d;
-  background: radial-gradient(120% 80% at 50% 0%, #ffd9b8 0%, #f3b48d 38%, #c98a77 75%, #9d6a63 100%) fixed;
-  color: var(--text);
-}
-[data-theme='dark'] .landing {
-  --bg: #1a1219; --bg-alt: #221821; --surface: #251b24; --border: #34262f; --border-strong: #46333e;
-  --text: #f8ece4; --muted: #b9a2ad;
-  --primary: #f08552; --primary-2: #e57a47; --primary-edge: #b6532a; --primary-soft: rgb(240 133 82 / 0.15);
-  --sc-far-0: #4a3445; --sc-far-1: #5d4050; --sc-far-2: #3b2633; --sc-meadow-1: #545433; --sc-meadow-2: #2f2f1c;
-  --sc-front-1: #4d3341; --sc-front-2: #2a1b25; --sc-tree-1: #5f6034; --sc-tree-2: #262710; --sc-tree-b1: #6a5338; --sc-tree-b2: #2c2013; --sc-trunk: #2a1d12;
-  --sc-shadow: rgb(0 0 0 / 0.35); --sc-dev: #d9cbbd; --sc-dev-edge: #9a8573; --sc-screen: #120c12;
-  --sc-hop: #f08552; --sc-ok: #2fc68f;
-  background: radial-gradient(120% 80% at 50% 0%, #6b3c4a 0%, #3d2233 45%, #1d1119 100%) fixed;
-}
-.landing .frame { background: var(--bg); border: 1px solid rgb(255 255 255 / 0.55); border-radius: 28px; overflow: clip;
-  box-shadow: 0 0 0 6px rgb(255 255 255 / 0.18), 0 30px 80px rgb(80 30 20 / 0.28); }
-[data-theme='dark'] .landing .frame { border-color: rgb(255 255 255 / 0.08); box-shadow: 0 0 0 6px rgb(255 255 255 / 0.03), 0 30px 80px rgb(0 0 0 / 0.5); }
-.landing .btn { border-radius: 999px; }
-.landing .btn-primary { box-shadow: 0 3px 0 var(--primary-edge), 0 8px 18px rgb(224 116 68 / 0.32), inset 0 1px 0 rgb(255 255 255 / 0.55), inset 0 -2px 0 rgb(0 0 0 / 0.12); }
-.landing .hbtn { border-radius: 999px; }
-/* Heavy uppercase display type for the big headings. */
-.landing .display { font-weight: 800; text-transform: uppercase; letter-spacing: -0.045em; line-height: 0.92; color: var(--text); }
-/* A raised rounded card, the same edge as the buttons. */
-.landing .clay { border-radius: 24px; border: 1px solid var(--border-strong); background: var(--surface);
-  box-shadow: 0 4px 0 var(--border-strong), 0 14px 30px rgb(90 50 30 / 0.07); }
-[data-theme='dark'] .landing .clay { box-shadow: 0 4px 0 var(--border-strong), 0 14px 30px rgb(0 0 0 / 0.3); }
-/* The "Scan it" card that sits on the hills. */
-.landing .scan { border-radius: 22px; background: var(--primary); padding: 10px 10px 0; box-shadow: 0 5px 0 var(--primary-edge), 0 20px 40px rgb(120 50 20 / 0.3); }
-.scene { width: 100%; }
-
 @media (prefers-reduced-motion: reduce) { .btn::after { display: none; } .hop-mark, .hop-shadow { animation: none; }
   .cel-plane, .cel-trail, .cel-ring, .cel-dot { display: none; } .cel-check, .cel-text { animation: none; transform: none; opacity: 1; }
   .celx-plane, .celx-hop, .celx-trail, .celx-ring, .celx-dot, .celx-ray, .celx-glow { display: none; }
   .celx-check, .celx-check svg, .celx-text { animation: none; transform: none; opacity: 1; stroke-dashoffset: 0; } * { transition: none !important; scroll-behavior: auto !important; } }
+
+/* Home page hero (src/web/landing.tsx): a heavy, expanded headline, and the desk photo fading into the page. */
+.hero-title { font-family: 'Archivo Variable', 'Plus Jakarta Sans Variable', sans-serif; font-weight: 800; font-stretch: 118%;
+  text-transform: uppercase; letter-spacing: -0.025em; line-height: 0.95; color: var(--text); text-wrap: balance; }
+.hero-photo::before, .hero-photo::after { content: ''; position: absolute; z-index: 1; pointer-events: none; }
+/* Top: the page colour fades into the photo's white wall. Sides: soft edges once the screen is wider than the photo. */
+.hero-photo::before { inset: 0 0 auto 0; height: 26%; background: linear-gradient(var(--bg), transparent); }
+.hero-photo::after { inset: 0; background: linear-gradient(90deg, var(--bg), transparent 5%, transparent 95%, var(--bg)); }
+.hero-photo { overflow: hidden; }
+[data-theme='dark'] .hero-desk { filter: brightness(0.5) saturate(0.85); }
+[data-theme='dark'] .hero-screen { filter: brightness(0.85); }
