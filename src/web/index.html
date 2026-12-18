@@ -29,6 +29,7 @@
       .boot-name { margin-top: 20px; font-size: 20px; font-weight: 800; letter-spacing: -0.03em; text-align: center; }
       @keyframes boot-hop { 0%, 100% { transform: translateY(0) scale(1.06, 0.94); } 15%, 85% { transform: translateY(0) scale(1, 1); } 50% { transform: translateY(-26px) scale(0.97, 1.03); } }
       @keyframes boot-shadow { 0%, 100% { transform: scaleX(1); opacity: 0.35; } 50% { transform: scaleX(0.55); opacity: 0.15; } }
+      @media (min-width: 1024px) and (min-height: 620px) { .boot > div { transform: scale(1.6); } }
       @media (prefers-reduced-motion: reduce) { .boot-mark, .boot-shadow { animation: none; } }
     </style>
   </head>

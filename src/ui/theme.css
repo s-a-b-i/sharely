@@ -141,8 +141,97 @@ body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.6 'Plu
   }
   @keyframes cel-up { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 
+  /* Large screens (Celebration.tsx, CelebrationStage): the same story at full size, with a dimmed stage, a long
+     hopping trail, a glow, rays, three shock rings and confetti that bursts out and then falls. */
+  .celx-stage { animation: celx-in 0.3s ease-out both, celx-out 0.5s ease-in 3.15s forwards; }
+  .celx-backdrop { background: radial-gradient(ellipse at 50% 46%, rgb(108 76 245 / 0.16), transparent 60%), rgb(246 247 249 / 0.88); backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); }
+  [data-theme='dark'] .celx-backdrop { background: radial-gradient(ellipse at 50% 46%, rgb(108 76 245 / 0.26), transparent 60%), rgb(14 15 18 / 0.88); }
+  .celx-glow { background: radial-gradient(circle, rgb(16 185 129 / 0.42), rgb(108 76 245 / 0.16) 45%, transparent 70%); opacity: 0; transform: translate(-50%, -50%) scale(0.3);
+    animation: celx-glow 0.7s cubic-bezier(0.2, 0.8, 0.3, 1) 1.05s forwards, celx-pulse 1.6s ease-in-out 1.75s infinite; }
+  .celx-trail { stroke-dashoffset: 1; opacity: 0.6; animation: cel-draw 1s cubic-bezier(0.45, 0, 0.25, 1) 0.2s forwards, cel-fade 0.6s ease 1.6s forwards; }
+  .celx-plane { offset-distance: 0%; offset-rotate: auto 45deg; opacity: 0; animation: celx-fly 1s cubic-bezier(0.45, 0, 0.25, 1) 0.2s forwards; }
+  .celx-hop { offset-distance: 0%; offset-rotate: 0deg; opacity: 0; animation: celx-hop 1s cubic-bezier(0.45, 0, 0.25, 1) forwards; }
+  .celx-check { transform: scale(0) rotate(-25deg); animation: celx-pop 0.6s cubic-bezier(0.34, 1.7, 0.64, 1) 1.05s forwards; }
+  .celx-check svg { stroke-dasharray: 30; stroke-dashoffset: 30; animation: celx-tick 0.35s ease-out 1.3s forwards; }
+  .celx-ray { top: 74px; opacity: 0; transform: scaleY(0.2); transform-origin: top; animation: celx-ray 0.7s cubic-bezier(0.2, 0.8, 0.3, 1) 1.12s forwards; }
+  .celx-ring { opacity: 0; transform: scale(0.6); animation: celx-ring 0.9s ease-out forwards; }
+  .celx-dot { opacity: 0; transform: translate(-50%, -50%); animation: celx-burst 1.4s cubic-bezier(0.15, 0.7, 0.3, 1) forwards; }
+  .celx-text { opacity: 0; animation: celx-up 0.5s cubic-bezier(0.2, 0.9, 0.3, 1.2) 1.2s forwards; }
+  @keyframes celx-in { from { opacity: 0; } to { opacity: 1; } }
+  @keyframes celx-out { to { opacity: 0; transform: scale(0.98); } }
+  @keyframes celx-glow { to { opacity: 1; transform: translate(-50%, -50%) scale(1); } }
+  @keyframes celx-pulse { 0%, 100% { transform: translate(-50%, -50%) scale(1); } 50% { transform: translate(-50%, -50%) scale(1.08); } }
+  @keyframes celx-fly {
+    0% { offset-distance: 0%; opacity: 0; transform: scale(0.5); }
+    10% { opacity: 1; }
+    50% { transform: scale(1.25); }
+    90% { opacity: 1; }
+    100% { offset-distance: 100%; opacity: 0; transform: scale(0.3); }
+  }
+  @keyframes celx-hop {
+    0% { offset-distance: 0%; opacity: 0; }
+    12% { opacity: 0.85; }
+    85% { opacity: 0.6; }
+    100% { offset-distance: 100%; opacity: 0; }
+  }
+  @keyframes celx-pop { 70% { transform: scale(1.12) rotate(4deg); } 100% { transform: scale(1) rotate(0deg); } }
+  @keyframes celx-tick { to { stroke-dashoffset: 0; } }
+  @keyframes celx-ray { 0% { opacity: 1; transform: translateY(0) scaleY(0.2); } 50% { opacity: 1; transform: translateY(14px) scaleY(1); } 100% { opacity: 0; transform: translateY(46px) scaleY(0.3); } }
+  @keyframes celx-ring { 0% { opacity: 0.85; transform: scale(0.7); } 100% { opacity: 0; transform: scale(3.1); } }
+  @keyframes celx-burst {
+    0% { opacity: 1; transform: translate(-50%, -50%) rotate(0deg) scale(0.6); }
+    55% { opacity: 1; transform: translate(calc(-50% + var(--x)), calc(-50% + var(--y))) rotate(calc(var(--r) * 0.6)) scale(1); }
+    100% { opacity: 0; transform: translate(calc(-50% + var(--x)), calc(-50% + var(--y) + var(--f))) rotate(var(--r)) scale(0.9); }
+  }
+  @keyframes celx-up { from { opacity: 0; transform: translateY(16px) scale(0.96); } to { opacity: 1; transform: none; } }
+
+  /* The loading screen grows on large screens, so it doesn't look lost in the middle of a big monitor. */
+  @media (min-width: 1024px) and (min-height: 620px) { .loader { transform: scale(1.6); } }
+
   .icon-tile { display: grid; place-items: center; width: 48px; height: 48px; border-radius: 14px; background: var(--primary-soft); color: var(--primary); flex-shrink: 0; }
 }
 
+/* ---------- Home page (src/web/landing.tsx) ----------
+   Warm clay look: the page sits in a big rounded frame on a sunset backdrop, plum ink, terracotta buttons, pill
+   shapes. Only the home page uses it; the app keeps the violet look above. */
+.landing {
+  --bg: #fffaf4; --bg-alt: #f8efe4; --surface: #ffffff; --border: #efe1d2; --border-strong: #e0cbb6;
+  --text: #2b1b2e; --muted: #76636f;
+  --primary: #e07444; --primary-2: #d4683a; --primary-edge: #b2522a; --primary-soft: rgb(224 116 68 / 0.12);
+  --sc-far-0: #e2c0b0; --sc-far-1: #cf9c8b; --sc-far-2: #a26c5f; --sc-meadow-1: #c2b35c; --sc-meadow-2: #857a32;
+  --sc-front-1: #bb8676; --sc-front-2: #82534a; --sc-tree-1: #b5ad55; --sc-tree-2: #5e5a22; --sc-tree-b1: #c39a62; --sc-tree-b2: #6c4b28; --sc-trunk: #5b3f26;
+  --sc-shadow: rgb(60 35 25 / 0.25); --sc-dev: #f6efe6; --sc-dev-edge: #cdb9a6; --sc-screen: #2b1b2e;
+  --sc-hop: #e07444; --sc-ok: #22b07d;
+  background: radial-gradient(120% 80% at 50% 0%, #ffd9b8 0%, #f3b48d 38%, #c98a77 75%, #9d6a63 100%) fixed;
+  color: var(--text);
+}
+[data-theme='dark'] .landing {
+  --bg: #1a1219; --bg-alt: #221821; --surface: #251b24; --border: #34262f; --border-strong: #46333e;
+  --text: #f8ece4; --muted: #b9a2ad;
+  --primary: #f08552; --primary-2: #e57a47; --primary-edge: #b6532a; --primary-soft: rgb(240 133 82 / 0.15);
+  --sc-far-0: #4a3445; --sc-far-1: #5d4050; --sc-far-2: #3b2633; --sc-meadow-1: #545433; --sc-meadow-2: #2f2f1c;
+  --sc-front-1: #4d3341; --sc-front-2: #2a1b25; --sc-tree-1: #5f6034; --sc-tree-2: #262710; --sc-tree-b1: #6a5338; --sc-tree-b2: #2c2013; --sc-trunk: #2a1d12;
+  --sc-shadow: rgb(0 0 0 / 0.35); --sc-dev: #d9cbbd; --sc-dev-edge: #9a8573; --sc-screen: #120c12;
+  --sc-hop: #f08552; --sc-ok: #2fc68f;
+  background: radial-gradient(120% 80% at 50% 0%, #6b3c4a 0%, #3d2233 45%, #1d1119 100%) fixed;
+}
+.landing .frame { background: var(--bg); border: 1px solid rgb(255 255 255 / 0.55); border-radius: 28px; overflow: clip;
+  box-shadow: 0 0 0 6px rgb(255 255 255 / 0.18), 0 30px 80px rgb(80 30 20 / 0.28); }
+[data-theme='dark'] .landing .frame { border-color: rgb(255 255 255 / 0.08); box-shadow: 0 0 0 6px rgb(255 255 255 / 0.03), 0 30px 80px rgb(0 0 0 / 0.5); }
+.landing .btn { border-radius: 999px; }
+.landing .btn-primary { box-shadow: 0 3px 0 var(--primary-edge), 0 8px 18px rgb(224 116 68 / 0.32), inset 0 1px 0 rgb(255 255 255 / 0.55), inset 0 -2px 0 rgb(0 0 0 / 0.12); }
+.landing .hbtn { border-radius: 999px; }
+/* Heavy uppercase display type for the big headings. */
+.landing .display { font-weight: 800; text-transform: uppercase; letter-spacing: -0.045em; line-height: 0.92; color: var(--text); }
+/* A raised rounded card, the same edge as the buttons. */
+.landing .clay { border-radius: 24px; border: 1px solid var(--border-strong); background: var(--surface);
+  box-shadow: 0 4px 0 var(--border-strong), 0 14px 30px rgb(90 50 30 / 0.07); }
+[data-theme='dark'] .landing .clay { box-shadow: 0 4px 0 var(--border-strong), 0 14px 30px rgb(0 0 0 / 0.3); }
+/* The "Scan it" card that sits on the hills. */
+.landing .scan { border-radius: 22px; background: var(--primary); padding: 10px 10px 0; box-shadow: 0 5px 0 var(--primary-edge), 0 20px 40px rgb(120 50 20 / 0.3); }
+.scene { width: 100%; }
+
 @media (prefers-reduced-motion: reduce) { .btn::after { display: none; } .hop-mark, .hop-shadow { animation: none; }
-  .cel-plane, .cel-trail, .cel-ring, .cel-dot { display: none; } .cel-check, .cel-text { animation: none; transform: none; opacity: 1; } * { transition: none !important; scroll-behavior: auto !important; } }
+  .cel-plane, .cel-trail, .cel-ring, .cel-dot { display: none; } .cel-check, .cel-text { animation: none; transform: none; opacity: 1; }
+  .celx-plane, .celx-hop, .celx-trail, .celx-ring, .celx-dot, .celx-ray, .celx-glow { display: none; }
+  .celx-check, .celx-check svg, .celx-text { animation: none; transform: none; opacity: 1; stroke-dashoffset: 0; } * { transition: none !important; scroll-behavior: auto !important; } }

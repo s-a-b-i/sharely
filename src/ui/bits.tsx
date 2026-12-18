@@ -43,7 +43,7 @@ export function Mark({ size = 30 }: { size?: number }) {
 /** Loading screen: the mark hops while Hopdrop starts. */
 export function Loader({ text = 'Starting Hopdrop' }: { text?: string }) {
   return (
-    <div className="flex flex-col items-center" role="status" aria-live="polite">
+    <div className="loader flex flex-col items-center" role="status" aria-live="polite">
       <div className="relative flex h-24 w-20 flex-col items-center justify-end">
         <span className="hop-mark relative z-10 origin-bottom">
           <Mark size={52} />
@@ -119,7 +119,7 @@ export async function copyText(text: string) {
 }
 
 /** QR code; the library is loaded only when a code is shown, so the home page stays small. */
-export function Qr({ text, size = 160 }: { text: string; size?: number }) {
+export function Qr({ text, size = 160, alt = "QR code with this device's code" }: { text: string; size?: number; alt?: string }) {
   const [url, setUrl] = useState('');
   useEffect(() => {
     let alive = true;
@@ -136,7 +136,7 @@ export function Qr({ text, size = 160 }: { text: string; size?: number }) {
   }, [text, size]);
   return (
     <div className="shrink-0 rounded-xl border border-line bg-white p-2" style={{ width: size + 18, height: size + 18 }}>
-      {url && <img src={url} alt="QR code with this device's code" width={size} height={size} className="block" />}
+      {url && <img src={url} alt={alt} width={size} height={size} className="block" />}
     </div>
   );
 }
