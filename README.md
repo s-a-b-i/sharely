@@ -203,6 +203,7 @@ docs/images/   README images (node scripts/readme-shots.mjs for the extension, n
 
 - **`npm test`**: unit tests for device codes, safe file names (no `..` path escapes, no Windows reserved names), size formatting and protocol helpers.
 - **`npm run e2e`**: starts two separate Chrome for Testing instances with the built extension. They pair through the UI, B closes its Hopdrop page, A sends a 2.2 GB file, and the copy in B's `Downloads/Hopdrop` is compared with the original by SHA-256. B then sends a link back. `HOPDROP_E2E_MB=200` uses a smaller file; `HOPDROP_E2E_HEADFUL=1` shows the windows.
+- **`npm run e2e:mobile`**: opens the app at iPhone width with long file names, a running transfer and activity, in light and dark, and fails if anything sticks out sideways. Needs `npm run preview:web` running.
 - **`npm run e2e:nearby`**: starts the self-hosted nearby service and opens the website in two browsers and the extension in a third. All three must find each other without codes, and one tap on Connect must pair a phone website with the extension. Needs `npm run preview:web` running.
 - **`npm run e2e:tabs`**: two tabs in one browser (the second offers to take over, takeover works, a reload reconnects in about a second) and the home page drop area opening the app with the picked file. Needs `npm run preview:web` running.
 - **`npm run e2e:web`**: serves the website, opens it in a phone-sized browser next to the extension, pairs them through the UI and sends a file in each direction, each checked by SHA-256.

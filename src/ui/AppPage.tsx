@@ -6,7 +6,7 @@ import type { OutItem } from '../core/engine';
 import { useClient, useEngineState } from './client';
 import { Logo, StatusChip, ThemeToggle } from './bits';
 import { IconButton, Panel, TextButton } from './components';
-import { ConnectFirst, DeviceList, PairRequests, ThisDevice } from './Devices';
+import { ConnectFirst, DevicesPanel, PairRequests } from './Devices';
 import { SendPanel } from './Send';
 import { SettingsPanel } from './SettingsPanel';
 import { SharedTray } from './SharedTray';
@@ -98,9 +98,11 @@ export function AppPage({ invite, shared, initialFiles, initialTo, home }: { inv
             <SettingsPanel state={state} />
           </div>
         ) : (
-          <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+          <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-12">
+            {/* Wide screens: one Devices panel (your devices and this device's code) beside Send, Activity below.
+                Smaller screens: one column in the order Send, Activity, Devices. */}
             {hasAlerts && (
-              <div className="space-y-3 lg:col-span-12">
+              <div className="order-first space-y-3 xl:col-span-12">
                 {banner && (
                   <Panel className="!p-4">
                     <div className="flex items-center justify-between gap-3">
@@ -116,21 +118,20 @@ export function AppPage({ invite, shared, initialFiles, initialTo, home }: { inv
             )}
             {paired ? (
               <>
-                <div className="min-w-0 lg:col-span-8">
+                <div className="order-1 min-w-0 xl:order-2 xl:col-span-5">
                   <SendPanel state={state} initialFiles={initialFiles} initialTo={initialTo} />
                 </div>
-                <div className="order-last min-w-0 space-y-6 lg:order-none lg:col-span-4">
-                  <DeviceList state={state} />
-                  <ThisDevice state={state} />
+                <div className="order-3 min-w-0 xl:order-1 xl:col-span-7">
+                  <DevicesPanel state={state} />
                 </div>
-                <div className="min-w-0 lg:col-span-12">
+                <div className="order-2 min-w-0 xl:order-3 xl:col-span-12">
                   <TransferList state={state} />
                 </div>
               </>
             ) : (
               <>
                 {initialFiles && initialFiles.length > 0 && (
-                  <Panel className="!p-4 lg:col-span-12" tone="attention">
+                  <Panel className="!p-4 xl:col-span-12" tone="attention">
                     <p className="text-[15px] text-fg">
                       <span className="font-bold">
                         {initialFiles.length === 1 ? initialFiles[0]?.file.name : `${initialFiles.length} files`} ({formatBytes(initialFiles.reduce((a, i) => a + i.file.size, 0))})
@@ -141,13 +142,13 @@ export function AppPage({ invite, shared, initialFiles, initialTo, home }: { inv
                 )}
                 <ConnectFirst state={state} />
                 {state.transfers.length > 0 && (
-                  <div className="min-w-0 lg:col-span-12">
+                  <div className="min-w-0 xl:col-span-12">
                     <TransferList state={state} />
                   </div>
                 )}
               </>
             )}
-            <p className="order-last flex items-start gap-2 text-sm leading-relaxed text-muted lg:col-span-12">
+            <p className="order-last flex items-start gap-2 text-[15px] leading-relaxed text-muted xl:col-span-12">
               <Info size={16} strokeWidth={2} className="mt-0.5 shrink-0" />
               {client.kind === 'extension'
                 ? 'Hopdrop keeps receiving in the background while the browser is open, even with this page closed. Files go straight between your devices.'

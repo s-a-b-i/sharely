@@ -2,7 +2,7 @@ import { Laptop, Link2, MonitorSmartphone, Pencil, Plus, QrCode, Radar, Trash2 }
 import { useState } from 'react';
 import { formatCode, inviteLink, normalizeCode } from '../core/codes';
 import { DEFAULT_SITE } from '../core/site';
-import { timeAgo } from '../core/format';
+import { platformName, timeAgo } from '../core/format';
 import type { Device, EngineState } from '../core/types';
 import { useClient } from './client';
 import { CopyButton, DeviceIcon, deviceLabel, Qr } from './bits';
@@ -130,7 +130,7 @@ export function NearbyList({ state, compact = false }: { state: EngineState; com
 /** First run: nothing is paired yet, so connecting is the whole screen. */
 export function ConnectFirst({ state }: { state: EngineState }) {
   return (
-    <Panel className="lg:col-span-12" icon={<Link2 size={22} strokeWidth={2} />} title="Connect your first device" subtitle="Open Hopdrop on your other computer or phone. Devices on the same Wi-Fi show up below; anywhere else, use the code. You only do this once.">
+    <Panel className="xl:col-span-12" icon={<Link2 size={22} strokeWidth={2} />} title="Connect your first device" subtitle="Open Hopdrop on your other computer or phone. Devices on the same Wi-Fi show up below; anywhere else, use the code. You only do this once.">
       {state.nearby.length > 0 && (
         <div className="mb-5">
           <NearbyList state={state} />
@@ -194,7 +194,8 @@ function DeviceRow({ d }: { d: Device }) {
         <DeviceIcon platform={d.platform} />
       </span>
       <div className="min-w-0 flex-1">
-        <div className="truncate text-[15px] font-bold text-fg">{deviceLabel(d)}</div>
+        <div className="truncate text-base font-bold text-fg">{deviceLabel(d)}</div>
+        {d.platform && <div className="truncate text-[13.5px] text-muted">{d.platform}</div>}
         <div className="truncate">
           {d.online ? (
             <Status tone="ok" dot>
@@ -237,11 +238,12 @@ function DeviceRow({ d }: { d: Device }) {
   );
 }
 
-export function DeviceList({ state }: { state: EngineState }) {
+/** Saved devices, nearby devices and "Add a device". */
+function DeviceListBody({ state }: { state: EngineState }) {
   const [adding, setAdding] = useState(false);
   const paired = state.devices.filter((d) => d.paired);
   return (
-    <Panel icon={<MonitorSmartphone size={22} strokeWidth={2} />} title="Devices" subtitle="Your saved devices">
+    <>
       <ul className="-my-3 divide-y divide-line">
         {paired.map((d) => (
           <DeviceRow key={d.code} d={d} />
@@ -267,39 +269,79 @@ export function DeviceList({ state }: { state: EngineState }) {
           </TextButton>
         )}
       </div>
+    </>
+  );
+}
+
+function NewCodeButton() {
+  const client = useClient();
+  const dialog = useDialog();
+  return (
+    <TextButton
+      className="text-muted"
+      onClick={() => {
+        void dialog
+          .confirm({ title: 'Make a new code?', message: 'Devices that saved the current code will have to add this device again.', confirmLabel: 'Make new code' })
+          .then((yes) => {
+            if (yes) void client.call('newCode');
+          });
+      }}
+    >
+      New code
+    </TextButton>
+  );
+}
+
+/** This device's name, platform, status and code (with copy and QR). */
+function ThisDeviceBody({ state }: { state: EngineState }) {
+  return (
+    <>
+      <div className="mb-3 flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          <div className="truncate text-base font-bold text-fg">{state.me.name}</div>
+          <div className="truncate text-[13.5px] text-muted">{platformName()}</div>
+        </div>
+        <MeStatus state={state} />
+      </div>
+      <CodeBlock state={state} />
+      {state.me.error && <p className="mt-2 text-xs text-red-600 dark:text-red-400">{state.me.error}</p>}
+    </>
+  );
+}
+
+export function DeviceList({ state }: { state: EngineState }) {
+  return (
+    <Panel icon={<MonitorSmartphone size={22} strokeWidth={2} />} title="Devices" subtitle="Your saved devices">
+      <DeviceListBody state={state} />
     </Panel>
   );
 }
 
 export function ThisDevice({ state }: { state: EngineState }) {
-  const client = useClient();
-  const dialog = useDialog();
   return (
-    <Panel
-      icon={<Laptop size={22} strokeWidth={2} />}
-      title="This device"
-      subtitle="Other devices add it with this code"
-      action={
-        <TextButton
-          className="text-muted"
-          onClick={() => {
-            void dialog
-              .confirm({ title: 'Make a new code?', message: 'Devices that saved the current code will have to add this device again.', confirmLabel: 'Make new code' })
-              .then((yes) => {
-                if (yes) void client.call('newCode');
-              });
-          }}
-        >
-          New code
-        </TextButton>
-      }
-    >
-      <div className="mb-3 flex items-center justify-between gap-2 text-sm text-muted">
-        <span className="truncate">{state.me.name}</span>
-        <MeStatus state={state} />
+    <Panel icon={<Laptop size={22} strokeWidth={2} />} title="This device" subtitle="Other devices add it with this code" action={<NewCodeButton />}>
+      <ThisDeviceBody state={state} />
+    </Panel>
+  );
+}
+
+/** Devices and This device in one panel: your devices on the left, this device's code and QR on the right. */
+export function DevicesPanel({ state }: { state: EngineState }) {
+  return (
+    <Panel icon={<MonitorSmartphone size={22} strokeWidth={2} />} title="Devices" subtitle="Your devices, and the code that connects this one">
+      <div className="grid gap-6 md:grid-cols-2 md:gap-0">
+        <div className="min-w-0 md:pr-6">
+          <h3 className="mb-3 text-[15px] font-bold text-fg">My devices</h3>
+          <DeviceListBody state={state} />
+        </div>
+        <div className="min-w-0 border-t border-line pt-6 md:border-l md:border-t-0 md:pl-6 md:pt-0">
+          <div className="mb-3 flex items-center justify-between gap-2">
+            <h3 className="text-[15px] font-bold text-fg">This device</h3>
+            <NewCodeButton />
+          </div>
+          <ThisDeviceBody state={state} />
+        </div>
       </div>
-      <CodeBlock state={state} />
-      {state.me.error && <p className="mt-2 text-xs text-red-600 dark:text-red-400">{state.me.error}</p>}
     </Panel>
   );
 }

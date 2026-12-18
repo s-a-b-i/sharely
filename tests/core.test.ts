@@ -84,3 +84,11 @@ test('saved data moves from the old name to the new one', async () => {
   assert.ok(![...m.keys()].some((k) => k.startsWith('sharely:')));
   assert.equal(m.get('other'), 'x');
 });
+
+test('every device gets a stable, readable two-word name', async () => {
+  const { friendlyName } = await import('../src/core/names');
+  assert.equal(friendlyName('K7QM2XPA'), friendlyName('k7qm2xpa'));
+  assert.match(friendlyName('K7QM2XPA'), /^[A-Z][a-z]+ [A-Z][a-z]+$/);
+  const names = new Set(['K7QM2XPA', 'N3JW8BJ8', 'Q6BRQHN6', '9BGF9N46', 'CCPYA6PP', 'GZXENX9B'].map(friendlyName));
+  assert.equal(names.size, 6);
+});

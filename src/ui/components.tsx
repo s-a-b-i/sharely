@@ -32,8 +32,8 @@ export function Panel({
           <div className="flex min-w-[14rem] flex-1 items-center gap-3.5">
             {icon && <span className="icon-tile">{icon}</span>}
             <div className="min-w-0">
-              {title && <h2 className="text-xl font-extrabold tracking-[-0.025em] text-fg">{title}</h2>}
-              {subtitle && <p className="mt-0.5 text-sm text-muted">{subtitle}</p>}
+              {title && <h2 className="text-[1.4rem] font-extrabold leading-tight tracking-[-0.03em] text-fg">{title}</h2>}
+              {subtitle && <p className="mt-1 text-[15px] leading-snug text-muted">{subtitle}</p>}
             </div>
           </div>
           {action && <div className="shrink-0">{action}</div>}
@@ -57,8 +57,8 @@ export function Row({ title, hint, children }: { title: string; hint?: ReactNode
   return (
     <div className="flex items-center justify-between gap-4 py-3.5">
       <div className="min-w-0">
-        <div className="text-[15px] font-semibold text-fg">{title}</div>
-        {hint && <div className="mt-0.5 text-sm leading-relaxed text-muted">{hint}</div>}
+        <div className="text-base font-semibold text-fg">{title}</div>
+        {hint && <div className="mt-0.5 text-[14.5px] leading-relaxed text-muted">{hint}</div>}
       </div>
       {children}
     </div>
@@ -135,7 +135,7 @@ export function Status({ tone, children, dot = false }: { tone: 'ok' | 'bad' | '
   const color = tone === 'ok' ? 'text-emerald-600 dark:text-emerald-400' : tone === 'bad' ? 'text-red-600 dark:text-red-400' : 'text-muted';
   const dotColor = tone === 'ok' ? 'bg-emerald-500' : tone === 'bad' ? 'bg-red-500' : 'bg-line-strong';
   return (
-    <span className={`inline-flex items-center gap-1.5 text-[13px] font-semibold ${color}`}>
+    <span className={`inline-flex min-w-0 items-center gap-1.5 text-sm font-semibold ${color}`}>
       {dot && <span aria-hidden="true" className={`h-2 w-2 rounded-full ${dotColor}`} />}
       {children}
     </span>
@@ -143,5 +143,5 @@ export function Status({ tone, children, dot = false }: { tone: 'ok' | 'bad' | '
 }
 
 export function Hint({ children, className = '' }: { children: ReactNode; className?: string }) {
-  return <p className={`text-sm leading-relaxed text-muted ${className}`}>{children}</p>;
+  return <p className={`text-[15px] leading-relaxed text-muted ${className}`}>{children}</p>;
 }

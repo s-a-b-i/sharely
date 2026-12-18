@@ -18,6 +18,7 @@
     "e2e:web": "node tests/e2e-web.mjs",
     "e2e:tabs": "node tests/e2e-tabs.mjs",
     "e2e:nearby": "node tests/e2e-nearby.mjs",
+    "e2e:mobile": "node tests/e2e-mobile.mjs",
     "nearby": "node server/nearby.mjs",
     "package": "npm run build && node scripts/zip.mjs",
     "signal": "cd server && npm install --silent && node signal.mjs"

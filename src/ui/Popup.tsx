@@ -54,6 +54,7 @@ function DeviceRow({ d }: { d: Device }) {
       </span>
       <div className="min-w-0 flex-1">
         <div className="truncate text-[15px] font-bold text-fg">{deviceLabel(d)}</div>
+        {d.platform && <div className="truncate text-[12.5px] text-muted">{d.platform}</div>}
         <div className="truncate">
           {note ? (
             <Status tone="ok">{note}</Status>

@@ -9,6 +9,7 @@
  */
 import { Peer, type DataConnection, type PeerError } from 'peerjs';
 import { codeFromPeerId, newCode, normalizeCode, peerId } from './codes';
+import { friendlyName } from './names';
 import { isUrl, platformName, safePath, safeSegment, uid } from './format';
 import { ACK_EVERY, frameSize, MAX_BUFFERED, MAX_TEXT, parseIce, parseMsg, PROTOCOL, READ_BLOCK, WINDOW, type Msg, type WireFile } from './protocol';
 import { openSink, removeStored, type Sink } from './sink';
@@ -123,7 +124,8 @@ export class Engine {
       code = newCode();
       await this.host.save(CODE, code);
     }
-    this.me = { code, name: this.deviceName(), status: 'starting' };
+    this.me = { code, name: '', status: 'starting' };
+    this.me.name = this.deviceName(); // needs the code first (the default name comes from it)
     for (const d of (await this.host.load<Device[]>(DEVICES)) ?? []) this.devices.set(d.code, { ...d, paired: true, online: false, pairedBack: false });
     for (const t of (await this.host.load<Transfer[]>(HISTORY)) ?? []) {
       // Anything unfinished from a previous run cannot continue: the sender's files are gone.
@@ -140,8 +142,9 @@ export class Engine {
     this.emit();
   }
 
+  /** The name others see: yours if you set one, else a unique two-word name from the code ("Amber Falcon"). */
   private deviceName() {
-    return this.settings.deviceName.trim() || platformName();
+    return this.settings.deviceName.trim() || friendlyName(this.me.code);
   }
 
   /**
@@ -1033,7 +1036,8 @@ export class Engine {
   async newCode(): Promise<string> {
     const code = newCode();
     await this.host.save(CODE, code);
-    this.me = { ...this.me, code };
+    this.me = { ...this.me, code, name: '' };
+    this.me = { ...this.me, name: this.deviceName() };
     this.connectPeer();
     return code;
   }

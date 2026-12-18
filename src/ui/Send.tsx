@@ -51,8 +51,9 @@ function Preview({ file, name, type }: { file?: File; name: string; type: string
         <FileIcon size={22} strokeWidth={1.6} />
         {ext(name) && <span className="text-[10px] font-semibold tracking-wide text-muted">{ext(name)}</span>}
       </div>
-      {file && kind === 'image' && <img ref={ref} alt="" className="absolute inset-0 h-full w-full object-cover" />}
-      {file && kind === 'video' && <video ref={ref} muted playsInline preload="metadata" className="absolute inset-0 h-full w-full object-cover" />}
+      {/* If the browser cannot show it, hide the preview and keep the file-type icon underneath. */}
+      {file && kind === 'image' && <img ref={ref} alt="" onError={(e) => (e.currentTarget.style.display = 'none')} className="absolute inset-0 h-full w-full object-cover" />}
+      {file && kind === 'video' && <video ref={ref} muted playsInline preload="metadata" onError={(e) => (e.currentTarget.style.display = 'none')} className="absolute inset-0 h-full w-full object-cover" />}
     </div>
   );
 }
@@ -94,7 +95,8 @@ function Tile({ file, name, size, type, progress, state, onRemove }: { file?: Fi
   );
 }
 
-const GRID = 'grid grid-cols-3 gap-x-3 gap-y-4 sm:grid-cols-4 xl:grid-cols-5';
+// Tiles of about 100px or more, as many as fit the column (it is narrow beside Devices, wide on a phone).
+const GRID = 'grid grid-cols-[repeat(auto-fill,minmax(100px,1fr))] gap-x-3 gap-y-4';
 
 /** One outgoing transfer: a summary line and a tile per file. */
 function Outgoing({ t, files }: { t: Transfer; files?: OutItem[] }) {
@@ -398,9 +400,9 @@ export function SendPanel({ state, initialTo, initialFiles }: { state: EngineSta
             if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) void sendText();
           }}
           rows={1}
-          placeholder="Or paste a link or some text"
+          placeholder="Paste a link or text"
           aria-label="Text or link to send"
-          className="max-h-40 min-h-[24px] flex-1 resize-none bg-transparent py-3 text-[0.97rem] text-fg outline-none placeholder:text-muted"
+          className="max-h-40 min-h-[24px] flex-1 resize-none bg-transparent py-3 text-base text-fg outline-none placeholder:text-muted"
         />
         </label>
         <button type="submit" disabled={!target || !text.trim()} className={`btn btn-primary !h-auto min-h-[48px] ${FOCUS}`}>

@@ -36,7 +36,12 @@
   color-scheme: dark;
 }
 
-html { scroll-behavior: smooth; scroll-padding-top: 80px; }
+html { scroll-behavior: smooth; scroll-padding-top: 80px; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+/* Never scroll sideways on a phone, even if something is a few pixels too wide. clip (unlike hidden) keeps the
+   sticky header working. */
+html, body { overflow-x: clip; max-width: 100%; }
+/* iPhone Safari zooms into any text box with text under 16px, and the zoomed page then scrolls sideways. */
+input, textarea, select { font-size: max(16px, 1em); }
 body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.6 'Plus Jakarta Sans Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif; -webkit-font-smoothing: antialiased; }
 ::selection { background: var(--primary); color: #fff; }
 
@@ -87,7 +92,7 @@ body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.6 'Plu
 
   /* Text boxes with the same raised edge as the buttons. */
   .field { width: 100%; min-width: 0; border-radius: 12px; border: 1px solid var(--border-strong); background: var(--surface); color: var(--text);
-    box-shadow: 0 2px 0 var(--border-strong); padding: 0 14px; font-size: 0.97rem; transition: border-color 0.15s, box-shadow 0.15s; }
+    box-shadow: 0 2px 0 var(--border-strong); padding: 0 14px; font-size: 1rem; transition: border-color 0.15s, box-shadow 0.15s; }
   .field::placeholder { color: var(--muted); }
   .field:focus, .field:focus-within { outline: none; border-color: var(--primary); box-shadow: 0 2px 0 var(--primary-edge), 0 0 0 3px var(--primary-soft); }
 
