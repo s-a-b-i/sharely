@@ -114,7 +114,35 @@ body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.6 'Plu
   @keyframes hop { 0%, 100% { transform: translateY(0) scale(1.06, 0.94); } 15% { transform: translateY(0) scale(1, 1); } 50% { transform: translateY(-26px) scale(0.97, 1.03); } 85% { transform: translateY(0) scale(1, 1); } }
   @keyframes hop-shadow { 0%, 100% { transform: scaleX(1); opacity: 0.35; } 50% { transform: scaleX(0.55); opacity: 0.15; } }
 
+  /* Completion animation (src/ui/Celebration.tsx): card rises, plane flies the trail, check pops, confetti bursts. */
+  .cel-card { animation: cel-in 0.38s cubic-bezier(0.2, 0.9, 0.3, 1.2) both, cel-out 0.45s ease-in 2.75s forwards; }
+  .cel-trail { stroke-dashoffset: 1; opacity: 0.55; animation: cel-draw 1s cubic-bezier(0.45, 0, 0.25, 1) 0.15s forwards, cel-fade 0.5s ease 1.4s forwards; }
+  .cel-plane { offset-distance: 0%; offset-rotate: auto 45deg; opacity: 0; animation: cel-fly 1.05s cubic-bezier(0.45, 0, 0.25, 1) 0.15s forwards; }
+  .cel-check { transform: scale(0); animation: cel-pop 0.5s cubic-bezier(0.34, 1.6, 0.64, 1) 1.05s forwards; }
+  .cel-ring { transform: scale(0.6); opacity: 0; animation: cel-ring 0.75s ease-out 1.1s forwards; }
+  .cel-dot { opacity: 0; transform: translate(-50%, -50%); animation: cel-burst 0.85s cubic-bezier(0.2, 0.8, 0.3, 1) 1.1s forwards; }
+  .cel-text { opacity: 0; animation: cel-up 0.4s ease-out 1.15s forwards; }
+  @keyframes cel-in { from { opacity: 0; transform: translateY(28px) scale(0.92); } to { opacity: 1; transform: translateY(0) scale(1); } }
+  @keyframes cel-out { to { opacity: 0; transform: translateY(16px) scale(0.96); } }
+  @keyframes cel-draw { to { stroke-dashoffset: 0; } }
+  @keyframes cel-fade { to { opacity: 0; } }
+  @keyframes cel-fly {
+    0% { offset-distance: 0%; opacity: 0; transform: scale(0.55); }
+    12% { opacity: 1; }
+    55% { transform: scale(1.18); }
+    88% { opacity: 1; }
+    100% { offset-distance: 100%; opacity: 0; transform: scale(0.35); }
+  }
+  @keyframes cel-pop { to { transform: scale(1); } }
+  @keyframes cel-ring { 0% { opacity: 0.9; transform: scale(0.6); } 100% { opacity: 0; transform: scale(2.3); } }
+  @keyframes cel-burst {
+    0% { opacity: 1; transform: translate(-50%, -50%) rotate(0deg); }
+    100% { opacity: 0; transform: translate(calc(-50% + var(--x)), calc(-50% + var(--y))) rotate(var(--r)); }
+  }
+  @keyframes cel-up { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+
   .icon-tile { display: grid; place-items: center; width: 48px; height: 48px; border-radius: 14px; background: var(--primary-soft); color: var(--primary); flex-shrink: 0; }
 }
 
-@media (prefers-reduced-motion: reduce) { .btn::after { display: none; } .hop-mark, .hop-shadow { animation: none; } * { transition: none !important; scroll-behavior: auto !important; } }
+@media (prefers-reduced-motion: reduce) { .btn::after { display: none; } .hop-mark, .hop-shadow { animation: none; }
+  .cel-plane, .cel-trail, .cel-ring, .cel-dot { display: none; } .cel-check, .cel-text { animation: none; transform: none; opacity: 1; } * { transition: none !important; scroll-behavior: auto !important; } }

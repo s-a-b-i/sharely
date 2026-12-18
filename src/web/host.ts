@@ -55,8 +55,7 @@ export function webHost(toast: Toast, soundsOn: () => boolean): Host {
       if (sound && soundsOn()) playSound(sound);
       let text = '';
       if (e.type === 'request') text = `${e.transfer.peerName} wants to send you something`;
-      else if (e.type === 'received') text = `Received from ${e.transfer.peerName}`;
-      else if (e.type === 'sent') text = `Sent to ${e.transfer.peerName}`;
+      // Sent and received show the completion animation (src/ui/Celebration.tsx) instead of a text toast.
       else if (e.type === 'failed') text = e.transfer.error || 'Transfer failed';
       else if (e.type === 'pair') text = `${e.device.name} added you`;
       if (!text) return;

@@ -99,6 +99,8 @@ try {
   );
   if (got.hash !== hashToWeb) throw new Error('extension -> website: hash mismatch');
   log(`extension -> website: ${MB} MB in ${((Date.now() - t0) / 1000).toFixed(1)} s, sha256 matches`);
+  if (!(await pw.$('[data-celebration]'))) throw new Error('no completion animation on the website after receiving');
+  log('completion animation shown on the website');
 
   // Website -> extension, through the website's file picker.
   await (await pw.$('input[type="file"][multiple]')).uploadFile(toExt);

@@ -5,6 +5,7 @@ import { formatBytes } from '../core/format';
 import type { OutItem } from '../core/engine';
 import { useClient, useEngineState } from './client';
 import { Loader, Logo, StatusChip, ThemeToggle } from './bits';
+import { Celebration } from './Celebration';
 import { IconButton, Panel, TextButton } from './components';
 import { ConnectFirst, DevicesPanel, PairRequests } from './Devices';
 import { SendPanel } from './Send';
@@ -174,6 +175,7 @@ export function AppPage({ invite, shared, initialFiles, initialTo, home }: { inv
           </div>
         )}
       </main>
+      <Celebration />
     </div>
   );
 }

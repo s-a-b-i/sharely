@@ -1,17 +1,42 @@
-import { Check, Copy, Laptop, Moon, Smartphone, Sun, Zap } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { Check, Copy, Laptop, Moon, Smartphone, Sun } from 'lucide-react';
+import { useEffect, useId, useState } from 'react';
 import type { Device, Me } from '../core/types';
 import { IconButton, Status } from './components';
 
-/** The mark: a violet tile with a white bolt and the same glossy finish as the primary button. */
+/**
+ * The Hopdrop mark: a white drop with an arrow (a file landing) at the end of a hopping trail of dots, on a violet
+ * tile with a glossy top and a darker bottom edge. Same geometry as the PNG icons (scripts/make-icons.mjs).
+ */
 export function Mark({ size = 30 }: { size?: number }) {
+  const id = useId().replace(/:/g, '');
+  const dots = size <= 18 ? [[16.2, 14.8, 3.4]] : [[8.6, 33.5, 1.8], [10.4, 23.6, 2.3], [16.2, 14.8, 2.8]];
   return (
-    <span
-      className="relative grid shrink-0 place-items-center overflow-hidden rounded-[9px] text-white"
-      style={{ width: size, height: size, background: 'var(--primary)', boxShadow: '0 2px 0 var(--primary-edge), inset 0 1px 0 rgb(255 255 255 / 0.45)' }}
-    >
-      <Zap size={Math.round(size * 0.55)} strokeWidth={2.4} fill="currentColor" />
-    </span>
+    <svg width={size} height={size} viewBox="0 0 48 48" className="shrink-0" aria-hidden="true">
+      <defs>
+        <linearGradient id={`f${id}`} x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stopColor="#8b6dff" />
+          <stop offset="1" stopColor="#4c2fdc" />
+        </linearGradient>
+        <linearGradient id={`g${id}`} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="#fff" stopOpacity="0.16" />
+          <stop offset="0.5" stopColor="#fff" stopOpacity="0" />
+        </linearGradient>
+      </defs>
+      <rect x="2" y="2" width="44" height="44" rx="11" fill="#3a1fae" />
+      <rect x="2" y="2" width="44" height="41.4" rx="11" fill={`url(#f${id})`} />
+      <rect x="2" y="2" width="44" height="41.4" rx="11" fill={`url(#g${id})`} />
+      <g fill="#3a1fae" opacity="0.45" transform="translate(0 1.3)">
+        <path d="M29 8.5 L38.37 23.74 A11 11 0 1 1 19.63 23.74 Z" />
+        {dots.map(([x, y, r], i) => (
+          <circle key={i} cx={x} cy={y} r={r} />
+        ))}
+      </g>
+      <path d="M29 8.5 L38.37 23.74 A11 11 0 1 1 19.63 23.74 Z" fill="#fff" />
+      {dots.map(([x, y, r], i) => (
+        <circle key={i} cx={x} cy={y} r={r} fill="#fff" />
+      ))}
+      <path d="M27.45 21.5 H30.55 V27.2 H34.4 L29 34.6 L23.6 27.2 H27.45 Z" fill="#5a3ce4" />
+    </svg>
   );
 }
 

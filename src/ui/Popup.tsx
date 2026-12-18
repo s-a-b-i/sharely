@@ -2,6 +2,7 @@ import { FilePlus2, Link2, Maximize2 } from 'lucide-react';
 import { useState } from 'react';
 import { formatCode } from '../core/codes';
 import type { Device } from '../core/types';
+import { Celebration } from './Celebration';
 import { CopyButton, DeviceIcon, deviceLabel, Loader, Logo, StatusChip, ThemeToggle } from './bits';
 import { useClient, useEngineState } from './client';
 import { IconButton, Status } from './components';
@@ -176,6 +177,7 @@ export function Popup() {
           Open Hopdrop
         </button>
       </div>
+      <Celebration />
     </main>
   );
 }
