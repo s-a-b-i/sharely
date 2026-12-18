@@ -7,6 +7,8 @@ export interface Me {
   name: string;
   status: PeerStatus;
   error?: string;
+  /** One-time key in this device's QR code; a device that sends it back scanned the code. */
+  key?: string;
 }
 
 export interface Device {
@@ -129,7 +131,7 @@ export const DEFAULT_SETTINGS: Settings = {
 
 /** Commands every client can call. File sending is separate because File objects cannot go through JSON. */
 export interface Commands {
-  addDevice(code: string, name?: string): Device;
+  addDevice(code: string, name?: string, key?: string): Device;
   removeDevice(code: string): void;
   renameDevice(code: string, name: string): void;
   sendText(code: string, text: string): string;

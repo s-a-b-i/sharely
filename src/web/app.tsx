@@ -61,13 +61,13 @@ function Toaster() {
 }
 
 // Read when the app is first shown (the module may be pre-loaded earlier, on the home page).
-let invite: string | undefined;
+let invite: string | undefined; // the whole "#c=CODE&k=KEY"
 let initialFiles: OutItem[] = [];
 let entryRead = false;
 function readEntry() {
   if (entryRead) return;
   entryRead = true;
-  invite = /[#&]c=([A-Za-z0-9-]+)/.exec(location.hash)?.[1];
+  if (/[#&]c=[A-Za-z0-9-]+/.test(location.hash)) invite = location.hash;
   initialFiles = takePendingFiles();
 }
 
@@ -86,8 +86,18 @@ engine.onState((s) => {
     wake = null;
   }
 });
+// Phones freeze a page in the background and its connections die silently. Coming back after a while, connect again
+// at once instead of waiting for the old connection to time out.
+let hiddenAt = 0;
+const isPhone = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent));
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible') wake = null; // the browser released it while hidden
+  if (document.visibilityState === 'hidden') {
+    hiddenAt = Date.now();
+    return;
+  }
+  wake = null; // the browser released it while hidden
+  const busy = engine.getState().transfers.some((t) => t.status === 'active' || t.status === 'offered');
+  if (isPhone && mode === 'ready' && hiddenAt && Date.now() - hiddenAt > 15000 && !busy) engine.reconnect();
 });
 
 // Automated tests drive the engine directly (only with ?e2e in the address).

@@ -50,6 +50,7 @@ export function webHost(toast: Toast, soundsOn: () => boolean): Host {
       // The Netlify Function next to the site (not available on a plain local preview, which is fine).
       return location.protocol === 'https:' ? `${location.origin}/api/nearby` : null;
     },
+    site: () => (location.protocol === 'https:' ? location.origin : null),
     event(e) {
       const sound = soundFor(e.type);
       if (sound && soundsOn()) playSound(sound);

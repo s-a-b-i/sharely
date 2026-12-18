@@ -48,9 +48,11 @@ const host: Host = {
     const busy = new Set([...pendingDownloads.values()].map((p) => p.key));
     for (const f of t.files) if (f.saved?.key && !busy.has(f.saved.key)) void removeStored(f.saved.key);
   },
+  site: (s) => s.webUrl.trim().replace(/\/+$/, '') || null,
   discoveryUrl(s) {
     if (s.discoveryUrl.trim()) return s.discoveryUrl.trim();
-    return `${(s.webUrl.trim() || DEFAULT_SITE).replace(/\/+$/, '')}/api/nearby`;
+    const site = (s.webUrl.trim() || DEFAULT_SITE).replace(/\/+$/, '');
+    return site ? `${site}/api/nearby` : null;
   },
   event(event) {
     const sound = soundFor(event.type);

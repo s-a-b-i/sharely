@@ -37,3 +37,12 @@ export function inviteLink(webUrl: string, code: string): string | null {
   if (!/^https?:\/\//i.test(base)) return null;
   return `${base.replace(/#.*$/, '')}#c=${code}`;
 }
+
+/**
+ * What a QR code holds: the invite link plus a one-time key. Whoever scanned it was in front of the screen, so the
+ * device that showed it connects without asking. Without a website address only Hopdrop's own scanners can read it.
+ */
+export const qrText = (webUrl: string, code: string, key: string) => `${inviteLink(webUrl, code) ?? `hopdrop:#c=${code}`}&k=${key}`;
+
+/** The one-time key in a scanned QR code. */
+export const keyOf = (text: string) => /[#?&]k=([a-z0-9]{8,40})/i.exec(text)?.[1];

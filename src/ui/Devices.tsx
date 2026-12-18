@@ -1,6 +1,6 @@
-import { ChevronRight, Laptop, Link2, MonitorSmartphone, Pencil, Plus, QrCode, Radar, Trash2, Zap } from 'lucide-react';
+import { ChevronRight, Laptop, Link2, MonitorSmartphone, Pencil, Plus, QrCode, Radar, ScanLine, Trash2, Zap } from 'lucide-react';
 import { useState } from 'react';
-import { formatCode, inviteLink, normalizeCode } from '../core/codes';
+import { formatCode, inviteLink, keyOf, normalizeCode, qrText } from '../core/codes';
 import { DEFAULT_SITE } from '../core/site';
 import { platformName, timeAgo } from '../core/format';
 import type { Device, EngineState } from '../core/types';
@@ -8,11 +8,12 @@ import { useClient } from './client';
 import { CopyButton, DeviceIcon, deviceLabel, Qr } from './bits';
 import { Button, Hint, IconButton, Panel, Status, TextButton, TextInput } from './components';
 import { useDialog } from './Dialog';
+import { canScan, Scanner } from './Scanner';
 
-function inviteFor(state: EngineState): string | null {
+/** The website's address, as far as this device knows it. */
+function siteFor(state: EngineState): string {
   // A website address from Settings wins. Otherwise the website points at itself, and the extension at the Hopdrop site.
-  const site = state.settings.webUrl || (state.host === 'web' ? location.href.replace(/[#?].*$/, '').replace(/[^/]*$/, '') : DEFAULT_SITE);
-  return inviteLink(site, state.me.code);
+  return state.settings.webUrl || (state.host === 'web' ? location.href.replace(/[#?].*$/, '').replace(/[^/]*$/, '') : DEFAULT_SITE);
 }
 
 function MeStatus({ state }: { state: EngineState }) {
@@ -24,11 +25,12 @@ export function AddDevice({ onAdded, autoFocus = false }: { onAdded?: (d: Device
   const client = useClient();
   const [code, setCode] = useState('');
   const [error, setError] = useState('');
-  const submit = async () => {
+  const [scanning, setScanning] = useState(false);
+  const submit = async (input = code) => {
     setError('');
-    if (!normalizeCode(code)) return setError('A code has 8 letters and numbers, like K7QM-2XPA.');
+    if (!normalizeCode(input)) return setError('A code has 8 letters and numbers, like K7QM-2XPA.');
     try {
-      const d = await client.call('addDevice', code);
+      const d = await client.call('addDevice', input, undefined, keyOf(input));
       setCode('');
       onAdded?.(d);
     } catch (e) {
@@ -59,6 +61,20 @@ export function AddDevice({ onAdded, autoFocus = false }: { onAdded?: (d: Device
           Add
         </Button>
       </div>
+      {canScan() && (
+        <Button type="button" className="mt-3 w-full" onClick={() => setScanning(true)}>
+          <ScanLine size={17} strokeWidth={2} /> Scan a QR code
+        </Button>
+      )}
+      {scanning && (
+        <Scanner
+          onClose={() => setScanning(false)}
+          onFound={(text) => {
+            setScanning(false);
+            void submit(text);
+          }}
+        />
+      )}
       {error && <p className="mt-1.5 text-xs text-red-600 dark:text-red-400">{error}</p>}
     </form>
   );
@@ -66,7 +82,8 @@ export function AddDevice({ onAdded, autoFocus = false }: { onAdded?: (d: Device
 
 function CodeBlock({ state, qrOpen = false }: { state: EngineState; qrOpen?: boolean }) {
   const dialog = useDialog();
-  const link = inviteFor(state);
+  const link = inviteLink(siteFor(state), state.me.code);
+  const qr = qrText(siteFor(state), state.me.code, state.me.key ?? '');
   const code = formatCode(state.me.code);
   const showQr = () =>
     void dialog.show({
@@ -74,7 +91,7 @@ function CodeBlock({ state, qrOpen = false }: { state: EngineState; qrOpen?: boo
       message: link ? 'Point a phone camera at this code. It opens Hopdrop there and connects to this device.' : 'Scan it from Hopdrop on the other device.',
       body: (
         <div className="flex flex-col items-center gap-4 py-2">
-          <Qr text={link ?? state.me.code} size={220} />
+          <Qr text={qr} size={220} />
           <div className="font-mono text-2xl font-semibold tracking-[0.16em] text-fg">{code}</div>
         </div>
       ),
@@ -92,7 +109,7 @@ function CodeBlock({ state, qrOpen = false }: { state: EngineState; qrOpen?: boo
       </div>
       {qrOpen && (
         <div className="mt-4 flex items-center gap-4">
-          <Qr text={link ?? state.me.code} size={128} />
+          <Qr text={qr} size={128} />
           <Hint className="text-xs">{link ? 'Point a phone camera at this to open Hopdrop there and connect to this device.' : 'Scan it from Hopdrop on the other device.'}</Hint>
         </div>
       )}

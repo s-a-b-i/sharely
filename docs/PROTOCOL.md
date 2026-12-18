@@ -45,7 +45,7 @@ Clients use a [PeerJS](https://peerjs.com) server. By default this is the public
 - **The device that connects** creates the RTCPeerConnection and one data channel, then sends `OFFER` with payload `{ "sdp": { "type": "offer", "sdp": "..." }, "type": "data", "connectionId": "dc_<random>", "label": "dc_<random>", "reliable": true, "serialization": "raw", "metadata": { "v": 1 } }`. ICE candidates go as `CANDIDATE` with `{ "candidate": RTCIceCandidateInit, "type": "data", "connectionId": "..." }`.
 - **The device that answers** sends `ANSWER` with `{ "sdp": { "type": "answer", ... }, "type": "data", "connectionId": "..." }` and its own candidates.
 - **ICE servers:** `stun:stun.l.google.com:19302`, `stun:stun.cloudflare.com:3478`, `stun:global.stun.twilio.com:3478`, plus any TURN servers the user configured.
-- **Duplicate connections:** if both devices connect to each other at the same time, both keep the connection started by the device whose code sorts first, and close the other one.
+- **Duplicate connections:** if both devices connect to each other at the same time, both keep the connection started by the device whose code sorts first, and close the other one. A second connection from the same side, or one that opens more than 10 seconds after the first, replaces the first: the old one is dead (a phone that slept or lost its network).
 
 ## 3. Hopdrop messages
 
@@ -58,6 +58,10 @@ Right after the channel opens, both sides send:
 ```json
 { "t": "hello", "v": 1, "name": "Ali's iPhone", "platform": "Hopdrop app on iOS", "paired": true, "app": "1.0.0" }
 ```
+
+An optional `site` (`"https://hopdrop.example"`) is the address of the website, sent by devices that know it. A device without an address takes it from a saved device, for its QR code and nearby discovery.
+
+An optional `key` connects devices without asking. A QR code holds `https://<site>/#c=CODE&k=KEY` (or `hopdrop:#c=CODE&k=KEY` when the device does not know the website's address); the key is random and only on that screen. The device that scanned it sends it as `key` with `paired: true`. If it matches, the device that showed it saves the other one at once, answers with its own hello, and makes a new key: each works once. A wrong or missing key means the normal request.
 
 `paired` says whether the sender has the receiver saved. A device that receives a hello from an unsaved device with `paired: true` shows "<name> wants to connect" with Add and Ignore. Adding a device saves it, connects (or reuses the open connection), and sends a new hello with `paired: true`. Removing a device sends `{ "t": "bye" }`.
 
@@ -91,6 +95,8 @@ Files from saved devices may start without asking (a user setting, on by default
 - **Resume:** if the connection drops, both sides keep the transfer as paused. The receiver keeps what it has written. When the devices reconnect, the sender offers the same transfer id again. A receiver that knows that id answers `accept` with the file index and byte offset to continue from; the sender continues from there.
 
 ## Native apps
+
+The Android app (Kotlin, `C:\Persomal\Apps\Hopdrop`) is the second kind below.
 
 Two ways to build an app that works with everything above:
 

@@ -1,11 +1,12 @@
 import { ArrowLeft, Info, Settings as Cog } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { formatCode, normalizeCode } from '../core/codes';
+import { formatCode, keyOf, normalizeCode } from '../core/codes';
 import { formatBytes } from '../core/format';
 import type { OutItem } from '../core/engine';
 import { useClient, useEngineState } from './client';
 import { Loader, Logo, StatusChip, ThemeToggle } from './bits';
 import { Celebration } from './Celebration';
+import { ConnectionIsland } from './Connection';
 import { IconButton, Panel, TextButton } from './components';
 import { ConnectFirst, DevicesPanel, PairRequests } from './Devices';
 import { SendPanel } from './Send';
@@ -73,8 +74,8 @@ export function AppPage({ invite, shared, initialFiles, initialTo, home }: { inv
     const code = normalizeCode(invite);
     if (!code || code === state.me.code) return;
     void client
-      .call('addDevice', code)
-      .then(() => setBanner(`Added device ${formatCode(code)}. It shows as online once Hopdrop is open on it.`))
+      .call('addDevice', code, undefined, keyOf(invite))
+      .then(() => setBanner(`Connecting to ${formatCode(code)}…`))
       .catch((e) => setBanner(e instanceof Error ? e.message : String(e)));
     history.replaceState(null, '', location.pathname + location.search);
   }, [state, invite, client]);
@@ -176,6 +177,7 @@ export function AppPage({ invite, shared, initialFiles, initialTo, home }: { inv
         )}
       </main>
       <Celebration />
+      <ConnectionIsland state={state} />
     </div>
   );
 }

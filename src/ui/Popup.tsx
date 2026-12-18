@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { formatCode } from '../core/codes';
 import type { Device } from '../core/types';
 import { Celebration } from './Celebration';
+import { ConnectionIsland } from './Connection';
 import { CopyButton, DeviceIcon, deviceLabel, Loader, Logo, StatusChip, ThemeToggle } from './bits';
 import { useClient, useEngineState } from './client';
 import { IconButton, Status } from './components';
@@ -178,6 +179,7 @@ export function Popup() {
         </button>
       </div>
       <Celebration />
+      <ConnectionIsland state={state} />
     </main>
   );
 }

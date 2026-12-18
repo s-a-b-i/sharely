@@ -35,6 +35,8 @@ export interface Host {
   event(e: EngineEvent): void;
   /** Where the nearby service is (null: no nearby discovery on this platform). */
   discoveryUrl?(settings: Settings): string | null;
+  /** The website's address, when this device knows it (shared with saved devices). */
+  site?(settings: Settings): string | null;
 }
 
 export interface OutItem {
@@ -47,6 +49,9 @@ interface Link {
   conn: DataConnection;
   initiator: string;
   open: boolean;
+  openedAt: number;
+  /** Address of the website, if the other device runs it. */
+  site?: string;
   /** Outgoing transfer currently offered or streaming on this link. */
   sending?: string;
   /** Incoming transfer whose bytes are arriving now. */
@@ -110,6 +115,8 @@ export class Engine {
   private idTaken = 0;
   private nearby: NearbyDevice[] = [];
   private nearbyBusy = false;
+  /** Keys from QR codes scanned here, sent to the device that showed them until it answers. */
+  private scanned = new Map<string, string>();
 
   constructor(private host: Host) {}
 
@@ -124,7 +131,7 @@ export class Engine {
       code = newCode();
       await this.host.save(CODE, code);
     }
-    this.me = { code, name: '', status: 'starting' };
+    this.me = { code, name: '', status: 'starting', key: uid() };
     this.me.name = this.deviceName(); // needs the code first (the default name comes from it)
     for (const d of (await this.host.load<Device[]>(DEVICES)) ?? []) this.devices.set(d.code, { ...d, paired: true, online: false, pairedBack: false });
     for (const t of (await this.host.load<Transfer[]>(HISTORY)) ?? []) {
@@ -354,28 +361,35 @@ export class Engine {
   }
 
   private attach(conn: DataConnection, code: string, initiator: string) {
-    const link: Link = { code, conn, initiator, open: false, wake: () => undefined };
+    const link: Link = { code, conn, initiator, open: false, openedAt: 0, wake: () => undefined };
     conn.on('open', () => {
       if (this.dialing.get(code)?.conn === conn) this.dialing.delete(code);
       const existing = this.links.get(code);
       if (existing?.open && existing.conn !== conn) {
-        // Both sides dialled at once. Both keep the connection started by the smaller code.
-        const keepNew = initiator === (code < this.me.code ? code : this.me.code) && existing.initiator !== initiator;
+        // A device only dials when it has no connection, so a new one from the same side, or long after the old one
+        // opened, means the old one is dead (an iPhone that slept or lost Wi-Fi): take the new one. Otherwise both
+        // sides dialled at once, and both keep the connection started by the smaller code.
+        const stale = existing.initiator === initiator || Date.now() - existing.openedAt > 10000;
+        const keepNew = stale || initiator === (code < this.me.code ? code : this.me.code);
         if (!keepNew) {
           conn.close();
           return;
         }
         this.links.delete(code);
+        existing.open = false;
+        existing.wake();
+        this.onLinkLost(existing);
         existing.conn.close();
       }
       link.open = true;
+      link.openedAt = Date.now();
       this.links.set(code, link);
       const dc = conn.dataChannel;
       if (dc) {
         dc.bufferedAmountLowThreshold = 1024 * 1024;
         dc.addEventListener('bufferedamountlow', () => link.wake());
       }
-      this.send(link, { t: 'hello', v: PROTOCOL, name: this.deviceName(), platform: platformName(), paired: !!this.devices.get(code)?.paired, app: __VERSION__ });
+      this.hello(link);
       this.setOnline(code, true);
       this.pump(link);
     });
@@ -431,6 +445,17 @@ export class Engine {
     }
   }
 
+  private hello(link: Link) {
+    const site = this.host.site?.(this.settings) ?? undefined;
+    this.send(link, { t: 'hello', v: PROTOCOL, name: this.deviceName(), platform: platformName(), paired: !!this.devices.get(link.code)?.paired, app: __VERSION__, site, key: this.scanned.get(link.code) });
+  }
+
+  /** The extension does not know where the website is hosted; a saved device that runs the website tells it. */
+  private learnSite(site: string | undefined) {
+    if (this.host.kind !== 'extension' || !site || this.settings.webUrl.trim() || !/^https:\/\/[a-z0-9.-]+(:\d+)?$/i.test(site)) return;
+    void this.updateSettings({ webUrl: site });
+  }
+
   private linkFor(code: string): Link | undefined {
     const l = this.links.get(code);
     return l?.open ? l : undefined;
@@ -450,10 +475,22 @@ export class Engine {
         d.name = String(m.name || 'Device').slice(0, 60);
         d.platform = String(m.platform || '').slice(0, 60);
         d.pairedBack = !!m.paired;
+        if (m.paired) this.scanned.delete(link.code);
+        // It scanned the QR code on this screen: connect without asking, and make the next code a new one.
+        const scannedHere = !d.paired && !!m.paired && !!m.key && m.key === this.me.key;
+        if (scannedHere) {
+          d.paired = true;
+          this.me = { ...this.me, key: uid() };
+          this.hello(link);
+        }
         d.online = true;
         d.lastSeen = Date.now();
-        if (fresh && m.paired) this.host.event({ type: 'pair', device: { ...d } });
-        if (d.paired) this.saveSoon();
+        if (fresh && m.paired && !scannedHere) this.host.event({ type: 'pair', device: { ...d } });
+        link.site = m.site;
+        if (d.paired) {
+          this.learnSite(m.site);
+          this.saveSoon();
+        }
         this.emit();
         return;
       }
@@ -978,7 +1015,7 @@ export class Engine {
     for (const t of [...this.transfers.values()]) if (isFinished(t)) this.removeTransfer(t.id);
   }
 
-  addDevice(code: string, name?: string): Device {
+  addDevice(code: string, name?: string, key?: string): Device {
     const c = normalizeCode(code);
     if (!c) throw new Error('That code is not valid. It has 8 letters and numbers, like K7QM-2XPA.');
     if (c === this.me.code) throw new Error('That is this device’s own code.');
@@ -988,8 +1025,12 @@ export class Engine {
       this.devices.set(c, d);
     }
     d.paired = true;
+    if (key) this.scanned.set(c, key);
     const link = this.linkFor(c);
-    if (link) this.send(link, { t: 'hello', v: PROTOCOL, name: this.deviceName(), platform: platformName(), paired: true, app: __VERSION__ });
+    if (link) {
+      this.hello(link);
+      this.learnSite(link.site);
+    }
     else this.dial(c);
     this.saveSoon();
     this.emit();
@@ -1026,7 +1067,7 @@ export class Engine {
     const net = (['signalHost', 'signalPort', 'signalPath', 'signalSecure', 'signalKey', 'iceServers'] as const).some((k) => prev[k] !== this.settings[k]);
     if (net) this.connectPeer();
     else if (prev.deviceName !== this.settings.deviceName) {
-      for (const l of this.links.values()) this.send(l, { t: 'hello', v: PROTOCOL, name: this.deviceName(), platform: platformName(), paired: !!this.devices.get(l.code)?.paired, app: __VERSION__ });
+      for (const l of this.links.values()) this.hello(l);
     }
     this.emit();
     return this.settings;

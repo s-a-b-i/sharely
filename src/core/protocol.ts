@@ -9,7 +9,7 @@ export interface WireFile {
 }
 
 export type Msg =
-  | { t: 'hello'; v: number; name: string; platform: string; paired: boolean; app: string }
+  | { t: 'hello'; v: number; name: string; platform: string; paired: boolean; app: string; site?: string; key?: string }
   | { t: 'offer'; id: string; files: WireFile[]; total: number }
   | { t: 'text'; id: string; text: string }
   /** Receiver is ready; start (or resume) at file `index`, byte `offset`. */

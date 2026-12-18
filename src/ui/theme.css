@@ -185,6 +185,94 @@ body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.6 'Plu
   }
   @keyframes celx-up { from { opacity: 0; transform: translateY(16px) scale(0.96); } to { opacity: 1; transform: none; } }
 
+  /* First connection (src/ui/Connection.tsx, ConnectionStage): violet stage, the same in light and dark. */
+  .stg { --d: 84px; --gap: 92px; --far: 300px; position: fixed; inset: 0; z-index: 70; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 34px; overflow: hidden; pointer-events: none; color: #fff;
+    background: radial-gradient(circle at 50% 44%, #7f60ff 0, #5030da 48%, #32199a 100%); animation: stg-in 0.3s ease-out both, stg-out 0.4s ease-in 3.3s forwards; }
+  .stg-scene { position: relative; width: 0; height: calc(var(--d) * 2.6); }
+  .stg-scene > span, .stg-scene > span > .stg-arm { position: absolute; left: 0; top: 50%; }
+  .stg-orbit { width: var(--w); height: var(--w); margin: calc(var(--w) / -2); border-radius: 50%; border: 1.5px solid rgb(255 255 255 / 0.13); animation: stg-orbit 0.9s cubic-bezier(0.2, 0.8, 0.3, 1) both; }
+  .stg-orbit-1 { --w: calc(var(--gap) * 2); } .stg-orbit-2 { --w: calc(var(--gap) * 3.7); animation-delay: 0.08s; opacity: 0.7; } .stg-orbit-3 { --w: calc(var(--gap) * 5.6); animation-delay: 0.16s; opacity: 0.45; }
+  /* The arm turns and shortens; what it carries turns back by the same angle, so the icons stay upright. */
+  .stg-arm { width: 0; height: 0; transform: rotate(var(--end)) translateX(var(--gap)); animation: stg-arm 1.15s cubic-bezier(0.3, 0.1, 0.2, 1) 0.15s backwards; }
+  .stg-arm-a { --end: 180deg; } .stg-arm-b { --end: 0deg; }
+  .stg-dev { position: absolute; display: grid; place-items: center; width: var(--d); height: var(--d); margin: calc(var(--d) / -2); border-radius: 50%; background: #fff; color: #6c4cf5; box-shadow: 0 12px 30px rgb(25 10 90 / 0.4);
+    transform: rotate(calc(var(--end) * -1)); animation: stg-keep 1.15s cubic-bezier(0.3, 0.1, 0.2, 1) 0.15s backwards; }
+  .stg-dev-me { background: #17142b; color: #fff; }
+  .stg-ghost { animation-fill-mode: both; opacity: 0; animation-name: stg-ghost; }
+  .stg-ghost > span { position: absolute; width: 22px; height: 22px; margin: -11px; border-radius: 50%; background: #17142b; transform: scale(calc(1.15 - var(--n) * 0.26)); }
+  .stg-arm-b.stg-ghost > span { background: #fff; }
+  .stg-beam { width: calc(var(--gap) * 2 - var(--d)); height: 6px; margin: -3px calc(var(--gap) * -1 + var(--d) / 2); border-radius: 6px; background: linear-gradient(90deg, #ddd5ff, #fff); box-shadow: 0 0 22px rgb(255 255 255 / 0.5); animation: stg-beam 0.3s ease-out 1.22s backwards; }
+  .stg-check { display: grid; place-items: center; width: 52px; height: 52px; margin: -26px; border-radius: 50%; background: #22c55e; color: #fff; box-shadow: 0 0 0 6px #4a2bcb; animation: stg-pop 0.5s cubic-bezier(0.34, 1.7, 0.64, 1) 1.45s backwards; }
+  .stg-wave { width: 100px; height: 100px; margin: -50px; border-radius: 50%; border: 3px solid rgb(255 255 255 / 0.7); opacity: 0; animation: stg-wave 1.15s ease-out; }
+  .stg-spark { width: 5px; height: 18px; margin: -9px -2.5px; border-radius: 5px; background: #ddd5ff; opacity: 0; animation: stg-spark 0.75s ease-out 1.5s; }
+  .stg-text { position: relative; z-index: 1; text-align: center; animation: stg-text 0.5s cubic-bezier(0.2, 0.9, 0.3, 1.1) 1.6s backwards; }
+  .stg-title { font-size: 34px; font-weight: 800; letter-spacing: -0.035em; line-height: 1.1; }
+  .stg-name { margin-top: 8px; max-width: 86vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 18px; font-weight: 600; color: #ddd5ff; }
+  @keyframes stg-in { from { opacity: 0; } }
+  @keyframes stg-out { to { opacity: 0; } }
+  @keyframes stg-orbit { from { opacity: 0; transform: scale(0.35); } }
+  @keyframes stg-arm { from { transform: rotate(calc(var(--end) - 250deg)) translateX(var(--far)); } }
+  @keyframes stg-keep { from { transform: rotate(calc(250deg - var(--end))); } }
+  @keyframes stg-ghost { 0% { opacity: 0; transform: rotate(calc(var(--end) - 250deg)) translateX(var(--far)); } 25% { opacity: calc(0.75 - var(--n) * 0.17); } 80% { opacity: calc(0.6 - var(--n) * 0.15); } 100% { opacity: 0; transform: rotate(var(--end)) translateX(var(--gap)); } }
+  @keyframes stg-beam { from { transform: scaleX(0); opacity: 0; } }
+  @keyframes stg-pop { from { transform: scale(0); } }
+  @keyframes stg-wave { 0% { opacity: 0.9; transform: scale(0.5); } 100% { opacity: 0; transform: scale(5.4); } }
+  @keyframes stg-spark { 0% { opacity: 1; transform: rotate(var(--a)) translateY(-40px) scaleY(0.3); } 60% { opacity: 1; } 100% { opacity: 0; transform: rotate(var(--a)) translateY(-135px) scaleY(1); } }
+  @keyframes stg-text { from { opacity: 0; transform: translateY(18px); } }
+  @media (min-width: 1024px) and (min-height: 620px) {
+    .stg { --d: 128px; --gap: 142px; --far: 560px; gap: 48px; }
+    .stg-dev svg { width: 58px; height: 58px; }
+    .stg-check { width: 74px; height: 74px; margin: -37px; box-shadow: 0 0 0 8px #4a2bcb; } .stg-check svg { width: 38px; height: 38px; }
+    .stg-ghost > span { width: 32px; height: 32px; margin: -16px; }
+    .stg-beam { height: 8px; margin-top: -4px; }
+    .stg-title { font-size: 56px; } .stg-name { font-size: 24px; margin-top: 12px; }
+  }
+
+  /* Connected / disconnected (src/ui/Connection.tsx): a dark island at the top, the same in light and dark. */
+  .isl { display: flex; align-items: center; gap: 16px; width: max-content; max-width: min(420px, calc(100vw - 24px)); padding: 12px 22px 12px 14px; overflow: hidden;
+    border-radius: 999px; background: #0b0c0f; color: #fff; border: 1px solid rgb(255 255 255 / 0.14); box-shadow: 0 14px 34px rgb(10 10 25 / 0.32); transform-origin: 50% 0; }
+  .isl-on { animation: isl-open 0.55s cubic-bezier(0.2, 1.15, 0.35, 1) both, isl-close 0.32s ease-in 2.85s forwards; }
+  .isl-off { animation: isl-open 0.55s cubic-bezier(0.2, 1.15, 0.35, 1) both, isl-close 0.32s ease-in 2.25s forwards; }
+  .isl-scene { display: flex; align-items: center; flex-shrink: 0; }
+  .isl-dev { position: relative; display: grid; place-items: center; width: 42px; height: 42px; border-radius: 50%; background: #23252d; transition: none; }
+  .isl-line { position: relative; width: 62px; height: 4px; margin: 0 6px; border-radius: 4px; background: rgb(255 255 255 / 0.16); }
+  .isl-fill { position: absolute; inset: 0; border-radius: inherit; background: #34d399; transform: scaleX(0); transform-origin: 0 50%; }
+  .isl-spark { position: absolute; top: -3px; left: 0; width: 10px; height: 10px; border-radius: 50%; background: #fff; opacity: 0; }
+  .isl-mark { position: absolute; left: 50%; top: 50%; display: grid; place-items: center; width: 26px; height: 26px; margin: -13px 0 0 -13px; border-radius: 50%; background: #10b981; color: #fff; box-shadow: 0 0 0 4px #0b0c0f; transform: scale(0); }
+  .isl-text { min-width: 0; line-height: 1.25; }
+  .isl-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 16px; font-weight: 700; letter-spacing: -0.01em; }
+  .isl-sub { font-size: 14px; font-weight: 600; color: #34d399; }
+  .isl-on .isl-spark { animation: isl-run 0.6s cubic-bezier(0.5, 0, 0.3, 1) 0.4s both; }
+  .isl-on .isl-fill { animation: isl-fill 0.6s cubic-bezier(0.5, 0, 0.3, 1) 0.4s forwards; }
+  .isl-on .isl-dev-b { animation: isl-bump 0.45s ease-out 0.95s; }
+  .isl-on .isl-mark { animation: isl-pop 0.45s cubic-bezier(0.34, 1.6, 0.64, 1) 1.05s forwards; }
+  .isl-on .isl-sub { animation: isl-fade 0.3s ease-out 1.05s both; }
+  .isl-off .isl-fill { background: #9ca3af; transform: scaleX(1); animation: isl-cut 0.4s ease-in 0.45s forwards; }
+  .isl-off .isl-mark { background: #6b7280; animation: isl-pop 0.4s cubic-bezier(0.34, 1.4, 0.64, 1) 0.8s forwards; }
+  .isl-off .isl-dev-b { animation: isl-dim 0.4s ease-out 0.6s forwards; }
+  .isl-off .isl-sub { color: #c3c7cf; }
+  @keyframes isl-open { 0% { opacity: 0; transform: translateY(-26px) scale(0.32, 0.5); } 35% { opacity: 1; } 100% { opacity: 1; transform: none; } }
+  @keyframes isl-close { to { opacity: 0; transform: translateY(-22px) scale(0.5, 0.6); } }
+  @keyframes isl-run { 0% { left: 0; opacity: 0; } 15%, 85% { opacity: 1; } 100% { left: calc(100% - 10px); opacity: 0; } }
+  @keyframes isl-fill { to { transform: scaleX(1); } }
+  @keyframes isl-bump { 40% { transform: scale(1.14); background: #0f766e; } }
+  @keyframes isl-pop { to { transform: scale(1); } }
+  @keyframes isl-fade { from { opacity: 0; } }
+  @keyframes isl-cut { to { transform: scaleX(0); } }
+  @keyframes isl-dim { to { opacity: 0.45; } }
+  /* Large screens get a bigger one. */
+  @media (min-width: 1024px) and (min-height: 620px) {
+    .isl { gap: 24px; max-width: 620px; padding: 18px 36px 18px 20px; }
+    .isl-dev { width: 64px; height: 64px; }
+    .isl-dev svg { width: 32px; height: 32px; }
+    .isl-line { width: 116px; height: 5px; margin: 0 9px; }
+    .isl-spark { top: -4px; width: 13px; height: 13px; }
+    .isl-mark { width: 36px; height: 36px; margin: -18px 0 0 -18px; }
+    .isl-mark svg { width: 21px; height: 21px; }
+    .isl-name { font-size: 23px; letter-spacing: -0.02em; }
+    .isl-sub { font-size: 17px; }
+  }
+
   /* The loading screen grows on large screens, so it doesn't look lost in the middle of a big monitor. */
   @media (min-width: 1024px) and (min-height: 620px) { .loader { transform: scale(1.6); } }
 
@@ -193,5 +281,6 @@ body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.6 'Plu
 
 @media (prefers-reduced-motion: reduce) { .btn::after { display: none; } .hop-mark, .hop-shadow { animation: none; }
   .cel-plane, .cel-trail, .cel-ring, .cel-dot { display: none; } .cel-check, .cel-text { animation: none; transform: none; opacity: 1; }
+  .stg, .stg * { animation: none !important; } .isl, .isl * { animation: none !important; } .isl-mark { transform: none; } .isl-on .isl-fill { transform: none; }
   .celx-plane, .celx-hop, .celx-trail, .celx-ring, .celx-dot, .celx-ray, .celx-glow { display: none; }
   .celx-check, .celx-check svg, .celx-text { animation: none; transform: none; opacity: 1; stroke-dashoffset: 0; } * { transition: none !important; scroll-behavior: auto !important; } }
