@@ -10,6 +10,7 @@ import { DialogProvider } from '../ui/Dialog';
 import { ClientContext, type Client } from '../ui/client';
 import { webHost } from './host';
 import { navigate, takePendingFiles } from './nav';
+import { SaveTray } from './SaveTray';
 import { takeShared } from './shared';
 
 const toasts = new Set<(t: string) => void>();
@@ -35,6 +36,9 @@ const client: Client = {
   },
   openFile(t: Transfer, index: number) {
     engine.openFile(t.id, index, false);
+  },
+  saveAll(t: Transfer) {
+    engine.saveAll(t.id);
   },
 };
 
@@ -245,6 +249,7 @@ export default function WebApp() {
     <ClientContext.Provider value={client}>
       <DialogProvider>
         <Root />
+        <SaveTray />
         <Toaster />
       </DialogProvider>
     </ClientContext.Provider>

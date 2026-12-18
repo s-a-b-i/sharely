@@ -1,5 +1,5 @@
 /**
- * Address of the Hopdrop website, for the extension's QR codes and nearby discovery. Empty: the extension learns it
- * from the first saved device that runs the website (Engine.learnSite).
+ * Address of the Hopdrop website, for the extension's QR codes and nearby discovery. If the site moves, change it here
+ * and in the Android app (DEFAULT_SITE in core/Model.kt).
  */
-export const DEFAULT_SITE = '';
+export const DEFAULT_SITE = 'https://share-ly.netlify.app';

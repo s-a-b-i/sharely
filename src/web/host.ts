@@ -2,18 +2,7 @@
 import type { Host } from '../core/engine';
 import { getStored, removeStored } from '../core/sink';
 import { playSound, soundFor } from '../core/sound';
-
-function download(file: File) {
-  const url = URL.createObjectURL(file);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = file.name;
-  a.rel = 'noopener';
-  document.body.append(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 60_000);
-}
+import { download, isIOS, offer, withdraw } from './save';
 
 export type Toast = (text: string) => void;
 
@@ -29,9 +18,10 @@ export function webHost(toast: Toast, soundsOn: () => boolean): Host {
     },
     async saveFile(_t, _i, file, _path, key) {
       // Kept in the browser's private storage until removed from the list, so it can be saved again.
-      // Saving right away works on desktop and Android; iOS asks first, and the Save button is always there.
+      // Saving right away works on desktop and Android. On iOS the files wait for one tap instead (save.ts).
+      if (isIOS) return { key };
       try {
-        download(file);
+        download(file, file.name);
       } catch {
         /* the Save button still works */
       }
@@ -40,9 +30,11 @@ export function webHost(toast: Toast, soundsOn: () => boolean): Host {
     openFile(t, index) {
       const f = t.files[index];
       if (!f?.saved?.key) return;
-      void getStored(f.saved.key, f.name, f.mime).then((file) => (file ? download(file) : toast('That file is no longer stored here.')));
+      if (isIOS) return offer(t, index);
+      void getStored(f.saved.key, f.name, f.mime).then((file) => (file ? download(file, file.name) : toast('That file is no longer stored here.')));
     },
     forget(t) {
+      withdraw(t);
       for (const f of t.files) if (f.saved?.key) void removeStored(f.saved.key);
     },
     discoveryUrl(s) {
@@ -52,6 +44,7 @@ export function webHost(toast: Toast, soundsOn: () => boolean): Host {
     },
     site: () => (location.protocol === 'https:' ? location.origin : null),
     event(e) {
+      if (isIOS && e.type === 'received') offer(e.transfer);
       const sound = soundFor(e.type);
       if (sound && soundsOn()) playSound(sound);
       let text = '';

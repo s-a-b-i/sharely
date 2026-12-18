@@ -46,9 +46,9 @@ try {
   await pb.goto('about:blank');
   await pb.goto(`${SITE}/?e2e#c=${ca}&k=${key}`);
   if (shots) await Promise.all([pa.waitForSelector('[data-stage]'), pb.waitForSelector('[data-stage]')]);
-  if ((await pa.evaluate(() => window.__hopdrop.getState().me.key)) === key) throw new Error('the key can be used twice');
   await Promise.all([island(pa, 'on'), island(pb, 'on')]);
   log('both sides show Connected');
+  if ((await pa.evaluate(() => window.__hopdrop.getState().me.key)) === key) throw new Error('the key can be used twice');
   if (shots) {
     await sleep(700);
     await Promise.all([pa.screenshot({ path: join(shots, 'conn-desktop-1.png') }), pb.screenshot({ path: join(shots, 'conn-phone-1.png') })]);

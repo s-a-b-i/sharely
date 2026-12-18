@@ -149,7 +149,7 @@ function ActivityRow({ t }: { t: Transfer }) {
                 <FolderOpen size={16} strokeWidth={2} />
               </IconButton>
             ) : (
-              <IconButton label={n > 1 ? 'Save all' : 'Save'} tone="violet" onClick={() => t.files.forEach((_, i) => client.openFile(t, i, false))}>
+              <IconButton label={n > 1 ? 'Save all' : 'Save'} tone="violet" onClick={() => client.saveAll?.(t)}>
                 <Download size={16} strokeWidth={2} />
               </IconButton>
             ))}
@@ -290,7 +290,7 @@ export function MiniTransfer({ t }: { t: Transfer }) {
                 <FolderOpen size={15} strokeWidth={2} />
               </IconButton>
             ) : (
-              <IconButton label={n > 1 ? 'Save all' : 'Save'} tone="violet" className="!h-9 !w-9" onClick={() => t.files.forEach((_, i) => client.openFile(t, i, false))}>
+              <IconButton label={n > 1 ? 'Save all' : 'Save'} tone="violet" className="!h-9 !w-9" onClick={() => client.saveAll?.(t)}>
                 <Download size={15} strokeWidth={2} />
               </IconButton>
             ))}
@@ -325,9 +325,29 @@ export function MiniTransfer({ t }: { t: Transfer }) {
   );
 }
 
+/** Empties the list, after asking. Transfers that are still running stay. */
+function useClearAll() {
+  const client = useClient();
+  const dialog = useDialog();
+  return () =>
+    void dialog
+      .confirm({
+        title: 'Clear all?',
+        message:
+          client.kind === 'web'
+            ? 'This empties the list and frees the space. Received files you have not saved yet are deleted from this browser.'
+            : 'This empties the list. Files in your Downloads folder stay where they are.',
+        confirmLabel: 'Clear all',
+        danger: true,
+      })
+      .then((yes) => {
+        if (yes) void client.call('clearHistory');
+      });
+}
+
 /** The full activity as a table (shown in the pop-up behind "View all"). Live: it reads the state itself. */
 export function ActivityTable() {
-  const client = useClient();
+  const clearAll = useClearAll();
   const state = useEngineState();
   if (!state) return null;
   const list = state.transfers.filter((t) => t.status !== 'requested');
@@ -337,8 +357,8 @@ export function ActivityTable() {
     <div>
       {finished > 0 && (
         <div className="mb-3 flex justify-end">
-          <TextButton className="text-muted" onClick={() => void client.call('clearHistory')}>
-            Clear finished
+          <TextButton className="text-muted" onClick={clearAll}>
+            Clear all
           </TextButton>
         </div>
       )}
@@ -384,11 +404,23 @@ function TodayCard({ transfers }: { transfers: Transfer[] }) {
   );
 }
 
-/** Third column: what arrived and went lately; "View all" opens the full table. */
+/** How many transfers Recent shows on a phone before the rest goes into the stack. */
+const STACK = 3;
+
+/**
+ * Third column: what arrived and went lately; "View all" opens the full table. On a wide screen the column scrolls
+ * inside. On a phone a long list would push everything else away, so it shows the newest few as a stack of cards.
+ */
 export function RecentPanel({ state, className = '', scroll = false }: { state: EngineState; className?: string; scroll?: boolean }) {
   const dialog = useDialog();
+  const clearAll = useClearAll();
+  const finished = state.transfers.some((t) => !isActive(t) && t.status !== 'requested');
   // Outgoing files still moving are shown in the Send panel instead.
   const list = state.transfers.filter((t) => t.status !== 'requested' && !(t.direction === 'out' && t.kind === 'files' && isActive(t)));
+  const stacked = !scroll && list.length > STACK;
+  // Transfers that are running always stay visible, then the newest.
+  const shown = stacked ? [...list.filter(isActive), ...list.filter((t) => !isActive(t))].slice(0, STACK) : list.slice(0, 40);
+  const viewAll = () => void dialog.show({ title: 'Activity', message: 'Everything sent and received on this device.', body: <ActivityTable />, wide: true });
   return (
     <Panel
       icon={<Activity size={22} strokeWidth={2} />}
@@ -398,16 +430,37 @@ export function RecentPanel({ state, className = '', scroll = false }: { state: 
       scroll={scroll}
       action={
         state.transfers.length > 0 ? (
-          <TextButton onClick={() => void dialog.show({ title: 'Activity', message: 'Everything sent and received on this device.', body: <ActivityTable />, wide: true })}>View all</TextButton>
+          <div className="flex shrink-0 items-center gap-4">
+            {finished && (
+              <TextButton className="text-muted" onClick={clearAll}>
+                Clear all
+              </TextButton>
+            )}
+            {!stacked && <TextButton onClick={viewAll}>View all</TextButton>}
+          </div>
         ) : undefined
       }
     >
       {list.length ? (
-        <ul className="space-y-3 pb-1">
-          {list.slice(0, 40).map((t) => (
-            <MiniTransfer key={t.id} t={t} />
-          ))}
-        </ul>
+        <>
+          <ul className={`space-y-3 ${stacked ? '' : 'pb-1'}`}>
+            {shown.map((t) => (
+              <MiniTransfer key={t.id} t={t} />
+            ))}
+          </ul>
+          {stacked && (
+            <div data-stack>
+              {/* The edges of the cards underneath. */}
+              <button type="button" tabIndex={-1} aria-hidden="true" className="stack-edges" onClick={viewAll}>
+                <span />
+                <span />
+              </button>
+              <Button className="mt-4 w-full" onClick={viewAll}>
+                View all {list.length}
+              </Button>
+            </div>
+          )}
+        </>
       ) : (
         <div className="grid place-items-center py-10 text-center">
           <span className="icon-tile mb-3">

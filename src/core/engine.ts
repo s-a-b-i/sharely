@@ -1083,6 +1083,12 @@ export class Engine {
     return code;
   }
 
+  /** Every file of a received transfer (the UI state only lists the first ones of a big folder). */
+  saveAll(id: string) {
+    const t = this.transfers.get(id);
+    t?.files.forEach((_, i) => this.host.openFile(t, i, false));
+  }
+
   openFile(id: string, index: number, show: boolean) {
     const t = this.transfers.get(id);
     if (t) this.host.openFile(t, index, show);
