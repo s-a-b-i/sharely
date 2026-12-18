@@ -73,6 +73,7 @@ export function ThreadScene({ look, me, other, lead = 'arrow', back = false, bro
       let reach = 1;
       if (broken) {
         const cut = t < 0.5 ? 0 : 1 - Math.exp(-6 * (t - 0.5));
+        tip.setAttribute('transform', 'scale(0)');
         const half = (side: number) => Array.from({ length: 16 }, (_, i): [number, number] => {
           const u = i / 15;
           return [side * gap * (1 - u * (1 - cut * 0.62)), cut * look.loop * 0.7 * u * u];
@@ -96,7 +97,6 @@ export function ThreadScene({ look, me, other, lead = 'arrow', back = false, bro
       const knock = pulled > 0 && !broken ? 1 + 0.13 * Math.exp(-6 * pulled) * Math.sin(15 * pulled) : 1;
       a.style.transform = `translate(${-gap}px, 0) scale(${swell(0.04) * (back ? knock : 1)})`;
       b.style.transform = `translate(${gap}px, 0) scale(${swell(0.16) * (back ? 1 : knock)})`;
-      b.style.opacity = broken ? String(1 - 0.55 * clamp((t - 0.5) * 3)) : '1';
       const since = t - (broken ? 0.75 : THREAD.check);
       mark.style.transform = `scale(${since <= 0 ? 0 : 1 - settle(since, 8, 12)})`;
       const bloomed = broken ? 0 : clamp(since / 1.1);
