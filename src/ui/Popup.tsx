@@ -46,7 +46,7 @@ function DeviceRow({ d }: { d: Device }) {
           if (t) void client.call('sendText', d.code, t).then(() => flash('Sent'));
         }
       }}
-      className={`flex items-center gap-3 rounded-xl border p-2.5 transition ${over ? 'border-primary bg-primary-soft' : 'border-line bg-surface'}`}
+      className={`card3d flex items-center gap-3 p-2.5 transition ${over ? '!border-primary !bg-primary-soft' : ''}`}
     >
       <span className="grid h-10 w-10 shrink-0 place-items-center rounded-[10px] border border-line bg-alt text-muted">
         <DeviceIcon platform={d.platform} />
@@ -128,7 +128,7 @@ export function Popup() {
         {active.length > 0 && (
           <section>
             <SectionTitle>Moving now</SectionTitle>
-            <ul className="panel p-3">
+            <ul className="space-y-2.5 pb-1">
               {active.slice(0, 4).map((t) => (
                 <MiniTransfer key={t.id} t={t} />
               ))}
@@ -164,7 +164,7 @@ export function Popup() {
         {recent.length > 0 && (
           <section>
             <SectionTitle>Recent</SectionTitle>
-            <ul className="panel p-3">
+            <ul className="space-y-2.5 pb-1">
               {recent.map((t) => (
                 <MiniTransfer key={t.id} t={t} />
               ))}

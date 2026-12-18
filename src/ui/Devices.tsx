@@ -82,7 +82,7 @@ function CodeBlock({ state, qrOpen = false }: { state: EngineState; qrOpen?: boo
   return (
     <div>
       <div className="flex items-center gap-2">
-        <div className="field flex h-12 min-w-0 flex-1 select-all items-center justify-center !bg-alt font-mono text-[1.3rem] font-semibold tracking-[0.14em]" aria-label="Your device code">
+        <div className="field flex h-12 min-w-0 flex-1 select-all items-center justify-center overflow-hidden whitespace-nowrap !bg-alt !px-2 font-mono text-[clamp(1rem,1.6vw,1.3rem)] font-semibold tracking-[0.1em]" aria-label="Your device code">
           {code}
         </div>
         <CopyButton text={link ?? code} label={link ? 'Copy invite link' : 'Copy code'} className="!h-12 !w-12" />
@@ -200,7 +200,7 @@ function DeviceRow({ d }: { d: Device }) {
   const client = useClient();
   const dialog = useDialog();
   return (
-    <li className="flex items-center gap-3.5 py-3">
+    <li className="card3d flex items-center gap-3.5 p-3.5">
       <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl border border-line bg-alt text-muted">
         <DeviceIcon platform={d.platform} />
       </span>
@@ -255,17 +255,17 @@ function DeviceListBody({ state }: { state: EngineState }) {
   const paired = state.devices.filter((d) => d.paired);
   return (
     <>
-      <ul className="-my-3 divide-y divide-line">
+      <ul className="space-y-3 pb-1">
         {paired.map((d) => (
           <DeviceRow key={d.code} d={d} />
         ))}
       </ul>
       {state.nearby.length > 0 && (
-        <div className="mt-4 border-t border-line pt-4">
+        <div className="card3d mt-4 p-3.5">
           <NearbyList state={state} compact />
         </div>
       )}
-      <div className="mt-4 border-t border-line pt-4">
+      <div className="mt-4">
         {adding ? (
           <>
             <div className="mb-2 text-sm font-semibold text-fg">Code of the other device</div>
@@ -303,10 +303,10 @@ function NewCodeButton() {
   );
 }
 
-/** This device's name, platform, status and code (with copy and QR). */
+/** This device's name, platform, status and code (with copy and QR), in one card. */
 function ThisDeviceBody({ state }: { state: EngineState }) {
   return (
-    <>
+    <div className="card3d p-4">
       <div className="mb-3 flex items-start justify-between gap-2">
         <div className="min-w-0">
           <div className="truncate text-base font-bold text-fg">{state.me.name}</div>
@@ -316,7 +316,7 @@ function ThisDeviceBody({ state }: { state: EngineState }) {
       </div>
       <CodeBlock state={state} />
       {state.me.error && <p className="mt-2 text-xs text-red-600 dark:text-red-400">{state.me.error}</p>}
-    </>
+    </div>
   );
 }
 
@@ -342,7 +342,7 @@ export function DevicesPanel({ state, className = '', scroll = false }: { state:
     <Panel icon={<MonitorSmartphone size={22} strokeWidth={2} />} title="Devices" subtitle="Your devices and this one" className={className} scroll={scroll}>
       <h3 className="mb-3 text-[15px] font-bold text-fg">My devices</h3>
       <DeviceListBody state={state} />
-      <div className="mt-6 border-t border-line pt-6">
+      <div className="mt-6 pb-1">
         <div className="mb-3 flex items-center justify-between gap-2">
           <h3 className="text-[15px] font-bold text-fg">This device</h3>
           <NewCodeButton />

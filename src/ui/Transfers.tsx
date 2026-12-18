@@ -263,7 +263,7 @@ export function MiniTransfer({ t }: { t: Transfer }) {
               : t.error || 'Not sent';
   const failed = t.status === 'failed' || t.status === 'cancelled' || t.status === 'declined';
   return (
-    <li className="py-3 first:pt-0 last:pb-0">
+    <li className="card3d p-3">
       <div className="flex items-center gap-3">
         <span className="grid h-10 w-10 shrink-0 place-items-center rounded-[10px] border border-line bg-alt text-muted">{icon}</span>
         <div className="min-w-0 flex-1">
@@ -378,7 +378,7 @@ export function RecentPanel({ state, className = '', scroll = false }: { state: 
       }
     >
       {list.length ? (
-        <ul className="divide-y divide-line">
+        <ul className="space-y-3 pb-1">
           {list.slice(0, 40).map((t) => (
             <MiniTransfer key={t.id} t={t} />
           ))}

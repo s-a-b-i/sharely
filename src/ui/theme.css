@@ -96,6 +96,11 @@ body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.6 'Plu
   .field::placeholder { color: var(--muted); }
   .field:focus, .field:focus-within { outline: none; border-color: var(--primary); box-shadow: 0 2px 0 var(--primary-edge), 0 0 0 3px var(--primary-soft); }
 
+  /* A raised card for one item (a device, a recent transfer, this device's code): same edge as the buttons. */
+  .card3d { border-radius: 14px; border: 1px solid var(--border-strong); background: var(--surface);
+    box-shadow: 0 3px 0 var(--border-strong), 0 6px 14px rgb(17 24 39 / 0.06); }
+  [data-theme='dark'] .card3d { box-shadow: 0 3px 0 var(--border-strong), 0 6px 14px rgb(0 0 0 / 0.35); }
+
   /* A main area of the app page. */
   .panel { border-radius: 18px; border: 1px solid var(--border); background: var(--surface); box-shadow: var(--shadow); }
   /* Thin scrollbars inside fixed-height columns and pop-ups. */
