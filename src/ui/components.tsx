@@ -15,6 +15,7 @@ export function Panel({
   children,
   className = '',
   tone = 'plain',
+  scroll = false,
 }: {
   icon?: ReactNode;
   title?: ReactNode;
@@ -23,23 +24,26 @@ export function Panel({
   children: ReactNode;
   className?: string;
   tone?: 'plain' | 'attention';
+  /** Fixed-height column: the header stays, the content scrolls inside. */
+  scroll?: boolean;
 }) {
   return (
-    <section className={`panel p-5 sm:p-6 ${tone === 'attention' ? '!border-primary !bg-primary-soft' : ''} ${className}`}>
+    <section className={`panel flex min-w-0 flex-col p-5 sm:p-6 ${tone === 'attention' ? '!border-primary !bg-primary-soft' : ''} ${className}`}>
       {(title || action) && (
-        <div className="mb-5 flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
-          {/* The title block may shrink to 14rem before the action moves to its own line. */}
-          <div className="flex min-w-[14rem] flex-1 items-center gap-3.5">
+        <div className="mb-5 flex shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-3">
+          {/* The title block may shrink to 12rem before the action moves to its own line. */}
+          <div className="flex min-w-[12rem] flex-1 items-center gap-3.5">
             {icon && <span className="icon-tile">{icon}</span>}
             <div className="min-w-0">
               {title && <h2 className="text-[1.4rem] font-extrabold leading-tight tracking-[-0.03em] text-fg">{title}</h2>}
               {subtitle && <p className="mt-1 text-[15px] leading-snug text-muted">{subtitle}</p>}
             </div>
           </div>
-          {action && <div className="shrink-0">{action}</div>}
+          {/* min-w-0 and max-w-full: an action that is wider than the panel wraps instead of pushing it off-screen. */}
+          {action && <div className="min-w-0 max-w-full">{action}</div>}
         </div>
       )}
-      {children}
+      {scroll ? <div className="scroll-area -mx-1 min-h-0 flex-1 overflow-y-auto px-1">{children}</div> : children}
     </section>
   );
 }

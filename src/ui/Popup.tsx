@@ -1,14 +1,13 @@
-import { ArrowDown, ArrowUp, Check, ExternalLink, FileText, FilePlus2, FolderOpen, Link2, Maximize2, X } from 'lucide-react';
+import { FilePlus2, Link2, Maximize2 } from 'lucide-react';
 import { useState } from 'react';
 import { formatCode } from '../core/codes';
-import { formatBytes, formatSpeed, isUrl, timeAgo } from '../core/format';
-import type { Device, Transfer } from '../core/types';
-import { CopyButton, DeviceIcon, deviceLabel, Logo, StatusChip, ThemeToggle } from './bits';
+import type { Device } from '../core/types';
+import { CopyButton, DeviceIcon, deviceLabel, Loader, Logo, StatusChip, ThemeToggle } from './bits';
 import { useClient, useEngineState } from './client';
-import { IconButton, ProgressBar, Status } from './components';
+import { IconButton, Status } from './components';
 import { AddDevice, NearbyList, PairRequests } from './Devices';
 import { itemsFromDrop, textFromDrop } from './files';
-import { Requests, isActive, transferTitle } from './Transfers';
+import { MiniTransfer, Requests, isActive } from './Transfers';
 
 /** The extension's toolbar popup: same design as the website, sized for a 380 px window. */
 
@@ -84,79 +83,13 @@ function DeviceRow({ d }: { d: Device }) {
   );
 }
 
-/** A transfer in two lines, with progress while it moves and the one action that matters. */
-function MiniTransfer({ t }: { t: Transfer }) {
-  const client = useClient();
-  const active = isActive(t);
-  const link = t.kind === 'text' && isUrl(t.text ?? '');
-  const icon = t.kind === 'text' ? link ? <Link2 size={16} strokeWidth={1.9} /> : <FileText size={16} strokeWidth={1.9} /> : t.direction === 'in' ? <ArrowDown size={16} strokeWidth={1.9} /> : <ArrowUp size={16} strokeWidth={1.9} />;
-  const who = t.direction === 'in' ? `from ${t.peerName}` : `to ${t.peerName}`;
-  const line =
-    t.status === 'active'
-      ? `${formatBytes(t.done)} of ${formatBytes(t.total)}${t.speed > 0 ? `, ${formatSpeed(t.speed)}` : ''}`
-      : t.status === 'queued'
-        ? `Waiting for ${t.peerName}`
-        : t.status === 'offered'
-          ? `Waiting for ${t.peerName} to accept`
-          : t.status === 'paused'
-            ? 'Paused'
-            : t.status === 'done'
-              ? `${t.direction === 'in' ? 'Received' : 'Sent'} ${who} ${timeAgo(t.finishedAt ?? t.createdAt)}`
-              : t.error || 'Not sent';
-  const failed = t.status === 'failed' || t.status === 'cancelled' || t.status === 'declined';
-  return (
-    <li className="py-2.5 first:pt-0 last:pb-0">
-      <div className="flex items-center gap-3">
-        <span className="grid h-9 w-9 shrink-0 place-items-center rounded-[10px] border border-line bg-alt text-muted">{icon}</span>
-        <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-1.5">
-            <span className="truncate text-sm font-bold text-fg">{transferTitle(t)}</span>
-            {t.status === 'done' && <Check size={14} strokeWidth={2.6} className="shrink-0 text-emerald-500" />}
-          </div>
-          <div className={`truncate text-[12.5px] ${failed ? 'text-red-600 dark:text-red-400' : 'text-muted'}`}>{line}</div>
-        </div>
-        {active && (
-          <IconButton label="Cancel" className="!h-8 !w-8" onClick={() => void client.call('cancel', t.id)}>
-            <X size={15} strokeWidth={2} />
-          </IconButton>
-        )}
-        {!active && t.kind === 'files' && t.direction === 'in' && t.status === 'done' && (
-          <IconButton label="Show in folder" className="!h-8 !w-8" onClick={() => client.openFile(t, 0, true)}>
-            <FolderOpen size={15} strokeWidth={2} />
-          </IconButton>
-        )}
-        {!active && t.kind === 'text' && t.status === 'done' && (
-          <>
-            <CopyButton text={t.text ?? ''} className="!h-8 !w-8" />
-            {link && (
-              <IconButton label="Open link" className="!h-8 !w-8" onClick={() => window.open(t.text, '_blank', 'noopener')}>
-                <ExternalLink size={15} strokeWidth={2} />
-              </IconButton>
-            )}
-          </>
-        )}
-      </div>
-      {(t.status === 'active' || t.status === 'paused') && t.kind === 'files' && (
-        <div className="ml-12 mt-2">
-          <ProgressBar value={t.total ? t.done / t.total : 0} tone={t.status === 'paused' ? 'muted' : 'violet'} />
-        </div>
-      )}
-      {(t.status === 'queued' || t.status === 'offered') && (
-        <div className="ml-12 mt-2">
-          <ProgressBar value={-1} tone="muted" />
-        </div>
-      )}
-    </li>
-  );
-}
-
 export function Popup() {
   const client = useClient();
   const state = useEngineState();
   if (!state) {
     return (
-      <main className="grid h-48 place-items-center bg-page">
-        <Logo />
+      <main className="grid h-72 place-items-center bg-page">
+        <Loader />
       </main>
     );
   }

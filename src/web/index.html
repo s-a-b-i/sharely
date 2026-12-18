@@ -20,9 +20,28 @@
         if (t === 'dark') document.querySelector('meta[name="theme-color"]').setAttribute('content', '#0e0f12');
       } catch (e) {}
     </script>
+    <style>
+      /* Shown before the JavaScript loads; React replaces it. Matches the in-app loader. */
+      .boot { position: fixed; inset: 0; display: grid; place-items: center; background: #f6f7f9; font-family: system-ui, sans-serif; color: #111827; }
+      [data-theme='dark'] .boot { background: #0e0f12; color: #f3f4f6; }
+      .boot-mark { width: 52px; height: 52px; border-radius: 15px; background: #6c4cf5; box-shadow: 0 3px 0 #4628c7, inset 0 1px 0 rgb(255 255 255 / 0.45); display: grid; place-items: center; animation: boot-hop 0.9s cubic-bezier(0.45, 0, 0.55, 1) infinite; transform-origin: bottom; }
+      .boot-shadow { width: 48px; height: 8px; margin: 8px auto 0; border-radius: 50%; background: currentColor; animation: boot-shadow 0.9s cubic-bezier(0.45, 0, 0.55, 1) infinite; }
+      .boot-name { margin-top: 20px; font-size: 20px; font-weight: 800; letter-spacing: -0.03em; text-align: center; }
+      @keyframes boot-hop { 0%, 100% { transform: translateY(0) scale(1.06, 0.94); } 15%, 85% { transform: translateY(0) scale(1, 1); } 50% { transform: translateY(-26px) scale(0.97, 1.03); } }
+      @keyframes boot-shadow { 0%, 100% { transform: scaleX(1); opacity: 0.35; } 50% { transform: scaleX(0.55); opacity: 0.15; } }
+      @media (prefers-reduced-motion: reduce) { .boot-mark, .boot-shadow { animation: none; } }
+    </style>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <div class="boot" role="status" aria-label="Loading Hopdrop">
+        <div>
+          <div class="boot-mark"><svg width="28" height="28" viewBox="0 0 24 24" fill="#fff" stroke="#fff" stroke-width="2.4" stroke-linejoin="round"><path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z" /></svg></div>
+          <div class="boot-shadow"></div>
+          <div class="boot-name">Hopdrop</div>
+        </div>
+      </div>
+    </div>
     <script type="module" src="/main.tsx"></script>
   </body>
 </html>

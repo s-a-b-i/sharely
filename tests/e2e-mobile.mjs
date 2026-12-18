@@ -67,6 +67,12 @@ try {
   await pa.evaluate((c) => window.__hopdrop.addDevice(c), mb.code);
   await pb.evaluate((c) => window.__hopdrop.addDevice(c), ma.code);
   while (!(await pa.evaluate(() => window.__hopdrop.getState().devices.some((d) => d.online && d.pairedBack)))) await sleep(300);
+  // Several devices with long names: the device buttons in Send must wrap instead of pushing the page sideways
+  // (the bug from the iPhone screenshot: "Jolly Lynx" next to "Chrome on Windows").
+  await pa.evaluate(() => {
+    window.__hopdrop.addDevice('K7QM2XPA', 'Chrome on Windows');
+    window.__hopdrop.addDevice('N3JW8BJ8', 'Edge on Windows Office Laptop');
+  });
   // Long names on purpose: they are what pushes layouts sideways.
   await pb.evaluate((c) => window.__hopdrop.sendText(c, 'https://example.com/a/very/long/link/that/keeps/going/and/going/without/any/spaces/at/all?with=query&and=more'), ma.code);
   await sleep(1500);

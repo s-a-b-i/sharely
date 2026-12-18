@@ -65,21 +65,32 @@ export function AddDevice({ onAdded, autoFocus = false }: { onAdded?: (d: Device
 }
 
 function CodeBlock({ state, qrOpen = false }: { state: EngineState; qrOpen?: boolean }) {
-  const [qr, setQr] = useState(qrOpen);
+  const dialog = useDialog();
   const link = inviteFor(state);
   const code = formatCode(state.me.code);
+  const showQr = () =>
+    void dialog.show({
+      title: 'Scan to connect',
+      message: link ? 'Point a phone camera at this code. It opens Hopdrop there and connects to this device.' : 'Scan it from Hopdrop on the other device.',
+      body: (
+        <div className="flex flex-col items-center gap-4 py-2">
+          <Qr text={link ?? state.me.code} size={220} />
+          <div className="font-mono text-2xl font-semibold tracking-[0.16em] text-fg">{code}</div>
+        </div>
+      ),
+    });
   return (
     <div>
       <div className="flex items-center gap-2">
-        <div className="field flex h-12 flex-1 select-all items-center justify-center !bg-alt font-mono text-[1.35rem] font-semibold tracking-[0.14em]" aria-label="Your device code">
+        <div className="field flex h-12 min-w-0 flex-1 select-all items-center justify-center !bg-alt font-mono text-[1.3rem] font-semibold tracking-[0.14em]" aria-label="Your device code">
           {code}
         </div>
         <CopyButton text={link ?? code} label={link ? 'Copy invite link' : 'Copy code'} className="!h-12 !w-12" />
-        <IconButton label={qr ? 'Hide QR code' : 'Show QR code'} className="!h-12 !w-12" onClick={() => setQr((q) => !q)}>
+        <IconButton label="Show QR code" className="!h-12 !w-12" onClick={showQr}>
           <QrCode size={18} strokeWidth={2} />
         </IconButton>
       </div>
-      {qr && (
+      {qrOpen && (
         <div className="mt-4 flex items-center gap-4">
           <Qr text={link ?? state.me.code} size={128} />
           <Hint className="text-xs">{link ? 'Point a phone camera at this to open Hopdrop there and connect to this device.' : 'Scan it from Hopdrop on the other device.'}</Hint>
@@ -325,22 +336,18 @@ export function ThisDevice({ state }: { state: EngineState }) {
   );
 }
 
-/** Devices and This device in one panel: your devices on the left, this device's code and QR on the right. */
-export function DevicesPanel({ state }: { state: EngineState }) {
+/** Devices and This device in one column: your devices on top, this device's code below. */
+export function DevicesPanel({ state, className = '', scroll = false }: { state: EngineState; className?: string; scroll?: boolean }) {
   return (
-    <Panel icon={<MonitorSmartphone size={22} strokeWidth={2} />} title="Devices" subtitle="Your devices, and the code that connects this one">
-      <div className="grid gap-6 md:grid-cols-2 md:gap-0">
-        <div className="min-w-0 md:pr-6">
-          <h3 className="mb-3 text-[15px] font-bold text-fg">My devices</h3>
-          <DeviceListBody state={state} />
+    <Panel icon={<MonitorSmartphone size={22} strokeWidth={2} />} title="Devices" subtitle="Your devices and this one" className={className} scroll={scroll}>
+      <h3 className="mb-3 text-[15px] font-bold text-fg">My devices</h3>
+      <DeviceListBody state={state} />
+      <div className="mt-6 border-t border-line pt-6">
+        <div className="mb-3 flex items-center justify-between gap-2">
+          <h3 className="text-[15px] font-bold text-fg">This device</h3>
+          <NewCodeButton />
         </div>
-        <div className="min-w-0 border-t border-line pt-6 md:border-l md:border-t-0 md:pl-6 md:pt-0">
-          <div className="mb-3 flex items-center justify-between gap-2">
-            <h3 className="text-[15px] font-bold text-fg">This device</h3>
-            <NewCodeButton />
-          </div>
-          <ThisDeviceBody state={state} />
-        </div>
+        <ThisDeviceBody state={state} />
       </div>
     </Panel>
   );

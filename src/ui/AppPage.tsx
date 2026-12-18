@@ -4,13 +4,29 @@ import { formatCode, normalizeCode } from '../core/codes';
 import { formatBytes } from '../core/format';
 import type { OutItem } from '../core/engine';
 import { useClient, useEngineState } from './client';
-import { Logo, StatusChip, ThemeToggle } from './bits';
+import { Loader, Logo, StatusChip, ThemeToggle } from './bits';
 import { IconButton, Panel, TextButton } from './components';
 import { ConnectFirst, DevicesPanel, PairRequests } from './Devices';
 import { SendPanel } from './Send';
 import { SettingsPanel } from './SettingsPanel';
 import { SharedTray } from './SharedTray';
-import { Requests, TransferList } from './Transfers';
+import { RecentPanel, Requests } from './Transfers';
+
+/** The three columns on wide screens share one fixed height (the visible screen, at least 620px). */
+const COLUMN = 'xl:h-[max(620px,calc(100dvh-9rem))]';
+
+/** True on screens wide enough for the three columns, where each column scrolls inside. */
+function useWide() {
+  const query = '(min-width: 1280px)';
+  const [wide, setWide] = useState(() => matchMedia(query).matches);
+  useEffect(() => {
+    const m = matchMedia(query);
+    const fn = () => setWide(m.matches);
+    m.addEventListener('change', fn);
+    return () => m.removeEventListener('change', fn);
+  }, []);
+  return wide;
+}
 
 /** Sticky header shared by the app and the home page (same height and width as DoItAll). */
 export function SiteHeader({ children, home }: { children?: React.ReactNode; home?: () => void }) {
@@ -45,6 +61,7 @@ export function SiteHeader({ children, home }: { children?: React.ReactNode; hom
 export function AppPage({ invite, shared, initialFiles, initialTo, home }: { invite?: string; shared?: { items: OutItem[]; text: string } | null; initialFiles?: OutItem[]; initialTo?: string; home?: () => void }) {
   const client = useClient();
   const state = useEngineState();
+  const wide = useWide();
   const [view, setView] = useState<'home' | 'settings'>('home');
   const [banner, setBanner] = useState('');
   const [dismissed, setDismissed] = useState<typeof shared>(null);
@@ -91,18 +108,20 @@ export function AppPage({ invite, shared, initialFiles, initialTo, home }: { inv
 
       <main className="wrap py-6 sm:py-8">
         {!state ? (
-          <div className="grid min-h-[60vh] place-items-center text-muted">Starting…</div>
+          <div className="grid min-h-[60vh] place-items-center">
+            <Loader />
+          </div>
         ) : view === 'settings' ? (
           <div className="mx-auto max-w-2xl">
             <h1 className="mb-6 text-[2rem] font-extrabold tracking-[-0.035em]">Settings</h1>
             <SettingsPanel state={state} />
           </div>
         ) : (
-          <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-12">
-            {/* Wide screens: one Devices panel (your devices and this device's code) beside Send, Activity below.
-                Smaller screens: one column in the order Send, Activity, Devices. */}
+          <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)_minmax(0,1fr)]">
+            {/* Wide screens: three columns of the same fixed height (Devices, Send, Recent), each scrolling inside.
+                Smaller screens: one column in the order Send, Recent, Devices, at natural height. */}
             {hasAlerts && (
-              <div className="order-first space-y-3 xl:col-span-12">
+              <div className="order-first space-y-3 xl:col-span-3">
                 {banner && (
                   <Panel className="!p-4">
                     <div className="flex items-center justify-between gap-3">
@@ -118,20 +137,20 @@ export function AppPage({ invite, shared, initialFiles, initialTo, home }: { inv
             )}
             {paired ? (
               <>
-                <div className="order-1 min-w-0 xl:order-2 xl:col-span-5">
-                  <SendPanel state={state} initialFiles={initialFiles} initialTo={initialTo} />
+                <div className="order-1 min-w-0 xl:order-2">
+                  <SendPanel state={state} initialFiles={initialFiles} initialTo={initialTo} className={COLUMN} scroll={wide} />
                 </div>
-                <div className="order-3 min-w-0 xl:order-1 xl:col-span-7">
-                  <DevicesPanel state={state} />
+                <div className="order-3 min-w-0 xl:order-1">
+                  <DevicesPanel state={state} className={COLUMN} scroll={wide} />
                 </div>
-                <div className="order-2 min-w-0 xl:order-3 xl:col-span-12">
-                  <TransferList state={state} />
+                <div className="order-2 min-w-0 xl:order-3">
+                  <RecentPanel state={state} className={COLUMN} scroll={wide} />
                 </div>
               </>
             ) : (
               <>
                 {initialFiles && initialFiles.length > 0 && (
-                  <Panel className="!p-4 xl:col-span-12" tone="attention">
+                  <Panel className="!p-4 xl:col-span-3" tone="attention">
                     <p className="text-[15px] text-fg">
                       <span className="font-bold">
                         {initialFiles.length === 1 ? initialFiles[0]?.file.name : `${initialFiles.length} files`} ({formatBytes(initialFiles.reduce((a, i) => a + i.file.size, 0))})
@@ -142,13 +161,13 @@ export function AppPage({ invite, shared, initialFiles, initialTo, home }: { inv
                 )}
                 <ConnectFirst state={state} />
                 {state.transfers.length > 0 && (
-                  <div className="min-w-0 xl:col-span-12">
-                    <TransferList state={state} />
+                  <div className="min-w-0 xl:col-span-3">
+                    <RecentPanel state={state} />
                   </div>
                 )}
               </>
             )}
-            <p className="order-last flex items-start gap-2 text-[15px] leading-relaxed text-muted xl:col-span-12">
+            <p className="order-last flex items-start gap-2 text-[15px] leading-relaxed text-muted xl:col-span-3">
               <Info size={16} strokeWidth={2} className="mt-0.5 shrink-0" />
               {client.kind === 'extension'
                 ? 'Hopdrop keeps receiving in the background while the browser is open, even with this page closed. Files go straight between your devices.'

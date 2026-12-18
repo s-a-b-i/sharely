@@ -98,7 +98,18 @@ body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.6 'Plu
 
   /* A main area of the app page. */
   .panel { border-radius: 18px; border: 1px solid var(--border); background: var(--surface); box-shadow: var(--shadow); }
+  /* Thin scrollbars inside fixed-height columns and pop-ups. */
+  .scroll-area { scrollbar-width: thin; scrollbar-color: var(--border-strong) transparent; overscroll-behavior: contain; }
+  .scroll-area::-webkit-scrollbar { width: 8px; }
+  .scroll-area::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 8px; }
+
+  /* Loading screen: the mark hops, its shadow squashes as it lands. */
+  .hop-mark { animation: hop 0.9s cubic-bezier(0.45, 0, 0.55, 1) infinite; }
+  .hop-shadow { animation: hop-shadow 0.9s cubic-bezier(0.45, 0, 0.55, 1) infinite; }
+  @keyframes hop { 0%, 100% { transform: translateY(0) scale(1.06, 0.94); } 15% { transform: translateY(0) scale(1, 1); } 50% { transform: translateY(-26px) scale(0.97, 1.03); } 85% { transform: translateY(0) scale(1, 1); } }
+  @keyframes hop-shadow { 0%, 100% { transform: scaleX(1); opacity: 0.35; } 50% { transform: scaleX(0.55); opacity: 0.15; } }
+
   .icon-tile { display: grid; place-items: center; width: 48px; height: 48px; border-radius: 14px; background: var(--primary-soft); color: var(--primary); flex-shrink: 0; }
 }
 
-@media (prefers-reduced-motion: reduce) { .btn::after { display: none; } * { transition: none !important; scroll-behavior: auto !important; } }
+@media (prefers-reduced-motion: reduce) { .btn::after { display: none; } .hop-mark, .hop-shadow { animation: none; } * { transition: none !important; scroll-behavior: auto !important; } }

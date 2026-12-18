@@ -1,8 +1,9 @@
-import { Activity, ArrowDown, ArrowUp, Download, ExternalLink, FileText, FolderOpen, Link2, RotateCcw, Trash2, X } from 'lucide-react';
+import { Activity, ArrowDown, ArrowUp, Check, Download, ExternalLink, FileText, FolderOpen, Link2, RotateCcw, Trash2, X } from 'lucide-react';
 import { useState } from 'react';
 import { formatBytes, formatEta, formatSpeed, isUrl, timeAgo } from '../core/format';
 import type { EngineState, Transfer } from '../core/types';
-import { useClient } from './client';
+import { useClient, useEngineState } from './client';
+import { useDialog } from './Dialog';
 import { CopyButton } from './bits';
 import { Button, Hint, IconButton, Panel, ProgressBar, Status, TextButton } from './components';
 
@@ -240,34 +241,157 @@ export function Requests({ state }: { state: EngineState }) {
   );
 }
 
-export function TransferList({ state, limit = 24 }: { state: EngineState; limit?: number }) {
+/** A transfer in two lines, with progress while it moves and the one action that matters. Used by Recent and the popup. */
+export function MiniTransfer({ t }: { t: Transfer }) {
   const client = useClient();
+  const active = isActive(t);
+  const link = t.kind === 'text' && isUrl(t.text ?? '');
+  const n = count(t);
+  const icon = t.kind === 'text' ? link ? <Link2 size={16} strokeWidth={1.9} /> : <FileText size={16} strokeWidth={1.9} /> : t.direction === 'in' ? <ArrowDown size={16} strokeWidth={1.9} /> : <ArrowUp size={16} strokeWidth={1.9} />;
+  const who = t.direction === 'in' ? `from ${t.peerName}` : `to ${t.peerName}`;
+  const line =
+    t.status === 'active'
+      ? `${formatBytes(t.done)} of ${formatBytes(t.total)}${t.speed > 0 ? `, ${formatSpeed(t.speed)}` : ''}`
+      : t.status === 'queued'
+        ? `Waiting for ${t.peerName}`
+        : t.status === 'offered'
+          ? `Waiting for ${t.peerName} to accept`
+          : t.status === 'paused'
+            ? 'Paused until the connection is back'
+            : t.status === 'done'
+              ? `${t.direction === 'in' ? 'Received' : 'Sent'} ${who} ${timeAgo(t.finishedAt ?? t.createdAt)}`
+              : t.error || 'Not sent';
+  const failed = t.status === 'failed' || t.status === 'cancelled' || t.status === 'declined';
+  return (
+    <li className="py-3 first:pt-0 last:pb-0">
+      <div className="flex items-center gap-3">
+        <span className="grid h-10 w-10 shrink-0 place-items-center rounded-[10px] border border-line bg-alt text-muted">{icon}</span>
+        <div className="min-w-0 flex-1">
+          <div className="flex min-w-0 items-center gap-1.5">
+            <span className="truncate text-[15px] font-bold text-fg" title={transferTitle(t)}>
+              {transferTitle(t)}
+            </span>
+            {t.status === 'done' && <Check size={15} strokeWidth={2.6} className="shrink-0 text-emerald-500" />}
+          </div>
+          <div className={`truncate text-[13.5px] ${failed ? 'text-red-600 dark:text-red-400' : 'text-muted'}`}>
+            {line}
+            {t.kind === 'files' && t.status === 'done' ? `, ${formatBytes(t.total)}` : ''}
+          </div>
+        </div>
+        <div className="flex shrink-0 items-center gap-1.5">
+          {active && (
+            <IconButton label="Cancel" className="!h-9 !w-9" onClick={() => void client.call('cancel', t.id)}>
+              <X size={15} strokeWidth={2} />
+            </IconButton>
+          )}
+          {!active && t.kind === 'files' && t.direction === 'in' && t.status === 'done' &&
+            (client.kind === 'extension' ? (
+              <IconButton label="Show in folder" className="!h-9 !w-9" onClick={() => client.openFile(t, 0, true)}>
+                <FolderOpen size={15} strokeWidth={2} />
+              </IconButton>
+            ) : (
+              <IconButton label={n > 1 ? 'Save all' : 'Save'} tone="violet" className="!h-9 !w-9" onClick={() => t.files.forEach((_, i) => client.openFile(t, i, false))}>
+                <Download size={15} strokeWidth={2} />
+              </IconButton>
+            ))}
+          {!active && t.kind === 'text' && t.status === 'done' && (
+            <>
+              <CopyButton text={t.text ?? ''} className="!h-9 !w-9" />
+              {link && (
+                <IconButton label="Open link" className="!h-9 !w-9" onClick={() => window.open(t.text, '_blank', 'noopener')}>
+                  <ExternalLink size={15} strokeWidth={2} />
+                </IconButton>
+              )}
+            </>
+          )}
+          {!active && t.direction === 'out' && failed && (
+            <IconButton label="Try again" className="!h-9 !w-9" onClick={() => void client.call('retry', t.id)}>
+              <RotateCcw size={15} strokeWidth={2} />
+            </IconButton>
+          )}
+        </div>
+      </div>
+      {(t.status === 'active' || t.status === 'paused') && t.kind === 'files' && (
+        <div className="ml-[52px] mt-2">
+          <ProgressBar value={t.total ? t.done / t.total : 0} tone={t.status === 'paused' ? 'muted' : 'violet'} />
+        </div>
+      )}
+      {(t.status === 'queued' || t.status === 'offered') && (
+        <div className="ml-[52px] mt-2">
+          <ProgressBar value={-1} tone="muted" />
+        </div>
+      )}
+    </li>
+  );
+}
+
+/** The full activity as a table (shown in the pop-up behind "View all"). Live: it reads the state itself. */
+export function ActivityTable() {
+  const client = useClient();
+  const state = useEngineState();
+  if (!state) return null;
+  const list = state.transfers.filter((t) => t.status !== 'requested');
+  const finished = list.filter((t) => !isActive(t)).length;
+  if (!list.length) return <Hint>Nothing yet. What you send or receive appears here.</Hint>;
+  return (
+    <div>
+      {finished > 0 && (
+        <div className="mb-3 flex justify-end">
+          <TextButton className="text-muted" onClick={() => void client.call('clearHistory')}>
+            Clear finished
+          </TextButton>
+        </div>
+      )}
+      <div className={`mb-1 hidden border-b border-line pb-3 text-[13.5px] font-semibold text-muted ${COLS}`} aria-hidden="true">
+        <div className="pl-14">Item</div>
+        <div>Device</div>
+        <div>Status</div>
+        <div>Size</div>
+        <div>When</div>
+        <div className="text-right">Actions</div>
+      </div>
+      <ul className="divide-y divide-line">
+        {list.slice(0, 200).map((t) => (
+          <ActivityRow key={t.id} t={t} />
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/** Third column: what arrived and went lately; "View all" opens the full table. */
+export function RecentPanel({ state, className = '', scroll = false }: { state: EngineState; className?: string; scroll?: boolean }) {
+  const dialog = useDialog();
   // Outgoing files still moving are shown in the Send panel instead.
   const list = state.transfers.filter((t) => t.status !== 'requested' && !(t.direction === 'out' && t.kind === 'files' && isActive(t)));
-  const shown = list.slice(0, limit);
-  const finished = list.filter((t) => !isActive(t)).length;
   return (
-    <Panel icon={<Activity size={22} strokeWidth={2} />} title="Activity" subtitle="Files, links and text you send or receive" action={finished > 0 ? <TextButton className="text-muted" onClick={() => void client.call('clearHistory')}>Clear finished</TextButton> : undefined}>
-      {shown.length ? (
-        <>
-          <div className={`mb-1 hidden border-b border-line pb-3 text-[13.5px] font-semibold text-muted ${COLS}`} aria-hidden="true">
-            <div className="pl-14">Item</div>
-            <div>Device</div>
-            <div>Status</div>
-            <div>Size</div>
-            <div>When</div>
-            <div className="text-right">Actions</div>
-          </div>
-          <ul className="divide-y divide-line">
-            {shown.map((t) => (
-              <ActivityRow key={t.id} t={t} />
-            ))}
-          </ul>
-        </>
+    <Panel
+      icon={<Activity size={22} strokeWidth={2} />}
+      title="Recent"
+      subtitle="Sent and received"
+      className={className}
+      scroll={scroll}
+      action={
+        state.transfers.length > 0 ? (
+          <TextButton onClick={() => void dialog.show({ title: 'Activity', message: 'Everything sent and received on this device.', body: <ActivityTable />, wide: true })}>View all</TextButton>
+        ) : undefined
+      }
+    >
+      {list.length ? (
+        <ul className="divide-y divide-line">
+          {list.slice(0, 40).map((t) => (
+            <MiniTransfer key={t.id} t={t} />
+          ))}
+        </ul>
       ) : (
-        <Hint>Nothing yet. What you send or receive appears here.</Hint>
+        <div className="grid place-items-center py-10 text-center">
+          <span className="icon-tile mb-3">
+            <Activity size={22} strokeWidth={2} />
+          </span>
+          <div className="text-[15px] font-semibold text-fg">Nothing yet</div>
+          <Hint className="mt-1 max-w-[16rem]">Files, links and text you send or receive show up here.</Hint>
+        </div>
       )}
-      {list.length > limit && <Hint className="mt-3 text-xs">{list.length - limit} older items are not shown.</Hint>}
     </Panel>
   );
 }

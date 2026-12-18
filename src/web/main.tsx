@@ -1,5 +1,6 @@
 import { lazy, StrictMode, Suspense } from 'react';
 import { createRoot } from 'react-dom/client';
+import { Loader } from '../ui/bits';
 import { Landing } from './landing';
 import { useRoute } from './nav';
 import '../ui/theme.css';
@@ -14,7 +15,13 @@ function Router() {
   const route = useRoute();
   if (route === 'app')
     return (
-      <Suspense fallback={<div className="min-h-screen bg-alt dark:bg-page" />}>
+      <Suspense
+        fallback={
+          <div className="grid min-h-screen place-items-center bg-alt dark:bg-page">
+            <Loader />
+          </div>
+        }
+      >
         <WebApp />
       </Suspense>
     );

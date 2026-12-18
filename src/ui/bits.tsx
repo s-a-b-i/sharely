@@ -15,6 +15,22 @@ export function Mark({ size = 30 }: { size?: number }) {
   );
 }
 
+/** Loading screen: the mark hops while Hopdrop starts. */
+export function Loader({ text = 'Starting Hopdrop' }: { text?: string }) {
+  return (
+    <div className="flex flex-col items-center" role="status" aria-live="polite">
+      <div className="relative flex h-24 w-20 flex-col items-center justify-end">
+        <span className="hop-mark relative z-10 origin-bottom">
+          <Mark size={52} />
+        </span>
+        <span className="hop-shadow mt-2 h-2 w-12 rounded-[50%] bg-fg" aria-hidden="true" />
+      </div>
+      <div className="mt-5 text-xl font-extrabold tracking-[-0.03em] text-fg">Hopdrop</div>
+      <div className="mt-1 text-[15px] text-muted">{text}…</div>
+    </div>
+  );
+}
+
 export function Logo({ size = 'sm' }: { size?: 'sm' | 'lg' }) {
   return (
     <span className="inline-flex items-center gap-2.5">

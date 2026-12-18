@@ -152,7 +152,7 @@ function Outgoing({ t, files }: { t: Transfer; files?: OutItem[] }) {
   );
 }
 
-export function SendPanel({ state, initialTo, initialFiles }: { state: EngineState; initialTo?: string; initialFiles?: OutItem[] }) {
+export function SendPanel({ state, initialTo, initialFiles, className = '', scroll = false }: { state: EngineState; initialTo?: string; initialFiles?: OutItem[]; className?: string; scroll?: boolean }) {
   const client = useClient();
   const targets = state.devices.filter((d) => d.paired || d.online);
   const [to, setTo] = useState<string>(initialTo ?? '');
@@ -252,7 +252,7 @@ export function SendPanel({ state, initialTo, initialFiles }: { state: EngineSta
     ) : undefined;
 
   return (
-    <Panel icon={<SendIcon size={22} strokeWidth={2} />} title="Send" subtitle="Share files, folders or a link with your devices" action={devicePicker}>
+    <Panel icon={<SendIcon size={22} strokeWidth={2} />} title="Send" subtitle="Files, folders or a link" action={devicePicker} className={className} scroll={scroll}>
       <div
         onDragOver={(e) => {
           e.preventDefault();
