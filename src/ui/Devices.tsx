@@ -1,4 +1,4 @@
-import { Laptop, Link2, MonitorSmartphone, Pencil, Plus, QrCode, Radar, Trash2 } from 'lucide-react';
+import { ChevronRight, Laptop, Link2, MonitorSmartphone, Pencil, Plus, QrCode, Radar, Trash2, Zap } from 'lucide-react';
 import { useState } from 'react';
 import { formatCode, inviteLink, normalizeCode } from '../core/codes';
 import { DEFAULT_SITE } from '../core/site';
@@ -200,23 +200,24 @@ function DeviceRow({ d }: { d: Device }) {
   const client = useClient();
   const dialog = useDialog();
   return (
-    <li className="card3d flex items-center gap-3.5 p-3.5">
+    <li className="card3d flex items-center gap-3 p-3">
       <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl border border-line bg-alt text-muted">
         <DeviceIcon platform={d.platform} />
       </span>
       <div className="min-w-0 flex-1">
         <div className="truncate text-base font-bold text-fg">{deviceLabel(d)}</div>
-        {d.platform && <div className="truncate text-[13.5px] text-muted">{d.platform}</div>}
-        <div className="truncate">
+        {/* Status and browser on one line keeps the card compact. */}
+        <div className="flex min-w-0 items-center gap-2 [&>span:first-child]:shrink-0">
           {d.online ? (
             <Status tone="ok" dot>
-              {d.pairedBack ? 'Online' : 'Online, has not added you yet'}
+              {d.pairedBack ? 'Online' : 'Online, not added you yet'}
             </Status>
           ) : (
             <Status tone="muted" dot>
-              {d.lastSeen ? `Offline, seen ${timeAgo(d.lastSeen)}` : 'Not seen yet'}
+              {d.lastSeen ? `Seen ${timeAgo(d.lastSeen)}` : 'Not seen yet'}
             </Status>
           )}
+          {d.platform && <span className="min-w-0 truncate text-[13.5px] text-muted">{d.platform}</span>}
         </div>
       </div>
       <div className="flex shrink-0 gap-2">
@@ -265,7 +266,7 @@ function DeviceListBody({ state }: { state: EngineState }) {
           <NearbyList state={state} compact />
         </div>
       )}
-      <div className="mt-4">
+      <div className="mt-3">
         {adding ? (
           <>
             <div className="mb-2 text-sm font-semibold text-fg">Code of the other device</div>
@@ -336,18 +337,63 @@ export function ThisDevice({ state }: { state: EngineState }) {
   );
 }
 
+const TIPS_WEB = [
+  'Devices on the same Wi-Fi appear under Nearby. No code needed.',
+  'Drop a whole folder; it arrives with its subfolders.',
+  'Paste a link in Send to open it on your other device.',
+  'On a phone, add Hopdrop to your home screen.',
+  'A dropped connection picks up where it stopped.',
+];
+const TIPS_EXTENSION = [
+  'Drop files on a device in the toolbar popup to send them.',
+  'Right-click an image, link or text and choose Send to device.',
+  'Files keep arriving in the background, even with this page closed.',
+  'Devices on the same Wi-Fi appear under Nearby. No code needed.',
+  'A dropped connection picks up where it stopped.',
+];
+
+/** A small rotating tip at the bottom of the Devices column. */
+function TipCard({ host }: { host: 'web' | 'extension' }) {
+  const tips = host === 'extension' ? TIPS_EXTENSION : TIPS_WEB;
+  const [i, setI] = useState(0);
+  return (
+    <div className="card3d mt-5 flex items-center gap-3 !border-primary/30 !bg-primary-soft p-3.5">
+      <span className="grid h-9 w-9 shrink-0 place-items-center rounded-[10px] bg-surface text-primary">
+        <Zap size={18} strokeWidth={2.2} fill="currentColor" />
+      </span>
+      <div className="min-w-0 flex-1">
+        <div className="text-[15px] font-bold text-fg">Tip</div>
+        <p className="mt-0.5 text-[13.5px] leading-snug text-muted">{tips[i % tips.length]}</p>
+      </div>
+      <button
+        type="button"
+        aria-label="Next tip"
+        title="Next tip"
+        onClick={() => setI((n) => n + 1)}
+        className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-primary hover:bg-surface"
+      >
+        <ChevronRight size={18} strokeWidth={2.2} />
+      </button>
+    </div>
+  );
+}
+
 /** Devices and This device in one column: your devices on top, this device's code below. */
 export function DevicesPanel({ state, className = '', scroll = false }: { state: EngineState; className?: string; scroll?: boolean }) {
   return (
     <Panel icon={<MonitorSmartphone size={22} strokeWidth={2} />} title="Devices" subtitle="Your devices and this one" className={className} scroll={scroll}>
       <h3 className="mb-3 text-[15px] font-bold text-fg">My devices</h3>
       <DeviceListBody state={state} />
-      <div className="mt-6 pb-1">
-        <div className="mb-3 flex items-center justify-between gap-2">
+      <div className="mt-5 pb-1">
+        <div className="mb-2.5 flex items-center justify-between gap-2">
           <h3 className="text-[15px] font-bold text-fg">This device</h3>
           <NewCodeButton />
         </div>
         <ThisDeviceBody state={state} />
+      </div>
+      {/* Fills the space at the bottom of the column with something useful. */}
+      <div className="mt-auto pb-1">
+        <TipCard host={state.host} />
       </div>
     </Panel>
   );

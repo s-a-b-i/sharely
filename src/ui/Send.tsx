@@ -237,12 +237,12 @@ export function SendPanel({ state, initialTo, initialFiles, className = '', scro
               role="radio"
               aria-checked={on}
               onClick={() => setTo(d.code)}
-              className={`flex h-10 items-center gap-2 rounded-[10px] border px-3.5 text-sm font-semibold transition active:translate-y-[2px] active:shadow-none ${FOCUS} ${on ? 'border-primary bg-primary-soft text-fg shadow-[0_2px_0_var(--primary-edge)]' : 'border-line-strong bg-surface text-muted shadow-[0_2px_0_var(--border-strong)] hover:bg-alt hover:text-fg'}`}
+              className={`flex h-11 items-center gap-2 rounded-[12px] border px-3.5 text-sm font-semibold transition active:translate-y-[3px] active:shadow-none ${FOCUS} ${on ? 'border-[var(--primary-edge)] bg-primary text-white shadow-[0_3px_0_var(--primary-edge),0_6px_14px_rgb(108_76_245/0.25)]' : 'border-line-strong bg-surface text-fg shadow-[0_3px_0_var(--border-strong),0_6px_14px_rgb(17_24_39/0.06)] hover:bg-alt'}`}
             >
               <DeviceIcon platform={d.platform} size={16} />
               <span>{deviceLabel(d)}</span>
-              <span className={`inline-flex items-center gap-1 text-xs font-semibold ${d.online ? 'text-emerald-600 dark:text-emerald-400' : 'text-muted'}`}>
-                <span aria-hidden="true" className={`h-1.5 w-1.5 rounded-full ${d.online ? 'bg-emerald-500' : 'bg-line-strong'}`} />
+              <span className={`inline-flex items-center gap-1 text-xs font-semibold ${on ? 'text-white/85' : d.online ? 'text-emerald-600 dark:text-emerald-400' : 'text-muted'}`}>
+                <span aria-hidden="true" className={`h-1.5 w-1.5 rounded-full ${d.online ? (on ? 'bg-white' : 'bg-emerald-500') : on ? 'bg-white/50' : 'bg-line-strong'}`} />
                 {d.online ? 'Online' : 'Offline'}
               </span>
             </button>
@@ -269,7 +269,7 @@ export function SendPanel({ state, initialTo, initialFiles, className = '', scro
             if (t) setText(t);
           }
         }}
-        className={`rounded-2xl border-2 border-dashed transition ${over ? 'border-primary bg-primary-soft' : 'border-line-strong bg-alt'} ${staged.length ? 'p-4 sm:p-5' : 'flex min-h-[300px] flex-col items-center justify-center px-5 py-10 text-center'}`}
+        className={`rounded-2xl border-2 border-dashed transition ${over ? 'border-primary bg-primary-soft' : 'border-line-strong bg-alt'} ${staged.length ? 'p-4 sm:p-5' : 'flex min-h-[300px] flex-1 flex-col items-center justify-center px-5 py-10 text-center'}`}
       >
         {picking && !staged.length ? (
           <div className="flex flex-col items-center" role="status">
@@ -385,7 +385,7 @@ export function SendPanel({ state, initialTo, initialFiles, className = '', scro
       )}
 
       <form
-        className="mt-5 flex items-stretch gap-3"
+        className="mt-auto flex items-stretch gap-3 pt-5"
         onSubmit={(e) => {
           e.preventDefault();
           void sendText();

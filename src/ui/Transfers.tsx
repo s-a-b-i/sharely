@@ -359,6 +359,31 @@ export function ActivityTable() {
   );
 }
 
+/** Today's numbers from the real history: files sent, files received, data moved. */
+function TodayCard({ transfers }: { transfers: Transfer[] }) {
+  const start = new Date();
+  start.setHours(0, 0, 0, 0);
+  const today = transfers.filter((t) => t.status === 'done' && (t.finishedAt ?? t.createdAt) >= start.getTime());
+  const files = (dir: 'in' | 'out') => today.filter((t) => t.direction === dir).reduce((a, t) => a + (t.kind === 'files' ? count(t) : 1), 0);
+  const bytes = today.reduce((a, t) => a + t.total, 0);
+  const cell = (label: string, value: string) => (
+    <div className="min-w-0 px-2 text-center">
+      <div className="truncate text-xl font-extrabold tracking-[-0.02em] text-fg tabular-nums">{value}</div>
+      <div className="text-[13px] text-muted">{label}</div>
+    </div>
+  );
+  return (
+    <div className="card3d mt-6 p-4">
+      <div className="mb-3 text-[15px] font-bold text-fg">Today</div>
+      <div className="grid grid-cols-3 divide-x divide-line">
+        {cell('Sent', String(files('out')))}
+        {cell('Received', String(files('in')))}
+        {cell('Moved', formatBytes(bytes))}
+      </div>
+    </div>
+  );
+}
+
 /** Third column: what arrived and went lately; "View all" opens the full table. */
 export function RecentPanel({ state, className = '', scroll = false }: { state: EngineState; className?: string; scroll?: boolean }) {
   const dialog = useDialog();
@@ -392,6 +417,10 @@ export function RecentPanel({ state, className = '', scroll = false }: { state: 
           <Hint className="mt-1 max-w-[16rem]">Files, links and text you send or receive show up here.</Hint>
         </div>
       )}
+      {/* Fills the space at the bottom of the column with today's numbers. */}
+      <div className="mt-auto pb-1">
+        <TodayCard transfers={state.transfers} />
+      </div>
     </Panel>
   );
 }

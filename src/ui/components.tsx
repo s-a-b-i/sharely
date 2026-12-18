@@ -43,7 +43,15 @@ export function Panel({
           {action && <div className="min-w-0 max-w-full">{action}</div>}
         </div>
       )}
-      {scroll ? <div className="scroll-area -mx-1 min-h-0 flex-1 overflow-y-auto px-1">{children}</div> : children}
+      {/* Inside a fixed-height column the content is a flex column at least as tall as the space, so a card can
+          sit at the bottom (mt-auto) instead of leaving an empty white area. */}
+      {scroll ? (
+        <div className="scroll-area -mx-1 min-h-0 flex-1 overflow-y-auto px-1">
+          <div className="flex min-h-full flex-col">{children}</div>
+        </div>
+      ) : (
+        children
+      )}
     </section>
   );
 }
