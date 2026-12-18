@@ -3,7 +3,7 @@
   "name": "Hopdrop: Send Files Between Devices",
   "short_name": "Hopdrop",
   "version": "1.0.0",
-  "description": "Send files of any size, folders, links and text straight between your computers and phones. Peer to peer, encrypted.",
+  "description": "Send files of any size, folders, links and text straight between your computers and phones, encrypted on the way.",
   "minimum_chrome_version": "116",
   "icons": {
     "16": "icons/16.png",

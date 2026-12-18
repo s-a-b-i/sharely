@@ -74,7 +74,7 @@ export function StatusChip({ me }: { me: Me }) {
   }[me.status];
   return (
     <span title={me.error || undefined}>
-      <Status tone={map.tone} dot>
+      <Status tone={map.tone}>
         {map.text}
       </Status>
     </span>

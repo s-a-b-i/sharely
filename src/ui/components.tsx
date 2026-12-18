@@ -6,9 +6,8 @@ export const FOCUS = 'focus-visible:outline focus-visible:outline-2 focus-visibl
 /** Kept for the landing page: pressed state for link-buttons. */
 export const PRESS = '';
 
-/** A main area of the page: icon tile, title, one-line subtitle, optional action on the right. */
+/** A main area of the page: title, one-line subtitle, optional action on the right. */
 export function Panel({
-  icon,
   title,
   subtitle,
   action,
@@ -17,7 +16,6 @@ export function Panel({
   tone = 'plain',
   scroll = false,
 }: {
-  icon?: ReactNode;
   title?: ReactNode;
   subtitle?: ReactNode;
   action?: ReactNode;
@@ -31,9 +29,8 @@ export function Panel({
     <section className={`panel flex min-w-0 flex-col p-5 sm:p-6 ${tone === 'attention' ? '!border-primary !bg-primary-soft' : ''} ${className}`}>
       {(title || action) && (
         <div className="mb-5 flex shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-3">
-          {/* The title block may shrink to 12rem before the action moves to its own line. */}
-          <div className="flex min-w-[12rem] flex-1 items-center gap-3.5">
-            {icon && <span className="icon-tile">{icon}</span>}
+          {/* The title block may shrink to 8rem before the action moves to its own line. */}
+          <div className="flex min-w-[8rem] flex-1 items-center gap-3.5">
             <div className="min-w-0">
               {title && <h2 className="text-[1.4rem] font-extrabold leading-tight tracking-[-0.03em] text-fg">{title}</h2>}
               {subtitle && <p className="mt-1 text-[15px] leading-snug text-muted">{subtitle}</p>}
@@ -143,12 +140,10 @@ export function ProgressBar({ value, tone = 'violet', className = '' }: { value:
 }
 
 /** Status as coloured text: green for good, red for a problem, grey otherwise. */
-export function Status({ tone, children, dot = false }: { tone: 'ok' | 'bad' | 'muted'; children: ReactNode; dot?: boolean }) {
+export function Status({ tone, children }: { tone: 'ok' | 'bad' | 'muted'; children: ReactNode }) {
   const color = tone === 'ok' ? 'text-emerald-600 dark:text-emerald-400' : tone === 'bad' ? 'text-red-600 dark:text-red-400' : 'text-muted';
-  const dotColor = tone === 'ok' ? 'bg-emerald-500' : tone === 'bad' ? 'bg-red-500' : 'bg-line-strong';
   return (
     <span className={`inline-flex min-w-0 items-center gap-1.5 text-sm font-semibold ${color}`}>
-      {dot && <span aria-hidden="true" className={`h-2 w-2 rounded-full ${dotColor}`} />}
       {children}
     </span>
   );

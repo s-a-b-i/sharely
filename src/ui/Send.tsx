@@ -1,4 +1,4 @@
-import { Check, File as FileIcon, FilePlus2, FileText, Film, FolderUp, Image as ImageIcon, Link2, Loader2, Plus, Send as SendIcon, X } from 'lucide-react';
+import { Check, File as FileIcon, FilePlus2, FolderUp, Link2, Loader2, Plus, Send as SendIcon, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { OutItem } from '../core/engine';
 import { formatBytes, formatEta, formatSpeed } from '../core/format';
@@ -13,25 +13,6 @@ const IOS = typeof navigator !== 'undefined' && (/iPhone|iPad|iPod/.test(navigat
 const keyOf = (i: OutItem) => `${i.dir}/${i.file.name}|${i.file.size}|${i.file.lastModified}`;
 const ext = (name: string) => (/\.([a-z0-9]{1,5})$/i.exec(name)?.[1] ?? '').toUpperCase();
 const ACTIVE = ['queued', 'offered', 'active', 'paused'];
-
-/** Three file cards (photo, video, document) above the drop text, like the DoItAll drop area. */
-function DropArt({ over }: { over: boolean }) {
-  const card = 'absolute top-3 grid h-[84px] w-[66px] place-items-center rounded-[10px] border border-line bg-surface';
-  const shadow = { boxShadow: '0 2px 0 var(--border-strong), 0 8px 18px rgb(17 24 39 / 0.08)' };
-  return (
-    <div className="relative mb-5 h-[108px] w-[150px]" aria-hidden="true">
-      <span className={`${card} left-0 -rotate-[8deg] text-emerald-500`} style={shadow}>
-        <ImageIcon size={24} strokeWidth={1.8} />
-      </span>
-      <span className={`${card} right-0 rotate-[8deg] text-rose-500`} style={shadow}>
-        <FileText size={24} strokeWidth={1.8} />
-      </span>
-      <span className={`${card} left-[42px] !top-0 z-10 text-primary transition-transform ${over ? '-translate-y-1.5' : ''}`} style={shadow}>
-        <Film size={24} strokeWidth={1.8} />
-      </span>
-    </div>
-  );
-}
 
 /** Square preview: the picture or the video's first frame; the file type for anything else. */
 function Preview({ file, name, type }: { file?: File; name: string; type: string }) {
@@ -237,12 +218,11 @@ export function SendPanel({ state, initialTo, initialFiles, className = '', scro
               role="radio"
               aria-checked={on}
               onClick={() => setTo(d.code)}
-              className={`flex h-11 items-center gap-2 rounded-[12px] border px-3.5 text-sm font-semibold transition active:translate-y-[3px] active:shadow-none ${FOCUS} ${on ? 'border-[var(--primary-edge)] bg-primary text-white shadow-[0_3px_0_var(--primary-edge),0_6px_14px_rgb(108_76_245/0.25)]' : 'border-line-strong bg-surface text-fg shadow-[0_3px_0_var(--border-strong),0_6px_14px_rgb(17_24_39/0.06)] hover:bg-alt'}`}
+              className={`flex h-11 items-center gap-2 rounded-[12px] border px-3.5 text-sm font-semibold transition active:translate-y-[3px] active:shadow-none ${FOCUS} ${on ? 'border-[var(--primary-edge)] bg-primary text-white shadow-[0_3px_0_var(--primary-edge),0_6px_14px_rgb(17_24_39/0.12)]' : 'border-line-strong bg-surface text-fg shadow-[0_3px_0_var(--border-strong),0_6px_14px_rgb(17_24_39/0.06)] hover:bg-alt'}`}
             >
               <DeviceIcon platform={d.platform} size={16} />
               <span>{deviceLabel(d)}</span>
               <span className={`inline-flex items-center gap-1 text-xs font-semibold ${on ? 'text-white/85' : d.online ? 'text-emerald-600 dark:text-emerald-400' : 'text-muted'}`}>
-                <span aria-hidden="true" className={`h-1.5 w-1.5 rounded-full ${d.online ? (on ? 'bg-white' : 'bg-emerald-500') : on ? 'bg-white/50' : 'bg-line-strong'}`} />
                 {d.online ? 'Online' : 'Offline'}
               </span>
             </button>
@@ -252,7 +232,7 @@ export function SendPanel({ state, initialTo, initialFiles, className = '', scro
     ) : undefined;
 
   return (
-    <Panel icon={<SendIcon size={22} strokeWidth={2} />} title="Send" subtitle="Files, folders or a link" action={devicePicker} className={className} scroll={scroll}>
+    <Panel title="Send" subtitle="Files, folders or a link" action={devicePicker} className={className} scroll={scroll}>
       <div
         onDragOver={(e) => {
           e.preventDefault();
@@ -324,7 +304,6 @@ export function SendPanel({ state, initialTo, initialFiles, className = '', scro
           </>
         ) : (
           <>
-            <DropArt over={over} />
             <div className="text-[1.35rem] font-extrabold tracking-[-0.025em] text-fg">{IOS ? 'Choose photos, videos or any file' : 'Drop files or folders here'}</div>
             <Hint className="mt-1.5">Any type and any size. Files go straight to the other device.</Hint>
             <div className="mt-6 flex flex-wrap justify-center gap-3">

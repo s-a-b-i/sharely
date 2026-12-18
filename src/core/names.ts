@@ -1,11 +1,11 @@
 /**
- * A two-word name for each device, made from its code ("Amber Falcon", "Quiet Otter"), so devices that run the
+ * A two-word name for each device, made from its code ("Amber Falcon", "Rapid Otter"), so devices that run the
  * same browser on the same system still look different. Same code, same name; the user can rename it any time.
  */
 const ADJECTIVES = [
   'Amber', 'Brave', 'Bright', 'Calm', 'Clever', 'Coral', 'Cosmic', 'Crimson', 'Daring', 'Dusty', 'Eager', 'Emerald',
   'Fancy', 'Frosty', 'Gentle', 'Golden', 'Happy', 'Hidden', 'Indigo', 'Jolly', 'Lively', 'Lucky', 'Lunar', 'Mellow',
-  'Misty', 'Noble', 'Olive', 'Polar', 'Proud', 'Quiet', 'Rapid', 'Rosy', 'Royal', 'Rusty', 'Sandy', 'Scarlet',
+  'Misty', 'Noble', 'Olive', 'Polar', 'Proud', 'Quick', 'Rapid', 'Rosy', 'Royal', 'Rusty', 'Sandy', 'Scarlet',
   'Silver', 'Sleepy', 'Snowy', 'Solar', 'Sunny', 'Swift', 'Teal', 'Tiny', 'Velvet', 'Vivid', 'Wild', 'Witty',
 ];
 const ANIMALS = [

@@ -48,10 +48,10 @@ function DeviceRow({ d }: { d: Device }) {
           if (t) void client.call('sendText', d.code, t).then(() => flash('Sent'));
         }
       }}
-      className={`card3d flex items-center gap-3 p-2.5 transition ${over ? '!border-primary !bg-primary-soft' : ''}`}
+      className={`flex items-center gap-3 rounded-lg transition ${over ? 'bg-primary-soft' : ''}`}
     >
-      <span className="grid h-10 w-10 shrink-0 place-items-center rounded-[10px] border border-line bg-alt text-muted">
-        <DeviceIcon platform={d.platform} />
+      <span className="shrink-0 text-muted">
+        <DeviceIcon platform={d.platform} size={21} />
       </span>
       <div className="min-w-0 flex-1">
         <div className="truncate text-[15px] font-bold text-fg">{deviceLabel(d)}</div>
@@ -62,7 +62,7 @@ function DeviceRow({ d }: { d: Device }) {
           ) : over ? (
             <Status tone="muted">Drop to send</Status>
           ) : (
-            <Status tone={d.online ? 'ok' : 'muted'} dot>
+            <Status tone={d.online ? 'ok' : 'muted'}>
               {d.online ? 'Online' : 'Offline'}
             </Status>
           )}
@@ -130,7 +130,7 @@ export function Popup() {
         {active.length > 0 && (
           <section>
             <SectionTitle>Moving now</SectionTitle>
-            <ul className="space-y-2.5 pb-1">
+            <ul className="rows">
               {active.slice(0, 4).map((t) => (
                 <MiniTransfer key={t.id} t={t} />
               ))}
@@ -142,7 +142,7 @@ export function Popup() {
           <SectionTitle>Send to</SectionTitle>
           {devices.length ? (
             <>
-              <ul className="space-y-2">
+              <ul className="rows">
                 {devices.map((d) => (
                   <DeviceRow key={d.code} d={d} />
                 ))}
@@ -150,7 +150,7 @@ export function Popup() {
               <p className="mt-2 text-[12.5px] text-muted">Drop files on a device to send them.</p>
             </>
           ) : (
-            <div className="panel p-3.5">
+            <div>
               <p className="mb-3 text-sm text-muted">Open Hopdrop on your other computer or phone and type its code here.</p>
               <AddDevice autoFocus />
             </div>
@@ -158,7 +158,7 @@ export function Popup() {
         </section>
 
         {state.nearby.length > 0 && (
-          <section className="panel p-3.5">
+          <section>
             <NearbyList state={state} compact />
           </section>
         )}
@@ -166,7 +166,7 @@ export function Popup() {
         {recent.length > 0 && (
           <section>
             <SectionTitle>Recent</SectionTitle>
-            <ul className="space-y-2.5 pb-1">
+            <ul className="rows">
               {recent.map((t) => (
                 <MiniTransfer key={t.id} t={t} />
               ))}

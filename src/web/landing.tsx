@@ -1,4 +1,4 @@
-import { ChevronDown, FilePlus2, FileText, Film, Image as ImageIcon } from 'lucide-react';
+import { ChevronDown, FilePlus2 } from 'lucide-react';
 import { useRef, useState, type ReactNode } from 'react';
 import { itemsFromDrop, itemsFromInput } from '../ui/files';
 import { navigate, setPendingFiles } from './nav';
@@ -21,8 +21,6 @@ function HeroDrop() {
     setPendingFiles(items);
     navigate('/app');
   };
-  const card = 'absolute top-3 grid h-[86px] w-[68px] place-items-center rounded-[10px] border border-line bg-surface';
-  const shadow = { boxShadow: '0 2px 0 var(--border-strong), 0 8px 18px rgb(17 24 39 / 0.08)' };
   return (
     <div
       onDragOver={(e) => {
@@ -37,19 +35,8 @@ function HeroDrop() {
       }}
       className={`flex min-h-[340px] flex-col items-center justify-center gap-2.5 rounded-[18px] border-2 border-dashed px-7 py-9 text-center transition-colors lg:min-h-[440px] ${over ? 'border-primary bg-primary-soft' : 'border-line-strong bg-alt'}`}
     >
-      <div className="relative mb-3.5 h-[110px] w-[150px]" aria-hidden="true">
-        <span className={`${card} left-0 -rotate-[8deg] text-emerald-500`} style={shadow}>
-          <ImageIcon size={26} strokeWidth={1.8} />
-        </span>
-        <span className={`${card} right-0 rotate-[8deg] text-rose-500`} style={shadow}>
-          <FileText size={26} strokeWidth={1.8} />
-        </span>
-        <span className={`${card} left-[41px] !top-0 z-10 text-primary transition-transform ${over ? '-translate-y-1.5' : ''}`} style={shadow}>
-          <Film size={26} strokeWidth={1.8} />
-        </span>
-      </div>
       <div className="text-[1.3rem] font-extrabold tracking-[-0.02em] text-fg">Drop files to send</div>
-      <p className="text-[0.97rem] text-muted">Pick a device in the next step. Nothing is uploaded.</p>
+      <p className="text-[0.97rem] text-muted">You pick the device in the next step.</p>
       <button type="button" className={`btn btn-primary mt-3.5 ${FOCUS}`} onClick={() => input.current?.click()}>
         <FilePlus2 size={17} strokeWidth={2} /> Choose files
       </button>
@@ -85,14 +72,14 @@ function H2({ children, sub }: { children: ReactNode; sub?: ReactNode }) {
   );
 }
 
-/** Cells divided by hairlines, the way DoItAll lays out its tools. */
-function CellGrid({ children, cols }: { children: ReactNode; cols: string }) {
-  return <div className={`grid gap-px overflow-hidden rounded-2xl border border-line bg-line [&>*]:bg-surface ${cols}`}>{children}</div>;
+/** Plain columns of text. */
+function Columns({ children, cols }: { children: ReactNode; cols: string }) {
+  return <div className={`grid gap-x-14 gap-y-10 ${cols}`}>{children}</div>;
 }
 
 function Cell({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <div className="p-7">
+    <div>
       <h3 className="text-[1.1rem] font-bold tracking-[-0.015em] text-fg">{title}</h3>
       <p className="mt-2 text-[0.97rem] leading-relaxed text-muted">{children}</p>
     </div>
@@ -100,13 +87,13 @@ function Cell({ title, children }: { title: string; children: ReactNode }) {
 }
 
 const FAQ: { q: string; a: string }[] = [
-  { q: 'Is there a file size limit?', a: 'No. Files are written to disk piece by piece as they arrive, so a 50 GB video works the same way as a photo. The only limit is free space on the receiving device.' },
-  { q: 'Which file types work?', a: 'All of them. Hopdrop sends the bytes of any file without looking inside, so videos, photos, documents, archives, apps and anything else arrive exactly as they were sent.' },
+  { q: 'Is there a file size limit?', a: 'No. Files are written to disk piece by piece as they arrive, however big they are. The only limit is free space on the receiving device.' },
+  { q: 'Which file types work?', a: 'Hopdrop sends the bytes of any file without looking inside, so videos, photos, documents, archives, apps and anything else arrive exactly as they were sent.' },
   { q: 'Where do my files go on the way?', a: 'Straight from one device to the other over an encrypted WebRTC connection. A small connection server helps the two devices find each other; file data never passes through it.' },
   { q: 'Why does my iPhone take a while before sending videos?', a: 'When you pick videos from Photos, iOS prepares each one before handing it to the browser, and downloads it first if it is stored in iCloud. That happens before Hopdrop receives anything and can take minutes for long videos. Saving the videos to the Files app and picking them from there (Choose File or Browse) skips that step and keeps the original quality.' },
   { q: 'Do both devices need to be on at the same time?', a: 'Yes, because nothing is stored in between. With the extension, a transfer to an offline device waits and starts by itself when that device is back, as long as your browser stays open.' },
-  { q: 'Is there an app for my phone?', a: 'Not in the App Store or Google Play. On a phone you use this website, which you can add to your home screen so it opens like an app.' },
-  { q: 'Does it work over the internet or only on the same Wi-Fi?', a: 'Both. Most networks connect directly. A few strict ones, such as some mobile and office networks, need a relay (TURN) server, which you can add in Settings.' },
+  { q: 'Is there an app for my phone?', a: 'Not in the App Store or Google Play yet. You can use this website on any phone and add it to your home screen, so it opens like an app.' },
+  { q: 'Does it work over the internet or only on the same Wi-Fi?', a: 'It works over both, and most networks connect directly. A few strict ones, such as some mobile and office networks, need a relay (TURN) server, which you can add in Settings.' },
 ];
 
 export function Landing() {
@@ -152,36 +139,36 @@ export function Landing() {
               Get the browser extension
             </a>
           </div>
-          <p className="mt-6 max-w-[32em] text-[0.93rem] leading-relaxed text-muted">Runs in Chrome, Edge, Safari and Firefox. Nothing to install from an app store.</p>
+          <p className="mt-6 max-w-[32em] text-[0.93rem] leading-relaxed text-muted">It runs in Chrome, Edge, Safari and Firefox, with nothing to install from an app store.</p>
         </div>
         <HeroDrop />
       </section>
 
       <Band id="how">
         <H2 sub="You connect two devices once. After that, sending is pick, choose the device, send.">How it works</H2>
-        <CellGrid cols="md:grid-cols-3">
+        <Columns cols="md:grid-cols-3">
           <Cell title="Open Hopdrop on both devices">On a computer, use the browser extension or this website. On a phone, open this website; you can add it to your home screen.</Cell>
           <Cell title="Connect them once">Each device has a code like K7QM-2XPA and a QR code. Type one device's code on the other, or scan the QR code with a phone camera.</Cell>
           <Cell title="Pick, choose, send">Pick or drop files, choose the device and press Send. Every file shows its own progress, and the other device saves it as it arrives.</Cell>
-        </CellGrid>
+        </Columns>
       </Band>
 
       <Band id="features" alt>
         <H2 sub="Built for the files that do not fit in a chat app or an email.">What it handles</H2>
-        <CellGrid cols="sm:grid-cols-2 lg:grid-cols-3">
-          <Cell title="Large files">Files are written to disk as they arrive, so a 200 GB video uses no more memory than a photo.</Cell>
+        <Columns cols="sm:grid-cols-2">
+          <Cell title="Large files">Files are written to disk as they arrive, so a long video needs no more memory than a photo.</Cell>
           <Cell title="Every file type">Videos, photos, documents, archives and anything else arrive byte for byte as they were sent.</Cell>
           <Cell title="Whole folders">A folder arrives with its subfolders intact, ready in your Downloads.</Cell>
           <Cell title="Dropped connections">If the Wi-Fi drops halfway, the transfer pauses and continues from where it stopped.</Cell>
           <Cell title="Links and text">Paste a link on the laptop and open it on the phone, or send a note without emailing yourself.</Cell>
-          <Cell title="Private transfers">Encrypted end to end. A device you have not added has to ask before it can send you anything.</Cell>
-        </CellGrid>
+          <Cell title="Private transfers">Files are encrypted on the way, and a device you have not added has to ask before it can send you anything.</Cell>
+        </Columns>
       </Band>
 
       <Band id="get">
         <H2 sub="Hopdrop is not in the App Store, Google Play or the Chrome Web Store. Use the website, or install the extension yourself.">Get Hopdrop</H2>
-        <CellGrid cols="md:grid-cols-2">
-          <div className="flex flex-col p-7 sm:p-9">
+        <Columns cols="md:grid-cols-2">
+          <div className="flex flex-col">
             <h3 className="text-[1.4rem] font-extrabold tracking-[-0.025em] text-fg">Web app</h3>
             <p className="mt-2 text-[0.97rem] leading-relaxed text-muted">For phones and any computer. Nothing to install, and it works together with the extension.</p>
             <ul className="mt-5 space-y-2.5 text-[0.97rem] leading-relaxed text-fg">
@@ -196,7 +183,7 @@ export function Landing() {
               </a>
             </div>
           </div>
-          <div className="flex flex-col p-7 sm:p-9">
+          <div className="flex flex-col">
             <h3 className="text-[1.4rem] font-extrabold tracking-[-0.025em] text-fg">Browser extension</h3>
             <p className="mt-2 text-[0.97rem] leading-relaxed text-muted">For Chrome and Edge on a computer. It receives in the background while the browser is open and saves files to your Downloads folder.</p>
             <ul className="mt-5 space-y-2.5 text-[0.97rem] leading-relaxed text-fg">
@@ -212,7 +199,7 @@ export function Landing() {
               </a>
             </div>
           </div>
-        </CellGrid>
+        </Columns>
       </Band>
 
       <Band id="faq" alt>

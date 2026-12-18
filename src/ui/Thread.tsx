@@ -1,5 +1,5 @@
 import { Check, X } from 'lucide-react';
-import { useId, useLayoutEffect, useRef } from 'react';
+import { useLayoutEffect, useRef } from 'react';
 import { DeviceIcon } from './bits';
 
 /**
@@ -57,13 +57,12 @@ export function ThreadScene({ look, me, other, lead = 'arrow', back = false, bro
   broken?: boolean;
 }) {
   const root = useRef<HTMLDivElement>(null);
-  const ink = `ink${useId().replace(/[^a-z0-9]/gi, '')}`;
 
   useLayoutEffect(() => {
     const el = root.current;
     if (!el) return;
     const q = <T extends Element>(name: string) => el.querySelector<T>(`[data-t="${name}"]`) as T;
-    const [line, glow, tip, a, b, mark, bloom, ring] = [q<SVGPathElement>('line'), q<SVGPathElement>('glow'), q<SVGGElement>('tip'), q<HTMLElement>('a'), q<HTMLElement>('b'), q<HTMLElement>('mark'), q<HTMLElement>('bloom'), q<HTMLElement>('ring')];
+    const [line, tip, a, b, mark, ring] = [q<SVGPathElement>('line'), q<SVGGElement>('tip'), q<HTMLElement>('a'), q<HTMLElement>('b'), q<HTMLElement>('mark'), q<HTMLElement>('ring')];
     const dir = back ? -1 : 1;
 
     const frame = (t: number) => {
@@ -91,7 +90,6 @@ export function ThreadScene({ look, me, other, lead = 'arrow', back = false, bro
         tip.setAttribute('transform', `translate(${x * dir} ${y}) rotate(${lead === 'arrow' ? angle : Math.sin(reach * 12) * 14}) scale(${(size * look.dev) / 84})`);
       }
       line.setAttribute('d', d);
-      glow.setAttribute('d', d);
       // Devices swell in; the one that is reached gets a soft knock.
       const swell = (from: number) => (broken ? 1 : Math.max(0, 1 - settle(t - from, 7, 9)));
       const knock = pulled > 0 && !broken ? 1 + 0.13 * Math.exp(-6 * pulled) * Math.sin(15 * pulled) : 1;
@@ -101,8 +99,6 @@ export function ThreadScene({ look, me, other, lead = 'arrow', back = false, bro
       mark.style.transform = `scale(${since <= 0 ? 0 : 1 - settle(since, 8, 12)})`;
       const bloomed = broken ? 0 : clamp(since / 1.1);
       const out = 1 - (1 - bloomed) ** 3;
-      bloom.style.transform = `scale(${0.3 + 2.2 * out})`;
-      bloom.style.opacity = String(bloomed <= 0 ? 0 : 0.55 * (1 - bloomed));
       ring.style.transform = `scale(${0.5 + 1.5 * out})`;
       ring.style.opacity = String(bloomed <= 0 ? 0 : 0.7 * (1 - bloomed));
     };
@@ -126,17 +122,9 @@ export function ThreadScene({ look, me, other, lead = 'arrow', back = false, bro
   const at = (size: number) => ({ width: size, height: size, margin: -size / 2 });
   return (
     <div ref={root} className={`thr ${broken ? 'thr-off' : ''}`} aria-hidden="true" style={{ height: look.dev }}>
-      <span data-t="bloom" className="thr-bloom" style={at(look.dev * 1.5)} />
       <span data-t="ring" className="thr-ring" style={at(look.dev * 1.5)} />
       <svg width="1" height="1">
-        <defs>
-          <linearGradient id={ink} gradientUnits="userSpaceOnUse" x1={-look.from} y1="0" x2={look.from} y2="0">
-            <stop offset="0" className="thr-s1" />
-            <stop offset="1" className="thr-s2" />
-          </linearGradient>
-        </defs>
-        <path data-t="glow" fill="none" stroke={`url(#${ink})`} strokeWidth={look.line * 3.2} strokeLinecap="round" strokeLinejoin="round" opacity="0.16" />
-        <path data-t="line" fill="none" stroke={`url(#${ink})`} strokeWidth={look.line} strokeLinecap="round" strokeLinejoin="round" />
+        <path data-t="line" fill="none" className="thr-line" strokeWidth={look.line} strokeLinecap="round" strokeLinejoin="round" />
         <g data-t="tip">
           {lead === 'arrow' ? (
             <path d="M-13 -13 L6 0 L-13 13" fill="none" className="thr-tip" strokeWidth={8} strokeLinecap="round" strokeLinejoin="round" />
@@ -161,13 +149,10 @@ export function ThreadScene({ look, me, other, lead = 'arrow', back = false, bro
   );
 }
 
-/** The full-screen version: soft colours drift behind the scene. Never blocks clicks. */
+/** The full-screen version, on the plain page colour. Never blocks clicks. */
 export function Stage({ large, title, name, detail, ...scene }: { large: boolean; title: string; name: string; detail?: string } & Omit<Parameters<typeof ThreadScene>[0], 'look'>) {
   return (
     <div className="stage" role="status" aria-live="polite">
-      <span className="stage-blob stage-blob-1" />
-      <span className="stage-blob stage-blob-2" />
-      <span className="stage-blob stage-blob-3" />
       <ThreadScene look={large ? STAGE_LARGE : STAGE} {...scene} />
       <div className="stage-text">
         <div className="stage-title">{title}</div>

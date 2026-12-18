@@ -35,7 +35,7 @@ Hopdrop comes in two forms that talk to each other: a **browser extension** for 
 
 | | |
 |---|---|
-| **No size limit** | Files stream to disk in pieces as they arrive, so memory use is the same for 20 MB or 200 GB. Tested with a 2.2 GB file. |
+| **No size limit** | Files stream to disk in pieces as they arrive, however big they are. Tested with a 2.2 GB file. |
 | **Nothing on a server** | File bytes travel over an encrypted WebRTC data channel (DTLS) between the two devices. A small connection server only introduces them. |
 | **Resumes after drops** | If the connection breaks, the transfer pauses and continues from the last byte written to disk when the devices reconnect. |
 | **Whole folders** | Subfolders are kept and recreated on the receiving side. |

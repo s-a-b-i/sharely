@@ -50,7 +50,7 @@ body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.6 'Plu
   .wrap { width: min(1240px, 100% - 64px); margin-inline: auto; }
   @media (max-width: 700px) { .wrap { width: calc(100% - 32px); } }
 
-  /* Tactile 3D buttons: a solid edge under the button, a soft drop shadow, a glossy top and a light sweep on hover. */
+  /* Tactile 3D buttons: a solid edge under the button, a soft drop shadow, and a glossy top. */
   .btn {
     position: relative; overflow: hidden; isolation: isolate;
     display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 44px; padding: 0 20px;
@@ -65,14 +65,10 @@ body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.6 'Plu
   .btn::before { content: ''; position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none;
     background: linear-gradient(180deg, rgb(255 255 255 / 0.5) 0%, rgb(255 255 255 / 0.14) 46%, rgb(255 255 255 / 0) 50%, rgb(0 0 0 / 0.07) 100%); }
   [data-theme='dark'] .btn::before { background: linear-gradient(180deg, rgb(255 255 255 / 0.08) 0%, rgb(255 255 255 / 0.02) 46%, rgb(255 255 255 / 0) 50%, rgb(0 0 0 / 0.12) 100%); }
-  .btn::after { content: ''; position: absolute; top: -30%; bottom: -30%; left: -70%; width: 45%; z-index: -1; pointer-events: none; transform: skewX(-22deg);
-    background: linear-gradient(100deg, transparent, rgb(255 255 255 / 0.65), transparent); transition: left 0.65s ease; }
-  [data-theme='dark'] .btn::after { background: linear-gradient(100deg, transparent, rgb(255 255 255 / 0.12), transparent); }
-  .btn:hover::after { left: 125%; }
   .btn-primary { background: var(--primary); color: #fff; border-color: var(--primary-edge);
-    box-shadow: 0 3px 0 var(--primary-edge), 0 6px 14px rgb(108 76 245 / 0.3), inset 0 1px 0 rgb(255 255 255 / 0.65), inset 0 -2px 0 rgb(0 0 0 / 0.14); }
+    box-shadow: 0 3px 0 var(--primary-edge), 0 4px 10px rgb(17 24 39 / 0.12), inset 0 1px 0 rgb(255 255 255 / 0.65), inset 0 -2px 0 rgb(0 0 0 / 0.14); }
   .btn-primary:hover { background: var(--primary-2); }
-  .btn-primary:active { box-shadow: 0 0 0 var(--primary-edge), 0 2px 4px rgb(108 76 245 / 0.25), inset 0 1px 0 rgb(255 255 255 / 0.18); }
+  .btn-primary:active { box-shadow: 0 0 0 var(--primary-edge), 0 2px 4px rgb(17 24 39 / 0.15), inset 0 1px 0 rgb(255 255 255 / 0.18); }
   .btn-primary::before { background: linear-gradient(180deg, rgb(255 255 255 / 0.38) 0%, rgb(255 255 255 / 0.1) 48%, rgb(255 255 255 / 0) 52%, rgb(0 0 0 / 0.12) 100%) !important; }
   .btn-danger { background: #dc2626; color: #fff; border-color: #991b1b;
     box-shadow: 0 3px 0 #991b1b, 0 6px 14px rgb(220 38 38 / 0.25), inset 0 1px 0 rgb(255 255 255 / 0.45), inset 0 -2px 0 rgb(0 0 0 / 0.14); }
@@ -106,6 +102,9 @@ body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.6 'Plu
   .stack-edges span { display: block; height: 11px; margin: 0 12px; border: 1px solid var(--border-strong); border-top: 0; border-radius: 0 0 14px 14px; background: var(--surface); box-shadow: 0 2px 0 var(--border-strong); }
   .stack-edges span + span { margin: 2px 26px 0; height: 9px; opacity: 0.6; }
 
+  /* Lists inside a panel: lines between the rows, no box around each. */
+  .rows > * { padding: 14px 0; } .rows > * + * { border-top: 1px solid var(--border); } .rows > :first-child { padding-top: 0; }
+
   /* A main area of the app page. */
   .panel { border-radius: 18px; border: 1px solid var(--border); background: var(--surface); box-shadow: var(--shadow); }
   /* Thin scrollbars inside fixed-height columns and pop-ups. */
@@ -120,55 +119,37 @@ body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.6 'Plu
   @keyframes hop-shadow { 0%, 100% { transform: scaleX(1); opacity: 0.35; } 50% { transform: scaleX(0.55); opacity: 0.15; } }
 
   /* The thread (src/ui/Thread.tsx). Positions and sizes are set frame by frame there; this is only its colours. */
-  .thr { position: relative; width: 0; flex-shrink: 0; margin: 0 auto; --s1: #7a5cfb; --s2: #c07bff; }
+  .thr { position: relative; width: 0; flex-shrink: 0; margin: 0 auto; }
   .thr > * { position: absolute; left: 0; top: 50%; }
   .thr svg { overflow: visible; }
-  .thr-s1 { stop-color: var(--s1); } .thr-s2 { stop-color: var(--s2); }
-  .thr-tip { stroke: #9b6bff; }
-  .thr-paper { fill: #fff; filter: drop-shadow(0 6px 10px rgb(70 40 190 / 0.28)); }
-  .thr-dev { display: grid; place-items: center; border-radius: 50%; background: #fff; color: #6c4cf5; box-shadow: 0 10px 28px rgb(70 40 190 / 0.2), inset 0 0 0 1px rgb(108 76 245 / 0.08); will-change: transform; }
-  .thr-me { background: linear-gradient(150deg, #9277ff, #5f40ea); color: #fff; box-shadow: 0 12px 30px rgb(95 64 234 / 0.38); }
-  .thr-mark { display: grid; place-items: center; border-radius: 50%; background: linear-gradient(160deg, #4ade96, #16b566); color: #fff; box-shadow: 0 6px 16px rgb(16 150 90 / 0.35); }
-  .thr-bloom { border-radius: 50%; background: radial-gradient(circle, #b79bff, transparent 70%); opacity: 0; }
-  .thr-ring { border-radius: 50%; border: 2px solid #b79bff; opacity: 0; }
-  .thr-off { --s1: #8b8798; --s2: #6f6b7d; } .thr-off .thr-dev:not(.thr-me) { background: #4a455c; color: #9c97ae; } .thr-off .thr-mark { background: #6f6b7d; box-shadow: none; }
+  .thr-line, .thr-tip { stroke: var(--primary); }
+  .thr-paper { fill: #fff; stroke: var(--primary); stroke-width: 2.5; }
+  .thr-dev { display: grid; place-items: center; border-radius: 50%; background: var(--surface); color: var(--text); box-shadow: inset 0 0 0 2px var(--border-strong); will-change: transform; }
+  .thr-me { background: var(--primary); color: #fff; box-shadow: none; }
+  .thr-mark { display: grid; place-items: center; border-radius: 50%; background: #16a35a; color: #fff; }
+  .thr-ring { border-radius: 50%; border: 2px solid var(--primary); opacity: 0; }
+  .thr-off .thr-line { stroke: #77777f; } .thr-off .thr-mark { background: #77777f; } .thr-off .thr-dev:not(.thr-me) { opacity: 0.5; }
 
-  /* Full screen: a soft page with slowly drifting colour. */
-  .stage { position: fixed; inset: 0; z-index: 70; display: flex; flex-direction: column; align-items: center; justify-content: center; overflow: hidden; pointer-events: none; background: #fbf9ff; color: #17142b;
+  .stage { position: fixed; inset: 0; z-index: 70; display: flex; flex-direction: column; align-items: center; justify-content: center; overflow: hidden; pointer-events: none; background: var(--bg); color: var(--text);
     animation: stage-in 0.45s ease-out both, stage-out 0.45s ease-in 3.5s forwards; }
-  [data-theme='dark'] .stage { background: #100d1b; color: #f7f5ff; }
-  .stage-blob { position: absolute; width: 90vmax; height: 90vmax; border-radius: 50%; opacity: 0.75; }
-  [data-theme='dark'] .stage-blob { opacity: 0.34; }
-  .stage-blob-1 { left: -38vmax; top: -46vmax; background: radial-gradient(circle, #cdbdff, transparent 66%); animation: blob-a 4s ease-in-out both; }
-  .stage-blob-2 { right: -42vmax; top: -18vmax; background: radial-gradient(circle, #ffd3ec, transparent 64%); animation: blob-b 4s ease-in-out both; }
-  .stage-blob-3 { left: -10vmax; bottom: -58vmax; background: radial-gradient(circle, #c9dcff, transparent 66%); animation: blob-c 4s ease-in-out both; }
-  [data-theme='dark'] .stage-blob-1 { background: radial-gradient(circle, #6c4cf5, transparent 66%); } [data-theme='dark'] .stage-blob-2 { background: radial-gradient(circle, #a043c9, transparent 64%); } [data-theme='dark'] .stage-blob-3 { background: radial-gradient(circle, #3554d8, transparent 66%); }
   .stage-text { position: relative; margin-top: 92px; text-align: center; animation: stage-text 0.8s cubic-bezier(0.16, 1, 0.3, 1) 1.85s both; }
   .stage-title { font-size: 34px; font-weight: 800; letter-spacing: -0.035em; line-height: 1.1; }
-  .stage-name { margin-top: 8px; max-width: 86vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 18px; font-weight: 600; color: #6c4cf5; }
+  .stage-name { margin-top: 8px; max-width: 86vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 18px; font-weight: 600; color: var(--muted); }
   .stage-detail { margin-top: 4px; max-width: 70vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 16px; opacity: 0.65; }
-  [data-theme='dark'] .stage-name { color: #bba9ff; }
   .cel-card { pointer-events: none; animation: cel-in 0.7s cubic-bezier(0.16, 1, 0.3, 1) both, cel-out 0.45s ease-in 3.5s forwards; }
   @keyframes stage-in { from { opacity: 0; } }
   @keyframes stage-out { to { opacity: 0; transform: scale(1.03); } }
-  @keyframes stage-text { from { opacity: 0; transform: translateY(22px); filter: blur(8px); } }
-  @keyframes blob-a { from { transform: translate(-6vmax, -4vmax) scale(0.85); } to { transform: translate(7vmax, 6vmax); } }
-  @keyframes blob-b { from { transform: translate(8vmax, -2vmax) scale(0.8); } to { transform: translate(-7vmax, 4vmax); } }
-  @keyframes blob-c { from { transform: translate(-3vmax, 9vmax) scale(0.85); } to { transform: translate(5vmax, -4vmax); } }
+  @keyframes stage-text { from { opacity: 0; transform: translateY(22px); } }
   @keyframes cel-in { from { opacity: 0; transform: translateY(-60px) scale(0.94); } }
   @keyframes cel-out { to { opacity: 0; transform: translateY(-30px) scale(0.97); } }
   @media (min-width: 1024px) and (min-height: 620px) { .stage-text { margin-top: 140px; } .stage-title { font-size: 58px; } .stage-name { font-size: 24px; margin-top: 12px; } .stage-detail { font-size: 19px; } }
 
-  /* Progress bars: the fill glides, and light runs along it while bytes move. */
-  .flow { overflow: hidden; background-image: linear-gradient(90deg, #7a5cfb, #b07bff); transition: width 0.8s cubic-bezier(0.22, 1, 0.36, 1); }
-  .flow.bg-muted { background-image: none; }
-  .flow:not(.bg-muted)::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.65), transparent); transform: translateX(-100%); animation: flow 1.9s cubic-bezier(0.45, 0, 0.35, 1) infinite; }
-  @keyframes flow { to { transform: translateX(100%); } }
+  /* Progress bars: the fill glides. */
+  .flow { transition: width 0.8s cubic-bezier(0.22, 1, 0.36, 1); }
 
   /* Reconnected / disconnected (src/ui/Connection.tsx): a dark island at the top, the same in light and dark. */
   .isl { display: flex; align-items: center; gap: 88px; width: max-content; max-width: calc(100vw - 24px); padding: 12px 24px 12px 88px; overflow: hidden;
-    border-radius: 999px; background: #14111f; color: #fff; border: 1px solid rgb(255 255 255 / 0.12); box-shadow: 0 18px 40px rgb(20 10 50 / 0.34); transform-origin: 50% 0; }
-  .isl .thr-dev:not(.thr-me) { box-shadow: none; }
+    border-radius: 999px; background: #18181b; color: #fff; --surface: #2c2c31; --text: #fff; --border-strong: transparent; border: 1px solid rgb(255 255 255 / 0.12); box-shadow: 0 10px 26px rgb(0 0 0 / 0.22); transform-origin: 50% 0; }
   .isl-on { animation: isl-open 0.75s cubic-bezier(0.16, 1.2, 0.3, 1) both, isl-close 0.4s cubic-bezier(0.6, 0, 0.8, 0.3) 3.2s forwards; }
   .isl-off { animation: isl-open 0.75s cubic-bezier(0.16, 1.2, 0.3, 1) both, isl-close 0.4s cubic-bezier(0.6, 0, 0.8, 0.3) 2.3s forwards; }
   .isl-text { min-width: 0; line-height: 1.25; }
@@ -182,8 +163,7 @@ body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.6 'Plu
   /* The loading screen grows on large screens, so it doesn't look lost in the middle of a big monitor. */
   @media (min-width: 1024px) and (min-height: 620px) { .loader { transform: scale(1.6); } }
 
-  .icon-tile { display: grid; place-items: center; width: 48px; height: 48px; border-radius: 14px; background: var(--primary-soft); color: var(--primary); flex-shrink: 0; }
 }
 
-@media (prefers-reduced-motion: reduce) { .btn::after { display: none; } .hop-mark, .hop-shadow, .flow::after { animation: none !important; }
+@media (prefers-reduced-motion: reduce) { .hop-mark, .hop-shadow { animation: none !important; }
   .stage, .stage *, .cel-card, .isl { animation: none !important; } * { transition: none !important; scroll-behavior: auto !important; } }

@@ -1,4 +1,4 @@
-import { Activity, ArrowDown, ArrowUp, Check, Download, ExternalLink, FileText, FolderOpen, Link2, RotateCcw, Trash2, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, Check, Download, ExternalLink, FileText, FolderOpen, Link2, RotateCcw, Trash2, X } from 'lucide-react';
 import { useState } from 'react';
 import { formatBytes, formatEta, formatSpeed, isUrl, timeAgo } from '../core/format';
 import type { EngineState, Transfer } from '../core/types';
@@ -54,7 +54,7 @@ function KindIcon({ t }: { t: Transfer }) {
     ) : (
       <ArrowUp size={17} strokeWidth={1.8} />
     );
-  return <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl border border-line bg-alt text-muted">{icon}</span>;
+  return <span className="shrink-0 text-muted">{icon}</span>;
 }
 
 // Activity table columns (wide screens): item, device, status, size, when, actions.
@@ -113,7 +113,7 @@ function ActivityRow({ t }: { t: Transfer }) {
         </div>
         {/* Status */}
         <div className="min-w-0 md:block">
-          <Status tone={failed ? 'bad' : st.tone} dot>
+          <Status tone={failed ? 'bad' : st.tone}>
             <span className="truncate">{failed ? t.error || st.text : st.text}</span>
           </Status>
           {(t.status === 'active' || t.status === 'paused') && t.kind === 'files' && (
@@ -177,10 +177,10 @@ function ActivityRow({ t }: { t: Transfer }) {
         </div>
       </div>
       {t.kind === 'text' && t.status === 'done' && !link && (t.text ?? '').length > 80 && (
-        <p className="mt-3 line-clamp-4 whitespace-pre-wrap break-words rounded-lg bg-alt p-3 text-[15px] text-fg md:ml-14">{t.text}</p>
+        <p className="mt-3 line-clamp-4 whitespace-pre-wrap break-words rounded-lg bg-alt p-3 text-[15px] text-fg md:ml-8">{t.text}</p>
       )}
       {open && (
-        <ul className="mt-3 max-h-56 divide-y divide-line overflow-auto rounded-xl border border-line px-4 md:ml-14">
+        <ul className="mt-3 max-h-56 divide-y divide-line overflow-auto rounded-xl border border-line px-4 md:ml-8">
           {t.files.map((f, i) => (
             <li key={i} className="flex items-center justify-between gap-3 py-2.5 text-[15px]">
               <span className="min-w-0 truncate text-fg">
@@ -242,7 +242,7 @@ export function Requests({ state }: { state: EngineState }) {
 }
 
 /** A transfer in two lines, with progress while it moves and the one action that matters. Used by Recent and the popup. */
-export function MiniTransfer({ t }: { t: Transfer }) {
+export function MiniTransfer({ t, card = false }: { t: Transfer; card?: boolean }) {
   const client = useClient();
   const active = isActive(t);
   const link = t.kind === 'text' && isUrl(t.text ?? '');
@@ -263,9 +263,9 @@ export function MiniTransfer({ t }: { t: Transfer }) {
               : t.error || 'Not sent';
   const failed = t.status === 'failed' || t.status === 'cancelled' || t.status === 'declined';
   return (
-    <li className="card3d p-3">
+    <li className={card ? 'card3d p-3' : ''}>
       <div className="flex items-center gap-3">
-        <span className="grid h-10 w-10 shrink-0 place-items-center rounded-[10px] border border-line bg-alt text-muted">{icon}</span>
+        <span className="shrink-0 text-muted">{icon}</span>
         <div className="min-w-0 flex-1">
           <div className="flex min-w-0 items-center gap-1.5">
             <span className="truncate text-[15px] font-bold text-fg" title={transferTitle(t)}>
@@ -312,12 +312,12 @@ export function MiniTransfer({ t }: { t: Transfer }) {
         </div>
       </div>
       {(t.status === 'active' || t.status === 'paused') && t.kind === 'files' && (
-        <div className="ml-[52px] mt-2">
+        <div className="ml-7 mt-2">
           <ProgressBar value={t.total ? t.done / t.total : 0} tone={t.status === 'paused' ? 'muted' : 'violet'} />
         </div>
       )}
       {(t.status === 'queued' || t.status === 'offered') && (
-        <div className="ml-[52px] mt-2">
+        <div className="ml-7 mt-2">
           <ProgressBar value={-1} tone="muted" />
         </div>
       )}
@@ -352,7 +352,7 @@ export function ActivityTable() {
   if (!state) return null;
   const list = state.transfers.filter((t) => t.status !== 'requested');
   const finished = list.filter((t) => !isActive(t)).length;
-  if (!list.length) return <Hint>Nothing yet. What you send or receive appears here.</Hint>;
+  if (!list.length) return <Hint>What you send or receive appears here.</Hint>;
   return (
     <div>
       {finished > 0 && (
@@ -363,7 +363,7 @@ export function ActivityTable() {
         </div>
       )}
       <div className={`mb-1 hidden border-b border-line pb-3 text-[13.5px] font-semibold text-muted ${COLS}`} aria-hidden="true">
-        <div className="pl-14">Item</div>
+        <div className="pl-8">Item</div>
         <div>Device</div>
         <div>Status</div>
         <div>Size</div>
@@ -379,28 +379,18 @@ export function ActivityTable() {
   );
 }
 
-/** Today's numbers from the real history: files sent, files received, data moved. */
-function TodayCard({ transfers }: { transfers: Transfer[] }) {
+/** Today's numbers, counted from the history. */
+function Today({ transfers }: { transfers: Transfer[] }) {
   const start = new Date();
   start.setHours(0, 0, 0, 0);
   const today = transfers.filter((t) => t.status === 'done' && (t.finishedAt ?? t.createdAt) >= start.getTime());
   const files = (dir: 'in' | 'out') => today.filter((t) => t.direction === dir).reduce((a, t) => a + (t.kind === 'files' ? count(t) : 1), 0);
   const bytes = today.reduce((a, t) => a + t.total, 0);
-  const cell = (label: string, value: string) => (
-    <div className="min-w-0 px-2 text-center">
-      <div className="truncate text-xl font-extrabold tracking-[-0.02em] text-fg tabular-nums">{value}</div>
-      <div className="text-[13px] text-muted">{label}</div>
-    </div>
-  );
+  if (!today.length) return null;
   return (
-    <div className="card3d mt-6 p-4">
-      <div className="mb-3 text-[15px] font-bold text-fg">Today</div>
-      <div className="grid grid-cols-3 divide-x divide-line">
-        {cell('Sent', String(files('out')))}
-        {cell('Received', String(files('in')))}
-        {cell('Moved', formatBytes(bytes))}
-      </div>
-    </div>
+    <p className="mt-5 border-t border-line pt-4 text-[14px] text-muted">
+      Today: {files('out')} sent, {files('in')} received, {formatBytes(bytes)}
+    </p>
   );
 }
 
@@ -423,7 +413,6 @@ export function RecentPanel({ state, className = '', scroll = false }: { state: 
   const viewAll = () => void dialog.show({ title: 'Activity', message: 'Everything sent and received on this device.', body: <ActivityTable />, wide: true });
   return (
     <Panel
-      icon={<Activity size={22} strokeWidth={2} />}
       title="Recent"
       subtitle="Sent and received"
       className={className}
@@ -443,9 +432,9 @@ export function RecentPanel({ state, className = '', scroll = false }: { state: 
     >
       {list.length ? (
         <>
-          <ul className={`space-y-3 ${stacked ? '' : 'pb-1'}`}>
+          <ul className={stacked ? 'space-y-3' : 'rows'}>
             {shown.map((t) => (
-              <MiniTransfer key={t.id} t={t} />
+              <MiniTransfer key={t.id} t={t} card={stacked} />
             ))}
           </ul>
           {stacked && (
@@ -463,16 +452,12 @@ export function RecentPanel({ state, className = '', scroll = false }: { state: 
         </>
       ) : (
         <div className="grid place-items-center py-10 text-center">
-          <span className="icon-tile mb-3">
-            <Activity size={22} strokeWidth={2} />
-          </span>
-          <div className="text-[15px] font-semibold text-fg">Nothing yet</div>
-          <Hint className="mt-1 max-w-[16rem]">Files, links and text you send or receive show up here.</Hint>
+          <div className="text-[15px] font-semibold text-fg">Nothing sent or received yet</div>
+          <Hint className="mt-1 max-w-[16rem]">It shows up here when you do.</Hint>
         </div>
       )}
-      {/* Fills the space at the bottom of the column with today's numbers. */}
       <div className="mt-auto pb-1">
-        <TodayCard transfers={state.transfers} />
+        <Today transfers={state.transfers} />
       </div>
     </Panel>
   );

@@ -1,4 +1,4 @@
-import { ChevronRight, Laptop, Link2, MonitorSmartphone, Pencil, Plus, QrCode, Radar, ScanLine, Trash2, Zap } from 'lucide-react';
+import { Pencil, Plus, QrCode, ScanLine, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { formatCode, inviteLink, keyOf, normalizeCode, qrText } from '../core/codes';
 import { DEFAULT_SITE } from '../core/site';
@@ -17,8 +17,8 @@ function siteFor(state: EngineState): string {
 }
 
 function MeStatus({ state }: { state: EngineState }) {
-  if (state.me.status === 'online') return <Status tone="ok" dot>Online</Status>;
-  return <Status dot tone={state.me.status === 'starting' ? 'muted' : 'bad'}>{state.me.status === 'starting' ? 'Connecting…' : 'Not connected'}</Status>;
+  if (state.me.status === 'online') return <Status tone="ok">Online</Status>;
+  return <Status tone={state.me.status === 'starting' ? 'muted' : 'bad'}>{state.me.status === 'starting' ? 'Connecting…' : 'Not connected'}</Status>;
 }
 
 export function AddDevice({ onAdded, autoFocus = false }: { onAdded?: (d: Device) => void; autoFocus?: boolean }) {
@@ -123,15 +123,15 @@ export function NearbyList({ state, compact = false }: { state: EngineState; com
   const [asked, setAsked] = useState<string[]>([]);
   if (!state.settings.discoverable || !state.nearby.length) return null;
   return (
-    <div className={compact ? '' : 'rounded-xl border border-line bg-alt p-4'}>
-      <div className="mb-2 flex items-center gap-2 text-sm font-semibold text-fg">
-        <Radar size={16} strokeWidth={2} className="text-primary" /> Nearby on your network
+    <div className={compact ? '' : 'border-b border-line pb-5'}>
+      <div className="mb-1 text-[15px] font-bold text-fg">
+        Nearby on your network
       </div>
       <ul className="divide-y divide-line">
         {state.nearby.map((d) => (
           <li key={d.code} className="flex items-center gap-3 py-2.5">
-            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-line bg-surface text-muted">
-              <DeviceIcon platform={d.platform} />
+            <span className="shrink-0 text-muted">
+              <DeviceIcon platform={d.platform} size={22} />
             </span>
             <div className="min-w-0 flex-1">
               <div className="truncate text-[15px] font-bold text-fg">{d.name}</div>
@@ -158,14 +158,14 @@ export function NearbyList({ state, compact = false }: { state: EngineState; com
 /** First run: nothing is paired yet, so connecting is the whole screen. */
 export function ConnectFirst({ state }: { state: EngineState }) {
   return (
-    <Panel className="xl:col-span-12" icon={<Link2 size={22} strokeWidth={2} />} title="Connect your first device" subtitle="Open Hopdrop on your other computer or phone. Devices on the same Wi-Fi show up below; anywhere else, use the code. You only do this once.">
+    <Panel className="xl:col-span-12" title="Connect your first device" subtitle="Open Hopdrop on your other computer or phone. Devices on the same Wi-Fi show up below; anywhere else, use the code. You only do this once.">
       {state.nearby.length > 0 && (
         <div className="mb-5">
           <NearbyList state={state} />
         </div>
       )}
-      <div className="grid overflow-hidden rounded-xl border border-line md:grid-cols-2">
-        <div className="border-b border-line p-5 md:border-b-0 md:border-r">
+      <div className="grid gap-8 md:grid-cols-2">
+        <div>
           <div className="mb-3 flex items-center justify-between gap-2 text-sm font-semibold text-fg">
             Code of this device
             <MeStatus state={state} />
@@ -173,7 +173,7 @@ export function ConnectFirst({ state }: { state: EngineState }) {
           <CodeBlock state={state} qrOpen />
           {state.me.error && <p className="mt-2 text-xs text-red-600 dark:text-red-400">{state.me.error}</p>}
         </div>
-        <div className="p-5">
+        <div>
           <div className="mb-3 text-sm font-semibold text-fg">Code of the other device</div>
           <AddDevice />
           <Hint className="mt-3 text-xs">The other device then shows a request; once it is accepted, both remember each other.</Hint>
@@ -217,20 +217,19 @@ function DeviceRow({ d }: { d: Device }) {
   const client = useClient();
   const dialog = useDialog();
   return (
-    <li className="card3d flex items-center gap-3 p-3">
-      <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl border border-line bg-alt text-muted">
-        <DeviceIcon platform={d.platform} />
+    <li className="flex items-center gap-3.5">
+      <span className="shrink-0 text-muted">
+        <DeviceIcon platform={d.platform} size={22} />
       </span>
       <div className="min-w-0 flex-1">
         <div className="truncate text-base font-bold text-fg">{deviceLabel(d)}</div>
-        {/* Status and browser on one line keeps the card compact. */}
         <div className="flex min-w-0 items-center gap-2 [&>span:first-child]:shrink-0">
           {d.online ? (
-            <Status tone="ok" dot>
+            <Status tone="ok">
               {d.pairedBack ? 'Online' : 'Online, not added you yet'}
             </Status>
           ) : (
-            <Status tone="muted" dot>
+            <Status tone="muted">
               {d.lastSeen ? `Seen ${timeAgo(d.lastSeen)}` : 'Not seen yet'}
             </Status>
           )}
@@ -273,13 +272,13 @@ function DeviceListBody({ state }: { state: EngineState }) {
   const paired = state.devices.filter((d) => d.paired);
   return (
     <>
-      <ul className="space-y-3 pb-1">
+      <ul className="rows">
         {paired.map((d) => (
           <DeviceRow key={d.code} d={d} />
         ))}
       </ul>
       {state.nearby.length > 0 && (
-        <div className="card3d mt-4 p-3.5">
+        <div className="mt-4 border-t border-line pt-4">
           <NearbyList state={state} compact />
         </div>
       )}
@@ -321,10 +320,10 @@ function NewCodeButton() {
   );
 }
 
-/** This device's name, platform, status and code (with copy and QR), in one card. */
+/** This device's name, platform, status and code (with copy and QR). */
 function ThisDeviceBody({ state }: { state: EngineState }) {
   return (
-    <div className="card3d p-4">
+    <div>
       <div className="mb-3 flex items-start justify-between gap-2">
         <div className="min-w-0">
           <div className="truncate text-base font-bold text-fg">{state.me.name}</div>
@@ -340,7 +339,7 @@ function ThisDeviceBody({ state }: { state: EngineState }) {
 
 export function DeviceList({ state }: { state: EngineState }) {
   return (
-    <Panel icon={<MonitorSmartphone size={22} strokeWidth={2} />} title="Devices" subtitle="Your saved devices">
+    <Panel title="Devices" subtitle="Your saved devices">
       <DeviceListBody state={state} />
     </Panel>
   );
@@ -348,69 +347,24 @@ export function DeviceList({ state }: { state: EngineState }) {
 
 export function ThisDevice({ state }: { state: EngineState }) {
   return (
-    <Panel icon={<Laptop size={22} strokeWidth={2} />} title="This device" subtitle="Other devices add it with this code" action={<NewCodeButton />}>
+    <Panel title="This device" subtitle="Other devices add it with this code" action={<NewCodeButton />}>
       <ThisDeviceBody state={state} />
     </Panel>
-  );
-}
-
-const TIPS_WEB = [
-  'Devices on the same Wi-Fi appear under Nearby. No code needed.',
-  'Drop a whole folder; it arrives with its subfolders.',
-  'Paste a link in Send to open it on your other device.',
-  'On a phone, add Hopdrop to your home screen.',
-  'A dropped connection picks up where it stopped.',
-];
-const TIPS_EXTENSION = [
-  'Drop files on a device in the toolbar popup to send them.',
-  'Right-click an image, link or text and choose Send to device.',
-  'Files keep arriving in the background, even with this page closed.',
-  'Devices on the same Wi-Fi appear under Nearby. No code needed.',
-  'A dropped connection picks up where it stopped.',
-];
-
-/** A small rotating tip at the bottom of the Devices column. */
-function TipCard({ host }: { host: 'web' | 'extension' }) {
-  const tips = host === 'extension' ? TIPS_EXTENSION : TIPS_WEB;
-  const [i, setI] = useState(0);
-  return (
-    <div className="card3d mt-5 flex items-center gap-3 !border-primary/30 !bg-primary-soft p-3.5">
-      <span className="grid h-9 w-9 shrink-0 place-items-center rounded-[10px] bg-surface text-primary">
-        <Zap size={18} strokeWidth={2.2} fill="currentColor" />
-      </span>
-      <div className="min-w-0 flex-1">
-        <div className="text-[15px] font-bold text-fg">Tip</div>
-        <p className="mt-0.5 text-[13.5px] leading-snug text-muted">{tips[i % tips.length]}</p>
-      </div>
-      <button
-        type="button"
-        aria-label="Next tip"
-        title="Next tip"
-        onClick={() => setI((n) => n + 1)}
-        className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-primary hover:bg-surface"
-      >
-        <ChevronRight size={18} strokeWidth={2.2} />
-      </button>
-    </div>
   );
 }
 
 /** Devices and This device in one column: your devices on top, this device's code below. */
 export function DevicesPanel({ state, className = '', scroll = false }: { state: EngineState; className?: string; scroll?: boolean }) {
   return (
-    <Panel icon={<MonitorSmartphone size={22} strokeWidth={2} />} title="Devices" subtitle="Your devices and this one" className={className} scroll={scroll}>
+    <Panel title="Devices" subtitle="Your devices and this one" className={className} scroll={scroll}>
       <h3 className="mb-3 text-[15px] font-bold text-fg">My devices</h3>
       <DeviceListBody state={state} />
-      <div className="mt-5 pb-1">
+      <div className="mt-6 border-t border-line pb-1 pt-5">
         <div className="mb-2.5 flex items-center justify-between gap-2">
           <h3 className="text-[15px] font-bold text-fg">This device</h3>
           <NewCodeButton />
         </div>
         <ThisDeviceBody state={state} />
-      </div>
-      {/* Fills the space at the bottom of the column with something useful. */}
-      <div className="mt-auto pb-1">
-        <TipCard host={state.host} />
       </div>
     </Panel>
   );
