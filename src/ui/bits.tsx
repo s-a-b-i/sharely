@@ -171,3 +171,18 @@ export function ThemeToggle() {
     </IconButton>
   );
 }
+
+/** Screens that get the large animations. The extension popup and phones are always below this. */
+const LARGE = '(min-width: 1024px) and (min-height: 620px)';
+
+export function useLargeScreen() {
+  const [large, setLarge] = useState(() => typeof matchMedia === 'function' && matchMedia(LARGE).matches);
+  useEffect(() => {
+    if (typeof matchMedia !== 'function') return;
+    const mq = matchMedia(LARGE);
+    const on = () => setLarge(mq.matches);
+    mq.addEventListener('change', on);
+    return () => mq.removeEventListener('change', on);
+  }, []);
+  return large;
+}

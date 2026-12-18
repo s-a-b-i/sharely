@@ -4,7 +4,8 @@
  * Computers and Android download each file as it arrives. Browsers on iPhone and iPad handle one download at a time
  * and ask "Start new download?" for every further file, so there nothing is downloaded by itself: finished files wait
  * here, and one button (SaveTray) hands them to the iOS share sheet together, which can save photos and videos
- * straight to Photos. Where files cannot be shared, they are packed into a single ZIP.
+ * straight to Photos. Where files cannot be shared, photos and videos are downloaded one per tap (nobody wants to unpack
+ * a ZIP to see a photo) and other files as a single ZIP.
  */
 import { getStored } from '../core/sink';
 import type { Transfer } from '../core/types';
@@ -76,22 +77,33 @@ export const isMedia = (w: Waiting) => /^(image|video)\//.test(w.mime);
 /** The share sheet copies what it gets into memory: keep one hand-over small enough for any iPhone. */
 const MAX_BYTES = 200 * 1024 * 1024;
 const MAX_FILES = 50;
+/** The share sheet of some iPhones goes blank with many videos: what to offer after it was closed without saving. */
+export const FEW = 5;
 
 /**
  * The files for the next tap: photos and videos first and on their own, because one other file among them takes
  * "Save to Photos" away.
  */
-export function nextBatch(list: Waiting[]): Waiting[] {
+export function nextBatch(list: Waiting[], most = MAX_FILES): Waiting[] {
   const media = list.filter(isMedia);
   const pool = media.length ? media : list;
   const out: Waiting[] = [];
   let bytes = 0;
   for (const w of pool) {
-    if (out.length && (out.length >= MAX_FILES || bytes + w.size > MAX_BYTES)) break;
+    if (out.length && (out.length >= most || bytes + w.size > MAX_BYTES)) break;
     out.push(w);
     bytes += w.size;
   }
   return out;
+}
+
+/** What iOS calls the button in its share sheet. */
+export function sheetButton(batch: Waiting[]): string {
+  const n = batch.length;
+  if (!batch.every(isMedia)) return 'Save to Files';
+  const videos = batch.filter((w) => w.mime.startsWith('video/')).length;
+  const kind = videos === 0 ? 'Image' : videos === n ? 'Video' : 'Item';
+  return n === 1 ? `Save ${kind}` : `Save ${n} ${kind}s`;
 }
 
 /** Opened before the tap: iOS only shows the share sheet if it is asked for right when the button is pressed. */
@@ -106,21 +118,26 @@ export async function load(batch: Waiting[]): Promise<{ item: Waiting; file: Fil
 
 const one = (list: { file: File }[]) => list.reduce((a, l) => a + l.file.size, 0);
 
-/** Hands the files over. Returns false if the user closed the share sheet without choosing anything. */
-export async function save(loaded: { item: Waiting; file: File }[]): Promise<boolean> {
+/** Hands the files over. Returns what was taken: nothing if the share sheet was closed without saving. */
+export async function save(loaded: { item: Waiting; file: File }[]): Promise<Waiting[]> {
+  const all = loaded.map((l) => l.item);
   const files = loaded.map((l) => l.file);
   const data = { files };
   if (one(loaded) <= MAX_BYTES && navigator.canShare?.(data)) {
     try {
       await navigator.share(data);
-      return true;
+      return all;
     } catch (e) {
-      if (e instanceof DOMException && e.name === 'AbortError') return false;
+      if (e instanceof DOMException && e.name === 'AbortError') return [];
       // Sharing is blocked here (an in-app browser, a policy): download instead.
     }
   }
   const single = loaded[0];
-  if (loaded.length === 1 && single) download(single.file, single.item.name);
-  else if (loaded.length) download(await zip(loaded.map((l) => ({ name: l.item.dir ? `${l.item.dir}/${l.item.name}` : l.item.name, file: l.file }))), `Hopdrop ${loaded.length} files.zip`);
-  return true;
+  if (!single) return [];
+  if (loaded.length === 1 || isMedia(single.item)) {
+    download(single.file, single.item.name);
+    return [single.item];
+  }
+  download(await zip(loaded.map((l) => ({ name: l.item.dir ? `${l.item.dir}/${l.item.name}` : l.item.name, file: l.file }))), `Hopdrop ${loaded.length} files.zip`);
+  return all;
 }

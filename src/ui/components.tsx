@@ -137,7 +137,7 @@ export function ProgressBar({ value, tone = 'violet', className = '' }: { value:
   const fill = tone === 'muted' ? 'bg-muted' : tone === 'ok' ? 'bg-emerald-500' : 'bg-primary';
   return (
     <div role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={unknown ? undefined : pct} className={`relative h-1.5 overflow-hidden rounded-full bg-alt ${className}`}>
-      <div className={`absolute inset-y-0 left-0 rounded-full ${fill} ${unknown ? 'animate-slide' : 'transition-[width] duration-300'}`} style={{ width: `${pct}%` }} />
+      <div className={`absolute inset-y-0 left-0 rounded-full ${fill} ${unknown ? 'animate-slide' : 'flow'}`} style={{ width: `${pct}%` }} />
     </div>
   );
 }
