@@ -1,5 +1,5 @@
 import { useReducedMotion } from 'motion/react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { Transfer } from '../core/types';
 import { DeviceMap, type Star } from '../ui/DeviceMap';
 
@@ -26,11 +26,21 @@ export function HeroStage() {
   // Counts quarter seconds; a round is 32 of them: choose, send, done, a short rest.
   const [tick, setTick] = useState(0);
   const [mine, setMine] = useState<string[] | null>(null);
+  // Plays only while on screen: scrolled past, it would re-render the map four times a second for nobody.
+  const box = useRef<HTMLDivElement>(null);
+  const [inView, setInView] = useState(true);
   useEffect(() => {
-    if (reduce || mine) return;
+    const el = box.current;
+    if (!el) return;
+    const view = new IntersectionObserver(([e]) => setInView(!!e?.isIntersecting));
+    view.observe(el);
+    return () => view.disconnect();
+  }, []);
+  useEffect(() => {
+    if (reduce || mine || !inView) return;
     const id = setInterval(() => !document.hidden && setTick((t) => t + 1), 250);
     return () => clearInterval(id);
-  }, [reduce, mine]);
+  }, [reduce, mine, inView]);
 
   const round = Math.floor(tick / 32) % ROUNDS.length;
   const t = tick % 32;
@@ -43,7 +53,7 @@ export function HeroStage() {
   });
   return (
     <div>
-      <div className="h-[430px] sm:h-[600px]">
+      <div ref={box} className="h-[430px] sm:h-[600px]">
         <DeviceMap
           stars={stars}
           caption={['Nearby devices', 'Tap as many as you like']}

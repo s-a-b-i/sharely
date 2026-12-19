@@ -1,0 +1,253 @@
+// The Dart side of the Android code in android/app/src/main/kotlin (App.kt, MainActivity.kt): pickers, the QR
+// scanner, files shared from other apps, the background service and notifications. iOS and the web build use Flutter
+// plugins for what they have, and do without the rest.
+import 'dart:async';
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:cross_file/cross_file.dart';
+import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+
+import '../core/models.dart';
+
+enum DeviceKind { phone, tv, watch }
+
+/// A file picked or shared on Android, read in blocks through its content URI.
+class UriItem implements OutItem {
+  UriItem({required this.uri, required this.name, required this.size, this.mime = '', this.dir = ''});
+  final String uri;
+  @override
+  final String name;
+  @override
+  final int size;
+  @override
+  final String mime;
+  @override
+  final String dir;
+
+  static UriItem of(Map<dynamic, dynamic> m) =>
+      UriItem(uri: '${m['uri']}', name: '${m['name']}', size: (m['size'] as num).toInt(), mime: '${m['mime'] ?? ''}', dir: '${m['dir'] ?? ''}');
+
+  @override
+  Future<List<int>> read(int offset, int length) async => await Native._app.invokeMethod<Uint8List>('read', {'uri': uri, 'offset': offset, 'length': length}) ?? Uint8List(0);
+}
+
+/// Something shared from another app, waiting for the user to pick a device.
+class Shared {
+  const Shared(this.items, this.text, {this.missing = 0});
+  final List<OutItem> items;
+  final String? text;
+
+  /// How many could not be read.
+  final int missing;
+}
+
+class Native {
+  static const _app = MethodChannel('dropkiwi/native');
+  static const _screen = MethodChannel('dropkiwi/screen');
+  static bool get android => !kIsWeb && Platform.isAndroid;
+  static bool get ios => !kIsWeb && Platform.isIOS;
+
+  /// A notification button was pressed (name: yes, no, add, drop, stop; id: the transfer or device).
+  static final actions = StreamController<(String, String)>.broadcast();
+
+  /// Another app shared something: call [takeShared].
+  static final sharing = StreamController<void>.broadcast();
+
+  static bool _listening = false;
+  static void listen() {
+    if (!android || _listening) return;
+    _listening = true;
+    _app.setMethodCallHandler((call) async {
+      final a = call.arguments;
+      switch (call.method) {
+        case 'action':
+          if (a is Map) actions.add(('${a['name']}', '${a['id'] ?? ''}'));
+        case 'shared':
+          sharing.add(null);
+      }
+      return null;
+    });
+  }
+
+  static Future<T?> _call<T>(MethodChannel ch, String method, [Map<String, Object?>? args]) async {
+    if (!android) return null;
+    try {
+      return await ch.invokeMethod<T>(method, args);
+    } on MissingPluginException {
+      return null;
+    }
+  }
+
+  /// TV (leanback), watch, or phone/tablet. iOS and web are phones.
+  static Future<DeviceKind> kind() async {
+    try {
+      final k = await _call<String>(_app, 'kind');
+      return k == 'tv' ? DeviceKind.tv : (k == 'watch' ? DeviceKind.watch : DeviceKind.phone);
+    } catch (_) {
+      return DeviceKind.phone;
+    }
+  }
+
+  static Future<String?> downloadsDir() async {
+    try {
+      return await _call<String>(_app, 'downloadsDir');
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Makes a saved photo or video show up in the gallery.
+  static Future<void> scanFile(String path) async {
+    try {
+      await _call<void>(_app, 'scanFile', {'path': path});
+    } catch (_) {}
+  }
+
+  /// "Samsung SM-S918B" style model name.
+  static Future<String?> model() async {
+    try {
+      return await _call<String>(_app, 'model');
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Photos (image), videos (video), any files (files), music (audio) or a whole folder (folder). Empty when nothing
+  /// was picked.
+  static Future<List<OutItem>> pick(String what) async {
+    if (android) {
+      final list = await _call<List<Object?>>(_screen, 'pick', {'what': what}) ?? const [];
+      return [for (final m in list.whereType<Map<dynamic, dynamic>>()) UriItem.of(m)];
+    }
+    if (what == 'folder') {
+      final dir = await FilePicker.pickDirectory();
+      if (dir == null || kIsWeb || dir.scheme != 'file') return const [];
+      return _folder(dir.toFilePath());
+    }
+    final type = switch (what) { 'image' => FileType.image, 'video' => FileType.video, 'audio' => FileType.audio, _ => FileType.any };
+    final picked = await FilePicker.pickFiles(type: type);
+    return [
+      for (final f in picked) XItem(f.xFile, f.name, f.lengthSync() ?? await f.length() ?? 0),
+    ];
+  }
+
+  static Future<List<OutItem>> _folder(String path) async {
+    final root = Directory(path);
+    final parent = root.parent.path;
+    final out = <OutItem>[];
+    await for (final e in root.list(recursive: true, followLinks: false)) {
+      if (e is! File || e.uri.pathSegments.last.startsWith('.')) continue;
+      final rel = e.parent.path.substring(parent.length).replaceAll('\\', '/').replaceFirst(RegExp('^/'), '');
+      out.add(PathItem(e.path, dir: rel));
+    }
+    return out;
+  }
+
+  /// Opens Google's QR scanner. Null when it was closed; throws with a message when it cannot run.
+  static Future<String?> scan() async {
+    try {
+      return await _screen.invokeMethod<String>('scan');
+    } on PlatformException catch (e) {
+      throw ScanProblem(e.message ?? 'The scanner could not start');
+    }
+  }
+
+  /// What another app shared, once.
+  static Future<Shared?> takeShared() async {
+    final m = await _call<Map<dynamic, dynamic>>(_app, 'takeShared');
+    if (m == null) return null;
+    final files = (m['files'] as List? ?? const []).whereType<Map<dynamic, dynamic>>().map(UriItem.of).toList();
+    final text = m['text'] is String ? m['text'] as String : null;
+    if (files.isEmpty && text == null) return Shared(const [], null, missing: (m['missing'] as num?)?.toInt() ?? 0);
+    return Shared(files, text, missing: (m['missing'] as num?)?.toInt() ?? 0);
+  }
+
+  /// Lets go of picked or shared files that will not be sent.
+  static Future<void> release(Iterable<OutItem> items) async {
+    final uris = [for (final i in items) if (i is UriItem) i.uri];
+    if (uris.isNotEmpty) await _call<void>(_app, 'release', {'uris': uris});
+  }
+
+  /// A small picture of a received photo or video.
+  static Future<Uint8List?> thumb(String path) async {
+    try {
+      return await _call<Uint8List>(_app, 'thumb', {'path': path});
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// The foreground service that keeps DropKiwi connected while it is not on the screen.
+  static Future<void> service(bool on) => _call<void>(_app, 'service', {'on': on});
+
+  /// What the ongoing notification says.
+  static Future<void> ongoing(String title, String text, int? percent, bool moving) =>
+      _call<void>(_app, 'ongoing', {'title': title, 'text': text, 'percent': percent, 'moving': moving});
+
+  /// A notification for an event. [yes] and [no] are actions as "name:id".
+  static Future<void> notify(String key, String title, {String? text, String? yes, String? no, String? open}) =>
+      _call<void>(_app, 'notify', {'key': key, 'title': title, 'text': text, 'yes': yes, 'no': no, 'open': open});
+
+  static Future<void> clearNotes() => _call<void>(_app, 'clearNotes');
+
+  /// Opens the system's Downloads. False when nothing can.
+  static Future<bool> openDownloads() async => await _call<bool>(_app, 'openDownloads') ?? false;
+}
+
+class ScanProblem implements Exception {
+  const ScanProblem(this.message);
+  final String message;
+}
+
+/// A file from the system picker on iOS and the web, read in blocks.
+class XItem implements OutItem {
+  XItem(this.file, this.name, this.size);
+  final XFile file;
+  @override
+  final String name;
+  @override
+  final int size;
+  @override
+  String get dir => '';
+  @override
+  String get mime => file.mimeType ?? '';
+
+  @override
+  Future<List<int>> read(int offset, int length) async {
+    final out = BytesBuilder(copy: false);
+    await for (final b in file.openRead(offset, (offset + length).clamp(0, size))) {
+      out.add(b);
+    }
+    return out.takeBytes();
+  }
+}
+
+/// A file on this device, read in blocks so any size works.
+class PathItem implements OutItem {
+  PathItem(this.path, {String? name, this.dir = '', this.mime = ''})
+      : name = name ?? File(path).uri.pathSegments.last,
+        size = File(path).lengthSync();
+  final String path;
+  @override
+  final String name;
+  @override
+  final String dir;
+  @override
+  final String mime;
+  @override
+  final int size;
+
+  @override
+  Future<List<int>> read(int offset, int length) async {
+    final raf = await File(path).open();
+    try {
+      await raf.setPosition(offset);
+      return await raf.read(length);
+    } finally {
+      await raf.close();
+    }
+  }
+}

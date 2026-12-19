@@ -1,0 +1,358 @@
+package app.dropkiwi.dropkiwi
+
+import android.app.Application
+import android.app.DownloadManager
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.app.UiModeManager
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.content.pm.ServiceInfo
+import android.content.res.Configuration
+import android.graphics.Bitmap
+import android.media.MediaScannerConnection
+import android.media.ThumbnailUtils
+import android.net.Uri
+import android.net.wifi.WifiManager
+import android.os.Build
+import android.os.Environment
+import android.os.Handler
+import android.os.IBinder
+import android.os.Looper
+import android.os.ParcelFileDescriptor
+import android.os.PowerManager
+import android.provider.OpenableColumns
+import android.util.Size
+import androidx.core.app.NotificationCompat
+import androidx.core.app.ServiceCompat
+import androidx.core.content.ContextCompat
+import io.flutter.FlutterInjector
+import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.embedding.engine.FlutterEngineCache
+import io.flutter.embedding.engine.dart.DartExecutor
+import io.flutter.plugin.common.MethodChannel
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.io.FileInputStream
+import java.nio.ByteBuffer
+import java.util.concurrent.Executors
+
+/**
+ * Runs the Flutter app in its own engine, owned by the application instead of the screen, so that DropKiwi keeps
+ * receiving while the app is closed (the same as HopService in the Kotlin app, apps/android). Everything that needs no
+ * screen is answered here: files from content URIs, thumbnails, the service and the notifications.
+ */
+class App : Application() {
+    lateinit var engine: FlutterEngine
+    lateinit var channel: MethodChannel
+    private val worker = Executors.newFixedThreadPool(2)
+    private val main = Handler(Looper.getMainLooper())
+
+    /** Open content URIs, read in blocks while they are sent. */
+    private val open = HashMap<String, Pair<ParcelFileDescriptor, FileInputStream>>()
+
+    /** What another app shared, until the Dart side takes it. */
+    var shared: Map<String, Any?>? = null
+
+    override fun onCreate() {
+        super.onCreate()
+        Notes.channels(this)
+        engine = FlutterEngine(this)
+        channel = MethodChannel(engine.dartExecutor.binaryMessenger, "dropkiwi/native")
+        channel.setMethodCallHandler { call, result ->
+            when (call.method) {
+                "kind" -> result.success(kind())
+                "model" -> result.success(listOf(Build.MANUFACTURER.replaceFirstChar { it.uppercase() }, Build.MODEL).distinct().joinToString(" "))
+                "downloadsDir" -> result.success(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)?.absolutePath)
+                "scanFile" -> {
+                    call.argument<String>("path")?.let { MediaScannerConnection.scanFile(this, arrayOf(it), null, null) }
+                    result.success(null)
+                }
+                "read" -> {
+                    val uri = call.argument<String>("uri")!!
+                    val offset = (call.argument<Number>("offset") ?: 0).toLong()
+                    val length = (call.argument<Number>("length") ?: 0).toInt()
+                    off(result) { read(uri, offset, length) }
+                }
+                "release" -> {
+                    (call.argument<List<String>>("uris") ?: emptyList()).forEach(::close)
+                    result.success(null)
+                }
+                "thumb" -> {
+                    val path = call.argument<String>("path")!!
+                    off(result) { thumb(path) }
+                }
+                "takeShared" -> {
+                    result.success(shared)
+                    shared = null
+                }
+                "service" -> {
+                    if (call.argument<Boolean>("on") == true) HopService.start(this) else HopService.stop(this)
+                    result.success(null)
+                }
+                "ongoing" -> {
+                    Notes.summary = Notes.Summary(call.argument("title") ?: "", call.argument("text") ?: "", call.argument("percent"), call.argument("moving") ?: false)
+                    HopService.current?.update()
+                    result.success(null)
+                }
+                "notify" -> {
+                    Notes.event(this, call.argument("key")!!, call.argument("title")!!, call.argument("text"), call.argument("yes"), call.argument("no"), call.argument("open"))
+                    result.success(null)
+                }
+                "clearNotes" -> {
+                    Notes.clear(this)
+                    result.success(null)
+                }
+                "openDownloads" -> result.success(launch(Intent(DownloadManager.ACTION_VIEW_DOWNLOADS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)))
+                else -> result.notImplemented()
+            }
+        }
+        // Start the app now: it may be running for the service alone, with no screen yet.
+        engine.dartExecutor.executeDartEntrypoint(DartExecutor.DartEntrypoint(FlutterInjector.instance().flutterLoader().findAppBundlePath(), "main"))
+        FlutterEngineCache.getInstance().put(ENGINE, engine)
+    }
+
+    private fun <T> off(result: MethodChannel.Result, work: () -> T) {
+        worker.execute {
+            val out = runCatching(work)
+            main.post { out.fold({ result.success(it) }, { result.error("io", it.message ?: "Could not read it", null) }) }
+        }
+    }
+
+    private fun launch(i: Intent): Boolean = runCatching { startActivity(i) }.isSuccess
+
+    private fun kind(): String {
+        val ui = getSystemService(UiModeManager::class.java).currentModeType
+        return when {
+            packageManager.hasSystemFeature(PackageManager.FEATURE_WATCH) || ui == Configuration.UI_MODE_TYPE_WATCH -> "watch"
+            packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK) || ui == Configuration.UI_MODE_TYPE_TELEVISION -> "tv"
+            else -> "phone"
+        }
+    }
+
+    @Synchronized
+    private fun stream(uri: String): FileInputStream = open[uri]?.second ?: run {
+        val fd = contentResolver.openFileDescriptor(Uri.parse(uri), "r") ?: error("It is no longer there")
+        val s = FileInputStream(fd.fileDescriptor)
+        open[uri] = fd to s
+        s
+    }
+
+    private fun read(uri: String, offset: Long, length: Int): ByteArray {
+        val s = stream(uri)
+        synchronized(s) {
+            val ch = s.channel
+            val buf = ByteBuffer.allocate(length)
+            var at = offset
+            while (buf.hasRemaining()) {
+                val n = ch.read(buf, at)
+                if (n <= 0) break
+                at += n
+            }
+            // The last block was read: let the file go, or a folder of thousands of files runs out of file handles.
+            // A later read (a resume) opens it again.
+            val size = open[uri]?.first?.statSize ?: -1L
+            if (buf.hasRemaining() || (size >= 0 && at >= size)) close(uri)
+            return buf.array().copyOf(buf.position())
+        }
+    }
+
+    @Synchronized
+    private fun close(uri: String) {
+        open.remove(uri)?.let { (fd, s) -> runCatching { s.close(); fd.close() } }
+    }
+
+    /** A small picture of a received photo or video, as PNG. */
+    private fun thumb(path: String): ByteArray? {
+        val f = File(path)
+        if (!f.exists() || Build.VERSION.SDK_INT < 29) return null
+        val size = Size(160, 160)
+        val name = f.name.lowercase()
+        val bmp = runCatching {
+            if (Regex("\\.(mp4|mkv|webm|mov|3gp|avi|m4v)$").containsMatchIn(name)) ThumbnailUtils.createVideoThumbnail(f, size, null)
+            else ThumbnailUtils.createImageThumbnail(f, size, null)
+        }.getOrNull() ?: return null
+        val out = ByteArrayOutputStream()
+        bmp.compress(Bitmap.CompressFormat.PNG, 90, out)
+        return out.toByteArray()
+    }
+
+    /** Name, size and type of a content URI. */
+    fun describe(uri: Uri, dir: String = "", keep: Boolean = false): Map<String, Any?>? = runCatching {
+        if (keep) stream(uri.toString())
+        var name: String? = null
+        var size = -1L
+        contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use { c ->
+            if (c.moveToFirst()) {
+                name = c.getString(0)
+                if (!c.isNull(1)) size = c.getLong(1)
+            }
+        }
+        if (size < 0) size = contentResolver.openFileDescriptor(uri, "r")?.use { it.statSize } ?: -1
+        if (size < 0) return null
+        mapOf("uri" to uri.toString(), "name" to (name ?: uri.lastPathSegment ?: "file"), "size" to size, "mime" to (contentResolver.getType(uri) ?: ""), "dir" to dir)
+    }.getOrNull()
+
+    /** Tells the Dart side something happened outside it (a notification button, a share from another app). */
+    fun tell(method: String, args: Any? = null) = main.post { channel.invokeMethod(method, args) }
+
+    companion object {
+        const val ENGINE = "main"
+    }
+}
+
+/** Keeps DropKiwi connected while it is not on the screen, and shows what is going on. */
+class HopService : Service() {
+    private var cpu: PowerManager.WakeLock? = null
+    private var wifi: WifiManager.WifiLock? = null
+    private val main = Handler(Looper.getMainLooper())
+    private var shown: Notes.Summary? = null
+    private var waiting = false
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onCreate() {
+        super.onCreate()
+        current = this
+        cpu = getSystemService(PowerManager::class.java)?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "dropkiwi:transfer")?.apply { setReferenceCounted(false) }
+        @Suppress("DEPRECATION") // the replacement only works while the screen is on
+        wifi = getSystemService(WifiManager::class.java)?.createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "dropkiwi:transfer")?.apply { setReferenceCounted(false) }
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        val type = if (Build.VERSION.SDK_INT >= 29) ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE else 0
+        ServiceCompat.startForeground(this, Notes.ONGOING, Notes.ongoing(this, Notes.summary), type)
+        shown = Notes.summary
+        update()
+        return START_STICKY
+    }
+
+    /** Follows the summary the app sends: holds the CPU and Wi-Fi while files move. */
+    fun update() {
+        val s = Notes.summary
+        if (s.moving) {
+            cpu?.acquire(6 * 60 * 60 * 1000L)
+            wifi?.acquire()
+        } else letGo()
+        if (s == shown || waiting) return
+        // Android drops notifications that change faster than this.
+        waiting = true
+        main.postDelayed({
+            waiting = false
+            shown = Notes.summary
+            getSystemService(NotificationManager::class.java)?.notify(Notes.ONGOING, Notes.ongoing(this, Notes.summary))
+        }, 900)
+    }
+
+    private fun letGo() {
+        if (cpu?.isHeld == true) cpu?.release()
+        if (wifi?.isHeld == true) wifi?.release()
+    }
+
+    override fun onDestroy() {
+        if (current == this) current = null
+        main.removeCallbacksAndMessages(null)
+        letGo()
+        super.onDestroy()
+    }
+
+    companion object {
+        var current: HopService? = null
+
+        fun start(context: Context) {
+            // Refused only when the app is no longer on screen, where the running service is enough.
+            runCatching { ContextCompat.startForegroundService(context, Intent(context, HopService::class.java)) }
+        }
+
+        fun stop(context: Context) {
+            context.stopService(Intent(context, HopService::class.java))
+        }
+    }
+}
+
+/** Buttons on notifications: handed to the Dart side, which owns the connection. */
+class Actions : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        val app = context.applicationContext as App
+        val id = intent.getStringExtra("id").orEmpty()
+        val key = intent.getStringExtra("key").orEmpty()
+        if (intent.action == "stop") HopService.stop(app)
+        app.tell("action", mapOf("name" to intent.action, "id" to id))
+        if (key.isNotEmpty()) context.getSystemService(NotificationManager::class.java)?.cancel(key, Notes.EVENT)
+    }
+}
+
+object Notes {
+    const val ONGOING = 1
+    const val EVENT = 2
+    private const val QUIET = "status"
+    private const val LOUD = "events"
+
+    /** One line and an optional percentage for the ongoing notification. */
+    data class Summary(val title: String, val text: String, val percent: Int?, val moving: Boolean)
+
+    var summary = Summary("Connecting…", "Files arrive once this phone is back online", null, false)
+
+    fun channels(c: Context) {
+        c.getSystemService(NotificationManager::class.java)?.createNotificationChannels(
+            listOf(
+                NotificationChannel(QUIET, "Connection", NotificationManager.IMPORTANCE_LOW).apply {
+                    description = "Shown while DropKiwi can receive in the background"
+                    setShowBadge(false)
+                },
+                NotificationChannel(LOUD, "Files and requests", NotificationManager.IMPORTANCE_HIGH).apply { setSound(null, null) },
+            ),
+        )
+    }
+
+    private fun open(c: Context) = PendingIntent.getActivity(c, 0, Intent(c, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE)
+
+    private fun action(c: Context, name: String, id: String = "", key: String = ""): PendingIntent =
+        PendingIntent.getBroadcast(
+            c, (name + id).hashCode(), Intent(c, Actions::class.java).setAction(name).putExtra("id", id).putExtra("key", key),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+
+    private fun base(c: Context, channel: String) = NotificationCompat.Builder(c, channel)
+        .setSmallIcon(R.drawable.icon_note).setColor(c.getColor(R.color.brand)).setContentIntent(open(c))
+
+    fun ongoing(c: Context, s: Summary): Notification = base(c, QUIET)
+        .setContentTitle(s.title).setContentText(s.text).setOngoing(true).setOnlyAlertOnce(true).setSilent(true)
+        .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
+        .apply { if (s.percent != null) setProgress(100, s.percent, false) else addAction(0, "Go offline", action(c, "stop")) }
+        .build()
+
+    /** [yes] and [no]: the actions of the two buttons, as "name:id". [view]: a received file to open on a tap. */
+    fun event(c: Context, key: String, title: String, text: String?, yes: String?, no: String?, view: String?) {
+        val b = base(c, LOUD).setAutoCancel(true).setContentTitle(title)
+        if (text != null) b.setContentText(text)
+        fun button(label: String, spec: String) {
+            val (name, id) = spec.split(":", limit = 2).let { it[0] to it.getOrElse(1) { "" } }
+            b.addAction(0, label, action(c, name, id, key))
+        }
+        yes?.let { button("Accept", it) }
+        no?.let { button("Decline", it) }
+        if (view != null) viewIntent(c, view, key)?.let { b.setContentIntent(it) }
+        c.getSystemService(NotificationManager::class.java)?.notify(key, EVENT, b.build())
+    }
+
+    private fun viewIntent(c: Context, path: String, key: String): PendingIntent? {
+        val f = File(path)
+        if (!f.exists()) return null
+        val uri = runCatching { androidx.core.content.FileProvider.getUriForFile(c, "${c.packageName}.notes", f) }.getOrNull() ?: return null
+        val type = android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(f.extension.lowercase()) ?: "*/*"
+        val i = Intent(Intent.ACTION_VIEW).setDataAndType(uri, type).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+        if (i.resolveActivity(c.packageManager) == null) return null
+        return PendingIntent.getActivity(c, key.hashCode(), i, PendingIntent.FLAG_IMMUTABLE)
+    }
+
+    fun clear(c: Context) {
+        val m = c.getSystemService(NotificationManager::class.java) ?: return
+        m.activeNotifications.filter { it.id == EVENT }.forEach { m.cancel(it.tag, it.id) }
+    }
+}

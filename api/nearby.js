@@ -3,7 +3,7 @@
 // every project has and which needs no setup. Writing is what the free plan limits, so a device that only checks in again
 // is written at most every 40 seconds.
 import { getCache, ipAddress } from '@vercel/functions';
-import { CORS, handle, roomOf } from '../netlify/nearby-core.mjs';
+import { checkIn, CORS, roomOf } from '../netlify/nearby-core.mjs';
 
 const TTL = 90_000;
 const REFRESH = 40_000;
@@ -41,22 +41,7 @@ export async function POST(req) {
   }
   const room = roomOf(ipAddress(req) ?? '', process.env.NEARBY_SALT || 'hopdrop-nearby');
   const entries = await load(room);
-  let changed = false;
-  const store = {
-    list: async (p) => Object.keys(entries).filter((k) => k.startsWith(p)),
-    get: async (k) => entries[k] ?? null,
-    set: async (k, v) => {
-      const old = entries[k];
-      if (old && v.at - old.at < REFRESH && old.name === v.name && old.platform === v.platform) return;
-      entries[k] = v;
-      changed = true;
-    },
-    delete: async (k) => {
-      changed ||= k in entries;
-      delete entries[k];
-    },
-  };
-  const result = await handle(store, room, body, Date.now(), TTL);
+  const { result, changed } = checkIn(entries, body, Date.now(), TTL, REFRESH);
   if (changed) await save(room, entries);
   return Response.json(result, { status: result.error ? 400 : 200, headers: { ...CORS, 'cache-control': 'no-store' } });
 }

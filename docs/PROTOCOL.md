@@ -30,7 +30,7 @@ Response:
 ```
 
 - The server groups devices by public address (IPv4 as is, IPv6 by its /64 prefix), so it returns the other devices on the same network. It stores a salted hash of the address, never the address itself.
-- Check in every 12 seconds while the app is open and connected to the signalling server. An entry expires 45 seconds after its last check-in.
+- Check in every 12 seconds while the app is on screen and connected to the signalling server, and every 36 seconds while it is in the background. An entry expires 45 seconds after its last check-in (60 seconds on the DropKiwi website's service, which writes a device again at most every 25 seconds).
 - When the app closes, or the user turns discovery off, send `{ "code": "...", "leave": true }`.
 - Leave out devices that are already saved. Show the others as "nearby" with a Connect action. Connect is the same as adding the device by code (section 3): the other side still has to accept.
 - The service is optional. Without it, pairing by code or QR code works exactly the same. Self-hosted version: `server/nearby.mjs`; the rules: `netlify/nearby-core.mjs`.
@@ -40,7 +40,8 @@ Response:
 Clients use a [PeerJS](https://peerjs.com) server. By default this is the public cloud server `0.peerjs.com:443`, path `/`, key `peerjs`, over TLS. Users can set another one in Settings; all of their devices must use the same server. In JavaScript, use the `peerjs` package. In a native app, either embed a WebView running the engine (see "Native apps" below), or speak the PeerJS server protocol directly:
 
 - **WebSocket:** `wss://<host>:<port><path>peerjs?key=<key>&id=<peer id>&token=<random>&version=1.5.5`. The server answers `{"type":"OPEN"}`, or `{"type":"ID-TAKEN"}` if the id is in use (wait and retry: it is usually your own previous connection timing out).
-- **Keep-alive:** send `{"type":"HEARTBEAT"}` every 5 s.
+- **Keep-alive:** send `{"type":"HEARTBEAT"}` every 15 s (the server drops a device after 60 s without one).
+- **Saved devices that do not answer:** call them again less and less often (after about 30 s, 1, 2 and 4 minutes, then every 5 minutes), and at once when the app comes back to the screen or reconnects. A device that comes online calls all its saved devices itself, so nobody waits for the slower round.
 - **Messages:** `{ "type": "OFFER" | "ANSWER" | "CANDIDATE" | "LEAVE", "dst": "<peer id>", "payload": { ... } }`. Messages from the server carry `src` instead of `dst`.
 - **The device that connects** creates the RTCPeerConnection and one data channel, then sends `OFFER` with payload `{ "sdp": { "type": "offer", "sdp": "..." }, "type": "data", "connectionId": "dc_<random>", "label": "dc_<random>", "reliable": true, "serialization": "raw", "metadata": { "v": 1 } }`. ICE candidates go as `CANDIDATE` with `{ "candidate": RTCIceCandidateInit, "type": "data", "connectionId": "..." }`.
 - **The device that answers** sends `ANSWER` with `{ "sdp": { "type": "answer", ... }, "type": "data", "connectionId": "..." }` and its own candidates.
