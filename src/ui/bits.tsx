@@ -1,56 +1,74 @@
 import { Check, Copy, Laptop, Smartphone } from 'lucide-react';
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { Device, Me } from '../core/types';
 import { IconButton, Status } from './components';
 
-/**
- * The Hopdrop mark: a white drop with an arrow (a file landing) at the end of a hopping trail of dots, on a violet
- * tile with a glossy top and a darker bottom edge. Same geometry as the PNG icons (scripts/make-icons.mjs).
- */
-export function Mark({ size = 30 }: { size?: number }) {
-  const id = useId().replace(/:/g, '');
-  const dots = size <= 18 ? [[16.2, 14.8, 3.4]] : [[8.6, 33.5, 1.8], [10.4, 23.6, 2.3], [16.2, 14.8, 2.8]];
+/** The kiwi in a 48 x 48 box, same drawing as scripts/make-icons.mjs and the boot screen in src/web/index.html.
+ * Each leg ends in a bird foot: two toes forward and one back, flat on the ground. Legs are separate groups so the
+ * loader can walk them. */
+function KiwiShape({ walk = false }: { walk?: boolean }) {
+  const leg = (x: number, y: number, ax: number, ay: number, cls: string) => (
+    <g className={walk ? cls : undefined} style={walk ? { transformOrigin: `${x}px ${y}px` } : undefined}>
+      <path d={`M${x} ${y} L${ax} ${ay}`} stroke="#4a2bd0" strokeWidth="2.3" strokeLinecap="round" fill="none" />
+      <path d={`M${ax} ${ay} l4.4 1.4 M${ax} ${ay} l2.2 1.9 M${ax} ${ay} l-2.1 1.4`} stroke="#4a2bd0" strokeWidth="1.7" strokeLinecap="round" fill="none" />
+    </g>
+  );
   return (
-    <svg width={size} height={size} viewBox="0 0 48 48" className="shrink-0" aria-hidden="true">
-      <defs>
-        <linearGradient id={`f${id}`} x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0" stopColor="#7b5cf7" />
-          <stop offset="1" stopColor="#6040ee" />
-        </linearGradient>
-        <linearGradient id={`g${id}`} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor="#fff" stopOpacity="0.16" />
-          <stop offset="0.5" stopColor="#fff" stopOpacity="0" />
-        </linearGradient>
-      </defs>
-      <rect x="2" y="2" width="44" height="44" rx="11" fill="#4a2bd0" />
-      <rect x="2" y="2" width="44" height="41.4" rx="11" fill={`url(#f${id})`} />
-      <rect x="2" y="2" width="44" height="41.4" rx="11" fill={`url(#g${id})`} />
-      <g fill="#4a2bd0" opacity="0.45" transform="translate(0 1.3)">
-        <path d="M29 8.5 L38.37 23.74 A11 11 0 1 1 19.63 23.74 Z" />
-        {dots.map(([x, y, r], i) => (
-          <circle key={i} cx={x} cy={y} r={r} />
-        ))}
+    <>
+      {leg(17.5, 33, 16.8, 39.4, 'kiwi-leg kiwi-leg-a')}
+      {leg(24, 33.6, 24.4, 39.8, 'kiwi-leg kiwi-leg-b')}
+      <g className={walk ? 'kiwi-body' : undefined}>
+        <ellipse cx="20.5" cy="25.5" rx="13" ry="10" fill="#6c4cf5" />
+        <circle cx="32.5" cy="19.5" r="5.6" fill="#6c4cf5" />
+        <path d="M37.2 21.4 Q41.6 24.6 42.8 32.4" stroke="#6c4cf5" strokeWidth="2.3" strokeLinecap="round" fill="none" />
+        <circle cx="34.3" cy="18.3" r="1.15" fill="#fff" />
       </g>
-      <path d="M29 8.5 L38.37 23.74 A11 11 0 1 1 19.63 23.74 Z" fill="#fff" />
-      {dots.map(([x, y, r], i) => (
-        <circle key={i} cx={x} cy={y} r={r} fill="#fff" />
-      ))}
-      <path d="M27.45 21.5 H30.55 V27.2 H34.4 L29 34.6 L23.6 27.2 H27.45 Z" fill="#6c4cf5" />
+    </>
+  );
+}
+
+/** The DropKiwi logo: the kiwi bird in the brand violet. */
+export function Mark({ size = 30 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="4 6 42 38" className="shrink-0" aria-hidden="true">
+      <KiwiShape />
     </svg>
   );
 }
 
-/** Loading screen: the mark hops while Hopdrop starts. */
-export function Loader({ text = 'Starting Hopdrop' }: { text?: string }) {
+/** The kiwi walking on a moving ground line: the page loader. Reduced motion: it stands still. */
+export function KiwiWalk({ size = 96 }: { size?: number }) {
+  return (
+    <div className="kiwi-walk relative" style={{ width: size * 1.5 }} aria-hidden="true">
+      <svg width={size} height={size} viewBox="4 6 42 38" className="mx-auto block overflow-visible">
+        <KiwiShape walk />
+      </svg>
+      <div className="kiwi-ground w-full" />
+    </div>
+  );
+}
+
+/** The name, set as "dropkiwi" with a violet drop for the dot of the first i. */
+export function Wordmark({ className = '' }: { className?: string }) {
+  return (
+    <span className={`inline-flex items-baseline font-extrabold tracking-[-0.045em] text-fg ${className}`} aria-label="DropKiwi" role="img">
+      <span aria-hidden="true">dropk</span>
+      <span aria-hidden="true" className="relative">
+        {'\u0131'}
+        <svg viewBox="0 0 10 13" className="absolute left-1/2 top-[0.02em] h-[0.36em] -translate-x-1/2" aria-hidden="true">
+          <path d="M5 0.5 C5 0.5 9.4 5.6 9.4 8.3 A4.4 4.4 0 0 1 0.6 8.3 C0.6 5.6 5 0.5 5 0.5Z" fill="#6c4cf5" />
+        </svg>
+      </span>
+      <span aria-hidden="true">wi</span>
+    </span>
+  );
+}
+
+export function Loader({ text = 'Starting DropKiwi' }: { text?: string }) {
   return (
     <div className="loader flex flex-col items-center" role="status" aria-live="polite">
-      <div className="relative flex h-24 w-20 flex-col items-center justify-end">
-        <span className="hop-mark relative z-10 origin-bottom">
-          <Mark size={52} />
-        </span>
-        <span className="hop-shadow mt-2 h-2 w-12 rounded-[50%] bg-fg" aria-hidden="true" />
-      </div>
-      <div className="mt-5 text-xl font-extrabold tracking-[-0.03em] text-fg">Hopdrop</div>
+      <KiwiWalk size={76} />
+      <Wordmark className="mt-5 text-[1.4rem]" />
       <div className="mt-1 text-[15px] text-muted">{text}…</div>
     </div>
   );
@@ -58,9 +76,9 @@ export function Loader({ text = 'Starting Hopdrop' }: { text?: string }) {
 
 export function Logo({ size = 'sm' }: { size?: 'sm' | 'lg' }) {
   return (
-    <span className="inline-flex items-center gap-2.5">
-      <Mark size={size === 'lg' ? 30 : 26} />
-      <span className={`${size === 'lg' ? 'text-[1.15rem]' : 'text-base'} font-extrabold tracking-[-0.03em] text-fg`}>Hopdrop</span>
+    <span className="inline-flex items-center gap-2">
+      <Mark size={size === 'lg' ? 34 : 28} />
+      <Wordmark className={size === 'lg' ? 'text-[1.3rem]' : 'text-[1.1rem]'} />
     </span>
   );
 }
