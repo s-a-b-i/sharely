@@ -9,12 +9,17 @@ import android.os.Build
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
@@ -97,8 +102,9 @@ fun Main(app: App) {
     val state by app.engine.state.collectAsStateWithLifecycle()
     val shared by app.shared.collectAsStateWithLifecycle()
     var screen by rememberSaveable { mutableStateOf(Screen.Home) }
-    var sendTo by rememberSaveable { mutableStateOf<String?>(null) }
-    var picking by rememberSaveable { mutableStateOf(false) }
+    var sending by rememberSaveable { mutableStateOf(false) }
+    // null: nobody has chosen yet, so a device that is alone is chosen.
+    var picks by rememberSaveable { mutableStateOf<ArrayList<String>?>(null) }
     var connecting by rememberSaveable { mutableStateOf(false) }
     var problem by rememberSaveable { mutableStateOf<String?>(null) }
     val context = LocalContext.current
@@ -117,13 +123,24 @@ fun Main(app: App) {
         }
     }
 
-    /** A device was chosen: send what another app shared, or ask what to send. */
-    fun choose(code: String) {
-        picking = false
+    val only = state.paired.filter { it.linked }.singleOrNull() ?: state.paired.singleOrNull()
+    val codes = state.paired.map { it.code }.filter { picks?.contains(it) ?: (it == only?.code) }
+    fun toggle(code: String) {
+        picks = ArrayList(if (code in codes) codes - code else codes + code)
+    }
+
+    /** The Send buttons: what another app shared goes out, otherwise ask who and what. */
+    fun send() {
         val s = shared
-        if (s == null) sendTo = code else {
-            if (s.text != null) engine.sendText(code, s.text) else engine.sendFiles(code, s.sources)
-            app.shared.value = null
+        when {
+            state.paired.isEmpty() -> connecting = true
+            s == null || codes.isEmpty() -> sending = true
+            else -> {
+                if (s.text != null) engine.sendText(codes, s.text) else engine.sendFiles(codes, s.sources)
+                app.shared.value = null
+                sending = false
+                picks = null
+            }
         }
     }
 
@@ -140,8 +157,14 @@ fun Main(app: App) {
             ) { s ->
                 when (s) {
                     Screen.Home -> Home(
-                        state, shared,
-                        onStar = { if (it.nearby) engine.addDevice(it.code) else choose(it.code) },
+                        state, shared, codes,
+                        onStar = {
+                            if (it.nearby) {
+                                engine.addDevice(it.code)
+                                picks = ArrayList(codes + it.code)
+                            } else toggle(it.code)
+                        },
+                        onSend = ::send,
                         onCentre = { if (state.moving) screen = Screen.Files else connecting = true },
                         onQr = { connecting = true },
                         onDropShared = {
@@ -155,13 +178,7 @@ fun Main(app: App) {
             }
             BottomBar(
                 screen, state.moving && screen != Screen.Files, Modifier.align(Alignment.BottomCenter), { screen = it },
-                onSend = {
-                    when (state.paired.size) {
-                        0 -> connecting = true
-                        1 -> choose(state.paired[0].code)
-                        else -> picking = true
-                    }
-                },
+                onSend = ::send,
                 onScan = {
                     scan(context, found = {
                         problem = join(it, state, engine)
@@ -176,8 +193,10 @@ fun Main(app: App) {
         ConnectNews(state, engine.events)
     }
 
-    state.devices.find { it.code == sendTo && it.paired }?.let { d -> SendSheet(d, engine) { sendTo = null } }
-    if (picking) PickSheet(state, engine, ::choose) { picking = false }
+    if (sending) SendSheet(state, codes, engine, ::toggle, held = if (shared != null) ::send else null) { sent ->
+        sending = false
+        if (sent) picks = null
+    }
     if (connecting) ConnectSheet(state, engine, problem) {
         connecting = false
         problem = null
@@ -191,8 +210,10 @@ fun Main(app: App) {
 // ---------- Home ----------
 
 @Composable
-private fun Home(state: UiState, shared: Shared?, onStar: (Star) -> Unit, onCentre: () -> Unit, onQr: () -> Unit, onDropShared: () -> Unit) {
-    val active = state.transfers.firstOrNull { it.state == TState.Active }
+private fun Home(state: UiState, shared: Shared?, codes: List<String>, onStar: (Star) -> Unit, onSend: () -> Unit, onCentre: () -> Unit, onQr: () -> Unit, onDropShared: () -> Unit) {
+    val running = state.transfers.filter { it.state == TState.Active }
+    val active = running.firstOrNull()
+    val chosen = state.paired.filter { it.code in codes }
     val all = state.paired.map { d -> Star(d.code, d.label, d.platform, d.linked, false, state.transfers.firstOrNull { it.peer == d.code && it.state == TState.Active }) } +
         state.nearby.map { Star(it.code, it.name, it.platform, linked = false, nearby = true) }
     val linked = all.count { it.linked }
@@ -209,13 +230,16 @@ private fun Home(state: UiState, shared: Shared?, onStar: (Star) -> Unit, onCent
             // Only worth saying when it is not so.
             if (state.me.status != Status.Online) Text(text, style = Type.Small, color = color)
         }
-        Orbit(all.take(MAX_STARS), searching = linked == 0 && state.me.status != Status.Error, active, Modifier.weight(1f), onStar, onCentre)
+        Orbit(all.take(MAX_STARS), searching = linked == 0 && state.me.status != Status.Error, chosen = codes,
+            progress = if (running.isEmpty()) null else running.sumOf { it.done }.toFloat() / running.sumOf { it.total }.coerceAtLeast(1), Modifier.weight(1f), onStar, onCentre)
         if (shared != null) SharedCard(shared, onDropShared)
         else Column(Modifier.padding(horizontal = 28.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Text(
                 when {
-                    active != null -> if (active.incoming) "Receiving" else "Sending"
-                    linked > 0 -> "Tap a device to send"
+                    active != null -> (if (active.incoming) "Receiving from " else "Sending to ") + (if (running.size == 1) active.peerName else "${running.distinctBy { it.peer }.size} devices")
+                    chosen.size > 1 -> "${chosen.size} devices selected"
+                    chosen.isNotEmpty() -> "Ready to send to ${chosen[0].label}"
+                    linked > 0 -> "Who gets it?"
                     all.any { it.nearby } -> "Tap a device to connect"
                     all.isNotEmpty() -> "Waiting for your devices"
                     else -> "Connect a device"
@@ -225,13 +249,18 @@ private fun Home(state: UiState, shared: Shared?, onStar: (Star) -> Unit, onCent
             Text(
                 state.me.error ?: when {
                     active != null -> active.title + Format.eta(active.total - active.done, active.speed).let { if (it.isEmpty()) "" else ", $it" }
-                    more > 0 -> "$more more under the + button"
+                    chosen.size > 1 -> chosen.joinToString { it.label }
+                    chosen.isNotEmpty() && all.count { !it.nearby } == 1 -> "Photos, videos, files or a link"
+                    linked > 0 -> "Tap one or more devices" + if (more > 0) ", $more more under the + button" else ""
                     all.isEmpty() -> "Scan its QR code, or let it scan this one"
-                    linked > 0 -> if (linked == 1) "1 device connected" else "$linked devices connected"
                     else -> "Open DropKiwi on the other device"
                 },
                 Modifier.padding(top = 2.dp), style = Type.Small, color = C.muted, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis,
             )
+        }
+        // Once somebody is chosen, the way on is right below.
+        AnimatedVisibility(codes.isNotEmpty(), enter = expandVertically(spring(0.7f, 400f)) + scaleIn(spring(0.6f, 400f), 0.8f) + fadeIn(), exit = shrinkVertically() + scaleOut(targetScale = 0.8f) + fadeOut()) {
+            Pill(if (codes.size > 1) "Send to ${codes.size} devices" else "Send files", Modifier.padding(top = 12.dp), Icons.Send, height = 46.dp, onClick = onSend)
         }
         ThisPhone(state, onQr)
         Spacer(Modifier.height(BAR_SPACE))
@@ -291,7 +320,7 @@ private fun SharedCard(s: Shared, onDrop: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
-            Text("Tap a device to send", style = Type.Item, color = C.text)
+            Text("Choose who gets it", style = Type.Item, color = C.text)
             Text(
                 s.text ?: "${s.sources.singleOrNull()?.name ?: "${s.sources.size} files"}, ${Format.bytes(s.sources.sumOf { it.size })}",
                 style = Type.Small, color = C.muted, maxLines = 1, overflow = TextOverflow.MiddleEllipsis,

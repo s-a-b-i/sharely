@@ -153,7 +153,7 @@ try {
   await find(/From phone.bin/);
   shot('app-share');
   from = Date.now();
-  await tap(/^Send to .*, connected$/);
+  await tap(/^Send files$/); // the only connected device is chosen already
   const got = await until('iPhone received it', () =>
     web(async () => {
       const t = window.__hopdrop.getState().transfers.find((x) => x.direction === 'in' && x.kind === 'files');

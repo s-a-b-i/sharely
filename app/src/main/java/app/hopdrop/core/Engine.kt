@@ -735,14 +735,16 @@ class Engine(private val context: Context) {
 
     // ---------- sending ----------
 
-    fun sendFiles(code: String, sources: List<Source>) = post {
-        if (sources.isEmpty()) return@post
+    /** The same files to one or more devices: each gets its own transfer, and they run side by side. */
+    fun sendFiles(codes: List<String>, sources: List<Source>) = post {
+        if (sources.isEmpty() || codes.isEmpty()) return@post
         val files = sources.map { TFile(it.name, it.dir, it.size, it.mime) }
-        queue(Transfer(Format.uid(), false, code, nameOf(code), files, total = files.sumOf { it.size }), sources)
+        sources.forEach { it.sharedBy(codes.size) }
+        for (code in codes) queue(Transfer(Format.uid(), false, code, nameOf(code), files, total = files.sumOf { it.size }), sources)
     }
 
-    fun sendText(code: String, text: String) = post {
-        if (text.isNotBlank()) queue(Transfer(Format.uid(), false, code, nameOf(code), text = text.take(MAX_TEXT)), emptyList())
+    fun sendText(codes: List<String>, text: String) = post {
+        if (text.isNotBlank()) for (code in codes) queue(Transfer(Format.uid(), false, code, nameOf(code), text = text.take(MAX_TEXT)), emptyList())
     }
 
     private fun queue(t: Transfer, sources: List<Source>) {

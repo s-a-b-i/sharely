@@ -8,20 +8,32 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -36,8 +48,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
@@ -63,41 +79,46 @@ import kotlinx.coroutines.withContext
 
 // ---------- Send ----------
 
-/** All saved devices, for when there are several. */
+/** The saved devices as pills to switch on and off; the chosen ones fill with colour and get a check. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun PickSheet(state: UiState, engine: Engine, choose: (String) -> Unit, close: () -> Unit) = Sheet(close) {
-    var options by remember { mutableStateOf<String?>(null) }
-    Text("Send to", Modifier.padding(bottom = 14.dp), style = Type.Heading, color = C.text)
-    Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(11.dp)) {
-        state.paired.forEachIndexed { i, d ->
-                Row(Modifier.popIn(i).fillMaxWidth().raised(C.surface, C.edge, label = "Send to ${d.label}") { choose(d.code) }.padding(start = 20.dp, end = 8.dp, top = 13.dp, bottom = 13.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Badge(deviceIcon(d.platform), 25.dp, if (d.linked) C.accent else C.muted)
-                    Column(Modifier.weight(1f).padding(start = 16.dp)) {
-                        Text(d.label, style = Type.Item, color = C.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        DeviceStatus(d)
-                    }
-                    RoundButton(Icons.More, "Options for ${d.label}", tint = C.muted) { options = d.code }
+private fun Who(state: UiState, codes: List<String>, toggle: (String) -> Unit) {
+    FlowRow(Modifier.padding(bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(9.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+        state.paired.forEach { d ->
+            val on = d.code in codes
+            val face by animateColorAsState(if (on) Violet else C.surface, tween(200), label = "face")
+            val edge by animateColorAsState(if (on) VioletEdge else C.edge, tween(200), label = "edge")
+            val pop by animateFloatAsState(if (on) 1f else 0f, spring(0.5f, 520f), label = "pop")
+            Row(
+                Modifier.semantics { selected = on }.raised(face, edge, 26.dp, 4.dp, role = Role.Checkbox) { toggle(d.code) }.padding(start = 7.dp, end = 15.dp, top = 6.dp, bottom = 6.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp),
+            ) {
+                Box(Modifier.size(32.dp).background(if (on) Color.White else C.page, CircleShape), contentAlignment = Alignment.Center) {
+                    if (pop > 0.5f) Icon(
+                        Icons.Check, null,
+                        Modifier.graphicsLayer {
+                            scaleX = pop
+                            scaleY = pop
+                            rotationZ = (pop - 1) * 60
+                        }.size(17.dp),
+                        Violet,
+                    ) else Icon(deviceIcon(d.platform), null, Modifier.size(17.dp), if (d.linked) C.accent else C.muted)
                 }
+                Text(d.label, Modifier.widthIn(max = 190.dp), style = Type.Item, color = if (on) Color.White else C.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (!d.linked) Text(if (d.online) "Waiting" else "Offline", style = Type.Small, color = if (on) Color.White.copy(alpha = 0.75f) else C.muted)
+            }
         }
     }
-    state.devices.find { it.code == options }?.let { DeviceOptions(it, engine) { options = null } }
-}
-
-@Composable
-private fun DeviceStatus(d: Device) {
-    val (text, color) = when {
-        d.linked -> "Connected" to C.ok
-        d.online -> "Waiting for it to accept" to C.warn
-        else -> "Not connected" to C.muted
-    }
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(text, style = Type.Small, color = color)
-        if (d.platform.isNotBlank()) Text(d.platform, Modifier.padding(start = 9.dp), style = Type.Small, color = C.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    val chosen = state.paired.filter { it.code in codes }
+    when {
+        chosen.isEmpty() -> Text("Tap one or more devices.", Modifier.padding(top = 4.dp, start = 4.dp, bottom = 8.dp), style = Type.Body, color = C.muted)
+        chosen.any { !it.linked } -> Text("Offline devices get it as soon as they are back.", Modifier.padding(start = 4.dp), style = Type.Small, color = C.muted)
     }
 }
 
 @Composable
-fun SendSheet(d: Device, engine: Engine, close: () -> Unit) {
+/** [held]: something from another app is waiting already, so only who is asked. [close] gets whether anything was sent. */
+fun SendSheet(state: UiState, codes: List<String>, engine: Engine, toggle: (String) -> Unit, held: (() -> Unit)?, close: (Boolean) -> Unit) {
     val context = LocalContext.current.applicationContext
     val scope = rememberCoroutineScope()
     var preparing by remember { mutableStateOf(false) }
@@ -106,11 +127,12 @@ fun SendSheet(d: Device, engine: Engine, close: () -> Unit) {
     var text by rememberSaveable { mutableStateOf("") }
 
     fun send(load: () -> List<Source>) {
+        val to = codes
         preparing = true
         scope.launch {
             val list = withContext(Dispatchers.IO) { runCatching(load).getOrDefault(emptyList()) }
-            if (list.isEmpty()) Toast.makeText(context, "Nothing there to send", Toast.LENGTH_SHORT).show() else engine.sendFiles(d.code, list)
-            close()
+            if (list.isEmpty()) Toast.makeText(context, "Nothing there to send", Toast.LENGTH_SHORT).show() else engine.sendFiles(to, list)
+            close(true)
         }
     }
 
@@ -124,15 +146,13 @@ fun SendSheet(d: Device, engine: Engine, close: () -> Unit) {
         }
     }
 
-    Sheet(close) {
-        Row(Modifier.padding(bottom = 18.dp), verticalAlignment = Alignment.CenterVertically) {
-            Badge(deviceIcon(d.platform), 28.dp)
-            Column(Modifier.weight(1f).padding(start = 14.dp)) {
-                Text(d.label, style = Type.Heading, color = C.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                if (d.online) DeviceStatus(d) else Text("Not connected. Sending starts when it is back.", style = Type.Small, color = C.muted)
-            }
-            RoundButton(Icons.More, "Options for ${d.label}", tint = C.muted) { options = true }
+    val one = state.paired.singleOrNull { it.code in codes && codes.size == 1 }
+    Sheet({ close(false) }) {
+        Row(Modifier.padding(bottom = 12.dp, start = 4.dp).heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("Send to", Modifier.weight(1f), style = Type.Heading, color = C.text)
+            if (one != null) RoundButton(Icons.More, "Options for ${one.label}", tint = C.muted) { options = true }
         }
+        if (!preparing) Who(state, codes, toggle)
         when {
             preparing -> Row(Modifier.padding(vertical = 34.dp).align(Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
                 CircularProgressIndicator(Modifier.size(22.dp), Violet, strokeWidth = 3.dp)
@@ -141,11 +161,13 @@ fun SendSheet(d: Device, engine: Engine, close: () -> Unit) {
             writing -> Column(Modifier.imePadding()) {
                 Field(text, { text = it }, "Write or paste a link or text", Modifier.fillMaxWidth(), lines = 4)
                 Pill("Send", Modifier.fillMaxWidth().padding(top = 14.dp), Icons.Send, enabled = text.isNotBlank()) {
-                    engine.sendText(d.code, text)
-                    close()
+                    engine.sendText(codes, text)
+                    close(true)
                 }
             }
-            else -> Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(11.dp)) {
+            codes.isEmpty() -> Unit
+            held != null -> Pill(if (codes.size > 1) "Send to ${codes.size} devices" else "Send", Modifier.fillMaxWidth().padding(top = 12.dp), Icons.Send, onClick = held)
+            else -> Column(Modifier.padding(top = 10.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(11.dp)) {
                 What(0, "Photos", Icons.Image) { media.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
                 What(1, "Videos", Icons.Video) { media.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)) }
                 What(2, "Files", Icons.Files) { files.launch(arrayOf("*/*")) }
@@ -155,7 +177,7 @@ fun SendSheet(d: Device, engine: Engine, close: () -> Unit) {
             }
         }
     }
-    if (options) DeviceOptions(d, engine) { options = false }
+    if (options && one != null) DeviceOptions(one, engine) { options = false }
 }
 
 @Composable

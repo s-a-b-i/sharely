@@ -228,7 +228,7 @@ private fun DrawScope.paper() {
  * A soft cord that sways a little. While a file is on its way, light glides along it in the direction of travel and a
  * sheet of paper rides on it. [phase] runs from 0 to 1 over and over.
  */
-fun DrawScope.cord(from: Offset, to: Offset, phase: Float, color: Color, moving: Boolean, incoming: Boolean) {
+fun DrawScope.cord(from: Offset, to: Offset, phase: Float, color: Color, moving: Boolean, incoming: Boolean, strong: Boolean = false) {
     val line = to - from
     val length = line.getDistance()
     if (length < 1f) return
@@ -240,7 +240,7 @@ fun DrawScope.cord(from: Offset, to: Offset, phase: Float, color: Color, moving:
         moveTo(from.x, from.y)
         quadraticTo(mid.x, mid.y, to.x, to.y)
     }
-    drawPath(path, color, if (moving) 0.3f else 0.55f, Stroke(3.5.dp.toPx(), cap = StrokeCap.Round))
+    drawPath(path, color, if (moving) 0.3f else if (strong) 1f else 0.4f, Stroke((if (strong) 5 else 3).dp.toPx(), cap = StrokeCap.Round))
     if (!moving) return
     // Light: a long tail that fades out behind a bright head.
     val steps = 22

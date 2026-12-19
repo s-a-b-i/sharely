@@ -223,7 +223,7 @@ private fun TransferRow(t: Transfer, engine: Engine, onClick: () -> Unit) {
                 t.state == TState.Done -> Icon(kind(t), null, Modifier.padding(horizontal = 10.dp).size(20.dp), C.muted)
             }
         }
-        if (t.state == TState.Paused) Progress(t.progress, Modifier.padding(top = 12.dp, end = 6.dp), paused = true)
+        if (t.state == TState.Paused || t.state == TState.Active) Progress(t.progress, Modifier.padding(top = 12.dp, end = 6.dp), paused = t.state == TState.Paused)
     }
 }
 

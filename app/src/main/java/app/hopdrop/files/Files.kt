@@ -17,6 +17,7 @@ import android.provider.OpenableColumns
 import android.webkit.MimeTypeMap
 import app.hopdrop.core.Format
 import java.io.File
+import java.util.concurrent.atomic.AtomicInteger
 import java.io.IOException
 import java.nio.ByteBuffer
 import java.nio.channels.FileChannel
@@ -41,7 +42,13 @@ class Source(
         return ParcelFileDescriptor.AutoCloseInputStream(pfd).channel
     }
 
+    /** How many transfers still read it; the last one lets it go. */
+    private val users = AtomicInteger(1)
+
+    fun sharedBy(n: Int) = users.set(n)
+
     fun release() {
+        if (users.decrementAndGet() > 0) return
         runCatching { held?.close() }
         held = null
         temp?.delete()
