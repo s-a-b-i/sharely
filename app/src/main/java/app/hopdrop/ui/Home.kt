@@ -55,24 +55,26 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.hopdrop.App
+import app.hopdrop.R
 import app.hopdrop.Shared
 import app.hopdrop.core.Codes
 import app.hopdrop.core.Engine
@@ -198,13 +200,7 @@ private fun Home(state: UiState, shared: Shared?, onStar: (Star) -> Unit, onCent
 
     Column(Modifier.fillMaxSize().background(C.page).statusBarsPadding().navigationBarsPadding(), horizontalAlignment = Alignment.CenterHorizontally) {
         Row(Modifier.widthIn(max = 620.dp).fillMaxWidth().height(60.dp).padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                buildAnnotatedString {
-                    append("Hopdrop")
-                    withStyle(SpanStyle(color = C.accent)) { append(".") }
-                },
-                Modifier.weight(1f), style = Type.Heading.copy(fontSize = 25.sp, lineHeight = 30.sp), color = C.text,
-            )
+            Logo(Modifier.weight(1f))
             val (text, color) = when (state.me.status) {
                 Status.Online -> "Online" to C.ok
                 Status.Starting -> "Connecting…" to C.warn
@@ -232,13 +228,39 @@ private fun Home(state: UiState, shared: Shared?, onStar: (Star) -> Unit, onCent
                     more > 0 -> "$more more under the + button"
                     all.isEmpty() -> "Scan its QR code, or let it scan this one"
                     linked > 0 -> if (linked == 1) "1 device connected" else "$linked devices connected"
-                    else -> "Open Hopdrop on the other device"
+                    else -> "Open DropKiwi on the other device"
                 },
                 Modifier.padding(top = 2.dp), style = Type.Small, color = C.muted, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis,
             )
         }
         ThisPhone(state, onQr)
         Spacer(Modifier.height(BAR_SPACE))
+    }
+}
+
+/** The kiwi and the name, with a violet drop for the dot of the first i, as on the website. */
+@Composable
+private fun Logo(modifier: Modifier) {
+    var dot by remember { mutableStateOf<Rect?>(null) }
+    Row(modifier.clearAndSetSemantics { contentDescription = "DropKiwi" }, verticalAlignment = Alignment.CenterVertically) {
+        Image(painterResource(R.drawable.kiwi), null, Modifier.size(38.dp, 34.dp))
+        Text(
+            "dropk\u0131wi",
+            Modifier.padding(start = 9.dp).drawBehind {
+                val i = dot ?: return@drawBehind
+                val w = 5.2.dp.toPx()
+                val top = i.top + i.height * 0.08f
+                val x = i.center.x
+                val drop = Path().apply {
+                    moveTo(x, top)
+                    cubicTo(x + w * 0.2f, top + w * 0.3f, x + w / 2, top + w * 0.6f, x + w / 2, top + w * 0.85f)
+                    arcTo(Rect(x - w / 2, top + w * 0.35f, x + w / 2, top + w * 1.35f), 0f, 180f, false)
+                    cubicTo(x - w / 2, top + w * 0.6f, x - w * 0.2f, top + w * 0.3f, x, top)
+                }
+                drawPath(drop, Violet)
+            },
+            style = Type.Heading.copy(fontSize = 25.sp, lineHeight = 30.sp), color = C.text, onTextLayout = { dot = it.getBoundingBox(5) },
+        )
     }
 }
 
@@ -328,7 +350,7 @@ fun Sheet(onClose: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
 }
 
 fun Context.copy(text: String) {
-    getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Hopdrop", text))
+    getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("DropKiwi", text))
     if (Build.VERSION.SDK_INT < 33) Toast.makeText(this, "Copied", Toast.LENGTH_SHORT).show()
 }
 
@@ -348,7 +370,7 @@ private fun Requests(state: UiState, engine: Engine) {
         Ask(
             if (t.text != null) Icons.Text else Icons.Down,
             "${t.peerName} wants to send you ${if (t.text != null) "a text" else t.title}",
-            if (t.text != null) "It is shown once you accept." else "${Format.bytes(t.total)}, saved in Downloads in the Hopdrop folder.",
+            if (t.text != null) "It is shown once you accept." else "${Format.bytes(t.total)}, saved in Downloads in the DropKiwi folder.",
             "Decline", "Accept", { engine.respond(t.id, false) }, { engine.respond(t.id, true) }, { later = later + t.id },
             extra = if (known) null else "Accept and save this device" to { engine.respond(t.id, true, pair = true) },
         )

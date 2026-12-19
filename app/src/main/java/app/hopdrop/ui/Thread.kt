@@ -54,7 +54,7 @@ import kotlin.math.pow
 import kotlin.math.sin
 
 /**
- * Hopdrop's one animation, with the same numbers as on the website (src/ui/Thread.tsx): a thread leaves a device,
+ * DropKiwi's one animation, with the same numbers as on the website (src/ui/Thread.tsx): a thread leaves a device,
  * loops and tangles through the air, reaches the other one and is pulled tight like soft elastic, drawing the two
  * together; then a check settles on it, the devices hop and bits of paper fly. On the stage flat violet washes over the
  * whole screen from that check (Connect.kt). An arrow leads the thread when devices connect, a sheet of paper for a

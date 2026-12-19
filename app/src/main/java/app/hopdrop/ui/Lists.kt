@@ -119,7 +119,7 @@ fun FilesScreen(state: UiState, engine: Engine) {
                 Column(Modifier.fillMaxWidth().padding(top = 60.dp, start = 24.dp, end = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Badge(Icons.Files, 40.dp, C.muted)
                     Text("Nothing here yet", Modifier.padding(top = 18.dp), style = Type.Heading, color = C.text)
-                    Text("Files and texts you send and receive show up here. Received files are in Downloads, in the Hopdrop folder.", Modifier.padding(top = 6.dp), style = Type.Body, color = C.muted, textAlign = TextAlign.Center)
+                    Text("Files and texts you send and receive show up here. Received files are in Downloads, in the DropKiwi folder.", Modifier.padding(top = 6.dp), style = Type.Body, color = C.muted, textAlign = TextAlign.Center)
                 }
             }
             items(list, key = { it.id }) { t -> Box(Modifier.animateItem()) { TransferRow(t, engine) { open = t.id } } }
@@ -327,13 +327,13 @@ fun SettingsScreen(state: UiState, engine: Engine) {
                 Toggle("Sounds", "A chime when something connects or arrives", s.sounds, Icons.Bell) { v -> engine.update { it.copy(sounds = v) } }
             }
             Group {
-                Choice("Hopdrop website", s.site.removePrefix("https://").ifBlank { "Not set" }, Icons.Globe) { edit = Edit.Website }
+                Choice("DropKiwi website", s.site.removePrefix("https://").ifBlank { "Not set" }, Icons.Globe) { edit = Edit.Website }
                 Divider()
                 Choice("Connection server", s.signalHost.ifBlank { "The public one" }, Icons.Server) { edit = Edit.Server }
                 Divider()
                 Choice("New code for this phone", "Saved devices then have to add it again", Icons.Qr) { edit = Edit.Code }
             }
-            Text("Hopdrop ${BuildConfig.VERSION_NAME}. Files go from device to device and are never stored on a server.", Modifier.padding(horizontal = 6.dp), style = Type.Small, color = C.muted)
+            Text("DropKiwi ${BuildConfig.VERSION_NAME}. Files go from device to device and are never stored on a server.", Modifier.padding(horizontal = 6.dp), style = Type.Small, color = C.muted)
         }
     }
     when (edit) {
@@ -345,7 +345,7 @@ fun SettingsScreen(state: UiState, engine: Engine) {
         }
         Edit.Website -> Sheet(close) {
             SavedField(
-                "Hopdrop website", s.site, DEFAULT_SITE.removePrefix("https://"), KeyboardType.Uri,
+                "DropKiwi website", s.site, DEFAULT_SITE.removePrefix("https://"), KeyboardType.Uri,
                 hint = "Lets the iPhone camera open this phone's QR code, and finds devices on the same Wi-Fi.",
                 check = { if (it.isBlank()) null else engine.checkSite(it) },
             ) { v ->

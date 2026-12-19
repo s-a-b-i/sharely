@@ -195,7 +195,7 @@ private fun DeviceOptions(d: Device, engine: Engine, close: () -> Unit) {
 fun join(input: String, state: UiState, engine: Engine): String? {
     val code = Codes.normalize(input)
     return when (code) {
-        null -> "That is not a Hopdrop code. A code has 8 letters and numbers, like K7QM-2XPA."
+        null -> "That is not a DropKiwi code. A code has 8 letters and numbers, like K7QM-2XPA."
         state.me.code -> "That is this phone's own code. Use the one on the other device."
         else -> {
             // A scanned code can also tell this phone where the website is, for its own QR code and nearby devices.
@@ -218,7 +218,7 @@ fun ConnectSheet(state: UiState, engine: Engine, start: String?, close: () -> Un
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).imePadding(), horizontalAlignment = Alignment.CenterHorizontally) {
             Text("Connect a device", style = Type.Heading, color = C.text)
             Text(
-                "Point the iPhone camera at this, or scan it from Hopdrop on the other device.",
+                "Point the iPhone camera at this, or scan it from DropKiwi on the other device.",
                 Modifier.padding(top = 4.dp, bottom = 18.dp, start = 12.dp, end = 12.dp), style = Type.Small, color = C.muted, textAlign = TextAlign.Center,
             )
             Image(rememberQr(state), "QR code of this phone", Modifier.raised(Color.White, if (C.dark) Color(0xFF9A9AA4) else C.edge, 36.dp, 7.dp).padding(22.dp).size(208.dp), filterQuality = FilterQuality.None)

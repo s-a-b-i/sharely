@@ -1,9 +1,9 @@
-// The app on an emulator (or a phone with USB debugging) against the Hopdrop website in a browser that looks like
+// The app on an emulator (or a phone with USB debugging) against the DropKiwi website in a browser that looks like
 // an iPhone. Needs the website's repository for its build and for puppeteer:
 //   (website repo) npm run build:web && npm run preview:web
 //   adb install app-x86_64-debug.apk
 //   node tools/e2e.mjs [serial] [screenshot dir]        HOPDROP_WEB=C:/path/to/website/repo
-// It clears the app's data, so don't point it at a phone you use Hopdrop on.
+// It clears the app's data, so don't point it at a phone you use DropKiwi on.
 import { execFileSync } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -58,7 +58,7 @@ const work = mkdtempSync(join(tmpdir(), 'hopdrop-app-'));
 const browser = await puppeteer.launch({ headless: true, args: ['--disable-features=WebRtcHideLocalIpsWithMdns'] });
 try {
   sh('pm clear app.hopdrop');
-  sh('pm grant app.hopdrop android.permission.POST_NOTIFICATIONS 2>/dev/null; rm -rf /sdcard/Download/Hopdrop; true');
+  sh('pm grant app.hopdrop android.permission.POST_NOTIFICATIONS 2>/dev/null; rm -rf /sdcard/Download/DropKiwi; true');
   sh('settings put global animator_duration_scale 1; am start -W -n app.hopdrop/.MainActivity');
   const page = await browser.newPage();
   page.on('pageerror', (e) => log('page error', e.message));
@@ -120,7 +120,7 @@ try {
     );
   const status = (id) => web((id) => { const t = window.__hopdrop.getState().transfers.find((x) => x.id === id); return t && { status: t.status, part: t.done / t.total, error: t.error }; }, id);
   const finished = (id, timeout = 60000) => until('transfer finished', async () => { const s = await status(id); if (s?.status === 'failed' || s?.status === 'cancelled') throw new Error(`transfer ${s.status}: ${s.error}`); return s?.status === 'done'; }, timeout);
-  const same = (name, hash) => { const got = sh(`sha256sum "/sdcard/Download/Hopdrop/${name}"`).split(' ')[0]; if (got !== hash) throw new Error(`${name}: checksum ${got} instead of ${hash}`); };
+  const same = (name, hash) => { const got = sh(`sha256sum "/sdcard/Download/DropKiwi/${name}"`).split(' ')[0]; if (got !== hash) throw new Error(`${name}: checksum ${got} instead of ${hash}`); };
 
   let from = Date.now();
   let f = await send('Holiday video.mp4', MB);

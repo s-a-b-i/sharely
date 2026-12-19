@@ -55,7 +55,7 @@ data class Transfer(
     val progress get() = if (total > 0) (done.toDouble() / total).toFloat().coerceIn(0f, 1f) else 0f
 }
 
-/** The Hopdrop website. The iPhone camera only opens web links, so this phone's QR code needs it from the start. */
+/** The DropKiwi website. The iPhone camera only opens web links, so this phone's QR code needs it from the start. */
 const val DEFAULT_SITE = "https://share-ly.netlify.app"
 
 data class Settings(
@@ -66,7 +66,7 @@ data class Settings(
     val background: Boolean = true,
     val sounds: Boolean = true,
     val discoverable: Boolean = true,
-    /** Address of the Hopdrop website, for QR codes and for finding devices on the same Wi-Fi. */
+    /** Address of the DropKiwi website, for QR codes and for finding devices on the same Wi-Fi. */
     val site: String = DEFAULT_SITE,
     val signalHost: String = "",
     val signalPort: Int = 443,

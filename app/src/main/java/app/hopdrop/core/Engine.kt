@@ -59,7 +59,7 @@ class Engine(private val context: Context) {
         const val ACK_EVERY = 2L * 1024 * 1024
         const val MAX_TEXT = 1024 * 1024
         const val MAX_FILES = 100_000
-        const val PLATFORM = "Hopdrop app on Android"
+        const val PLATFORM = "DropKiwi app on Android"
         val STUN = listOf("stun:stun.l.google.com:19302", "stun:stun.cloudflare.com:3478", "stun:global.stun.twilio.com:3478")
     }
 
@@ -995,13 +995,13 @@ class Engine(private val context: Context) {
         }
     }
 
-    /** Whether the Hopdrop website answers at this address. Returns what is wrong, or null when it does. */
+    /** Whether the DropKiwi website answers at this address. Returns what is wrong, or null when it does. */
     suspend fun checkSite(address: String): String? {
         val site = cleanSite(address) ?: return "That is not a web address"
         return withContext(Dispatchers.IO) {
             runCatching {
                 http.newCall(Request.Builder().url(site).build()).execute().use { res ->
-                    if (res.isSuccessful && res.body.string().contains("Hopdrop", ignoreCase = true)) null else "There is no Hopdrop website at that address"
+                    if (res.isSuccessful && res.body.string().let { it.contains("DropKiwi", true) || it.contains("HOPDROP", true) }) null else "There is no DropKiwi website at that address"
                 }
             }.getOrElse { "Nothing answers at that address. Check the spelling and the internet connection." }
         }

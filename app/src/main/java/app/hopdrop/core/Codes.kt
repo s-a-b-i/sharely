@@ -24,12 +24,12 @@ object Codes {
 
     /**
      * What this phone's QR code holds: the website's invite link and a one-time key. Whoever scans it was in front of
-     * the screen, so the phone connects without asking. Without a website address only Hopdrop's own scanners read it.
+     * the screen, so the phone connects without asking. Without a website address only DropKiwi's own scanners read it.
      */
     fun qr(site: String, code: String, key: String) = "${if (site.isBlank()) "hopdrop:" else "$site/"}#c=$code&k=$key"
     fun keyOf(text: String) = Regex("[#?&]k=([A-Za-z0-9]{8,40})").find(text)?.groupValues?.get(1)
 
-    /** The address of the website inside an invite link, so the app learns it from any Hopdrop QR code. */
+    /** The address of the website inside an invite link, so the app learns it from any DropKiwi QR code. */
     fun siteOf(link: String): String? =
         Regex("^(https://[A-Za-z0-9.-]+(?::\\d+)?)(?:/[^#?]*)?#c=").find(link.trim())?.groupValues?.get(1)
 }

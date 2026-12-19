@@ -65,7 +65,7 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch {
             val sources = withContext(Dispatchers.IO) { Source.from(this@MainActivity.applicationContext, uris, keepOpen = true) }
             if (sources.isNotEmpty() || text != null) app.shared.value = Shared(sources, text)
-            if (sources.size < uris.size) Toast.makeText(this@MainActivity, if (sources.isEmpty()) "Hopdrop could not read that" else "${uris.size - sources.size} files could not be read", Toast.LENGTH_LONG).show()
+            if (sources.size < uris.size) Toast.makeText(this@MainActivity, if (sources.isEmpty()) "DropKiwi could not read that" else "${uris.size - sources.size} files could not be read", Toast.LENGTH_LONG).show()
         }
     }
 }

@@ -116,7 +116,7 @@ class Source(
 }
 
 /**
- * A file being received. It is written straight into Download/Hopdrop as the bytes arrive and stays invisible to
+ * A file being received. It is written straight into Download/DropKiwi as the bytes arrive and stays invisible to
  * other apps until it is complete, so there is no second copy and no size limit.
  */
 class Sink(context: Context, dir: List<String>, name: String) {
@@ -128,7 +128,7 @@ class Sink(context: Context, dir: List<String>, name: String) {
         private set
 
     init {
-        val path = (listOf(Environment.DIRECTORY_DOWNLOADS, "Hopdrop") + dir).joinToString("/")
+        val path = (listOf(Environment.DIRECTORY_DOWNLOADS, "DropKiwi") + dir).joinToString("/")
         fun insert(n: String) = cr.insert(
             MediaStore.Downloads.EXTERNAL_CONTENT_URI,
             ContentValues().apply {

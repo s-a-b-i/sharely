@@ -181,7 +181,7 @@ object Notes {
         c.getSystemService<NotificationManager>()?.createNotificationChannels(
             listOf(
                 NotificationChannel(QUIET, "Connection", NotificationManager.IMPORTANCE_LOW).apply {
-                    description = "Shown while Hopdrop can receive in the background"
+                    description = "Shown while DropKiwi can receive in the background"
                     setShowBadge(false)
                 },
                 NotificationChannel(LOUD, "Files and requests", NotificationManager.IMPORTANCE_HIGH).apply { setSound(null, null) },
