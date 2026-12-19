@@ -172,8 +172,7 @@ private fun grow(stars: List<Spot>, w: Float, h: Float, dp: Float): Net {
         val own = Random(code.hashCode())
         own.nextFloat()
         val a = angles[i]
-        // 1000 km and more lie at the edge.
-        val far = if (deg != null) 0.78f + 0.22f * min(1f, log10(1 + km) / 3) else when (kind) { 0 -> 0.78f; 1 -> 0.9f; else -> 1f }
+        val far = if (deg != null) outAt(km) else when (kind) { 0 -> 0.78f; 1 -> 0.9f; else -> 1f }
         val at = mid + Offset(cos(a) * rx * far, sin(a) * ry * far)
         val line = nerve(mid, at, (if (own.nextBoolean()) 1 else -1) * (0.1f + own.nextFloat() * 0.1f), 60)
         Cell(at, line, Path().apply {
@@ -197,6 +196,9 @@ private fun grow(stars: List<Spot>, w: Float, h: Float, dp: Float): Net {
     }
     return Net(mid, cells, tissue, dots, fine)
 }
+
+/** How far out something lies that is [km] away; 1000 km and more lie at the edge. */
+private fun outAt(km: Float) = 0.78f + 0.22f * min(1f, log10(1 + km) / 3)
 
 /** A cell's outline: never quite round, and slowly changing its shape with [phase] 0..1. */
 private fun DrawScope.soma(color: Color, c: Offset, r: Float, phase: Float, seed: Int, path: Path, stroke: Stroke? = null) {
@@ -263,10 +265,10 @@ fun Neurons(stars: List<Star>, chosen: List<String>, progress: Float?, modifier:
         }
 
         val violet = Violet
-        val quiet = if (C.dark) Color(0xFF6B5CB8) else Color(0xFF7F66EE)
-        val far = if (C.dark) Color(0xFF554A8C) else Color(0xFFAB9BF2)
-        val off = if (C.dark) Color(0xFF4A4856) else Color(0xFFB5AECB)
-        val tissue = if (C.dark) Color(0xFF4B4379) else Color(0xFFA597DD)
+        val quiet = if (C.dark) Color(0xFF463F6B) else Color(0xFFCDC3F5)
+        val far = if (C.dark) Color(0xFF3B3658) else Color(0xFFDAD2F7)
+        val off = if (C.dark) Color(0xFF34343A) else Color(0xFFDFDBEA)
+        val tissue = if (C.dark) Color(0xFF2A2738) else Color(0xFFE0DAF1)
         val spark = if (C.dark) Color(0xFFA594FF) else Color(0xFF6C4CF5)
         val busy = if (C.dark) Color(0xFFD8CFFF) else Color(0xFF3F22C4)
         val tints = stars.map { s -> animateColorAsState(if (s.code in chosen) violet else if (s.linked) quiet else if (s.nearby) far else off, tween(300), label = "nerve") }
@@ -288,7 +290,7 @@ fun Neurons(stars: List<Star>, chosen: List<String>, progress: Float?, modifier:
                 val measure = fills.map { PathMeasure().apply { setPath(it, false) } }
                 val piece = Path()
                 onDrawBehind {
-                    warm?.let { drawImage(it, dstSize = IntSize(size.width.toInt(), size.height.toInt())) }
+                    warm?.let { drawImage(it, dstSize = IntSize(size.width.toInt(), size.height.toInt()), alpha = 0.55f) }
                     drawPath(net.tissue, tissue, style = Stroke(1.1f * dp))
                     net.dots.forEachIndexed { i, p -> drawCircle(tissue, (2.1f + i % 3 * 0.8f) * dp, p) }
                     net.cells.forEachIndexed { i, c ->

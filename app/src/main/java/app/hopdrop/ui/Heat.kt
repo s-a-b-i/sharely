@@ -51,8 +51,11 @@ fun heat(w: Float, h: Float, hills: List<Hill>, dark: Boolean, scale: Float): Im
         for (b in hills) {
             val dx = px - b.at.x
             val dy = py - b.at.y
-            v += b.high * exp(-(dx * dx + dy * dy) / (2 * b.reach * b.reach))
+            val one = b.high * exp(-(dx * dx + dy * dy) / (2 * b.reach * b.reach))
+            // Squared, so that devices close together keep their own hills and do not melt into one dark spot.
+            v += one * one
         }
+        v = sqrt(v) * 1.12f
         // It fades out towards the edge, round rather than square.
         val out = (abs(px / w - 0.5f) * 2).pow(3.4f) + (abs(py / h - 0.5f) * 2).pow(3.4f)
         field[y * gx + x] = v * max(0f, 1 - out).pow(0.7f)
