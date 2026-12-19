@@ -1,233 +1,157 @@
-import { ChevronDown, FilePlus2 } from 'lucide-react';
-import { useRef, useState, type ReactNode } from 'react';
-import { itemsFromDrop, itemsFromInput } from '../ui/files';
-import { navigate, setPendingFiles } from './nav';
-import { Logo, ThemeToggle } from '../ui/bits';
+import { ArrowRight, Upload } from 'lucide-react';
+import { motion, useReducedMotion } from 'motion/react';
+import { useState } from 'react';
+import { itemsFromDrop } from '../ui/files';
+import { Logo } from '../ui/bits';
 import { FOCUS } from '../ui/components';
+import { DownloadSection } from './Download';
+import { Features } from './Features';
+import { HeroStage } from './HeroStage';
+import { HowToUse } from './HowToUse';
+import { navigate, setPendingFiles } from './nav';
 
-const EXTENSION_ZIP = '/hopdrop-extension.zip';
+const EASE = [0.22, 1, 0.36, 1] as const;
 
 function go(e: React.MouseEvent) {
   e.preventDefault();
   navigate('/app');
 }
 
-/** Hero drop area (the DoItAll pattern): drop or choose files, and the app opens with them ready to send. */
-function HeroDrop() {
-  const input = useRef<HTMLInputElement>(null);
-  const [over, setOver] = useState(false);
-  const open = (items: Awaited<ReturnType<typeof itemsFromDrop>>) => {
-    if (!items.length) return;
-    setPendingFiles(items);
-    navigate('/app');
-  };
-  return (
-    <div
-      onDragOver={(e) => {
-        e.preventDefault();
-        setOver(true);
-      }}
-      onDragLeave={() => setOver(false)}
-      onDrop={(e) => {
-        e.preventDefault();
-        setOver(false);
-        void itemsFromDrop(e.dataTransfer).then(open);
-      }}
-      className={`flex min-h-[340px] flex-col items-center justify-center gap-2.5 rounded-[18px] border-2 border-dashed px-7 py-9 text-center transition-colors lg:min-h-[440px] ${over ? 'border-primary bg-primary-soft' : 'border-line-strong bg-alt'}`}
-    >
-      <div className="text-[1.3rem] font-extrabold tracking-[-0.02em] text-fg">Drop files to send</div>
-      <p className="text-[0.97rem] text-muted">You pick the device in the next step.</p>
-      <button type="button" className={`btn btn-primary mt-3.5 ${FOCUS}`} onClick={() => input.current?.click()}>
-        <FilePlus2 size={17} strokeWidth={2} /> Choose files
-      </button>
-      <p className="mt-1.5 text-[0.83rem] text-muted">Videos, photos, PDF, ZIP, APK, documents: any type, any size</p>
-      <input
-        ref={input}
-        type="file"
-        multiple
-        hidden
-        onChange={(e) => {
-          open(itemsFromInput(e.target.files));
-          e.target.value = '';
-        }}
-      />
-    </div>
-  );
+/** Hero entrance: the headline leads, the rest follows as one wave. Reduced motion: everything is simply there. */
+function useRise() {
+  const reduce = useReducedMotion();
+  return (delay: number, y = 14) =>
+    reduce ? {} : { initial: { opacity: 0, y }, animate: { opacity: 1, y: 0 }, transition: { delay, duration: 0.7, ease: EASE } };
 }
 
-function Band({ id, children, alt = false }: { id?: string; children: ReactNode; alt?: boolean }) {
+/** Floating glass pill navigation. */
+function Header() {
   return (
-    <section id={id} className={`border-t border-line ${alt ? 'bg-alt' : ''}`}>
-      <div className="wrap py-[72px] sm:py-24">{children}</div>
-    </section>
-  );
-}
-
-function H2({ children, sub }: { children: ReactNode; sub?: ReactNode }) {
-  return (
-    <div className="mb-11 max-w-2xl">
-      <h2 className="text-[clamp(1.9rem,3.2vw,2.6rem)] font-extrabold leading-[1.1] tracking-[-0.035em] text-fg">{children}</h2>
-      {sub && <p className="mt-3.5 text-[1.07rem] leading-relaxed text-muted">{sub}</p>}
-    </div>
-  );
-}
-
-/** Plain columns of text. */
-function Columns({ children, cols }: { children: ReactNode; cols: string }) {
-  return <div className={`grid gap-x-14 gap-y-10 ${cols}`}>{children}</div>;
-}
-
-function Cell({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <div>
-      <h3 className="text-[1.1rem] font-bold tracking-[-0.015em] text-fg">{title}</h3>
-      <p className="mt-2 text-[0.97rem] leading-relaxed text-muted">{children}</p>
-    </div>
-  );
-}
-
-const FAQ: { q: string; a: string }[] = [
-  { q: 'Is there a file size limit?', a: 'No. Files are written to disk piece by piece as they arrive, however big they are. The only limit is free space on the receiving device.' },
-  { q: 'Which file types work?', a: 'Hopdrop sends the bytes of any file without looking inside, so videos, photos, documents, archives, apps and anything else arrive exactly as they were sent.' },
-  { q: 'Where do my files go on the way?', a: 'Straight from one device to the other over an encrypted WebRTC connection. A small connection server helps the two devices find each other; file data never passes through it.' },
-  { q: 'Why does my iPhone take a while before sending videos?', a: 'When you pick videos from Photos, iOS prepares each one before handing it to the browser, and downloads it first if it is stored in iCloud. That happens before Hopdrop receives anything and can take minutes for long videos. Saving the videos to the Files app and picking them from there (Choose File or Browse) skips that step and keeps the original quality.' },
-  { q: 'Do both devices need to be on at the same time?', a: 'Yes, because nothing is stored in between. With the extension, a transfer to an offline device waits and starts by itself when that device is back, as long as your browser stays open.' },
-  { q: 'Is there an app for my phone?', a: 'Not in the App Store or Google Play yet. You can use this website on any phone and add it to your home screen, so it opens like an app.' },
-  { q: 'Does it work over the internet or only on the same Wi-Fi?', a: 'It works over both, and most networks connect directly. A few strict ones, such as some mobile and office networks, need a relay (TURN) server, which you can add in Settings.' },
-];
-
-export function Landing() {
-  return (
-    <div className="bg-page">
-      <header className="sticky top-0 z-40 border-b border-line bg-page/90 backdrop-blur-md">
-        <div className="wrap flex h-16 items-center gap-8">
+    <header className="pointer-events-none sticky top-0 z-40 pt-4">
+      <div className="wrap">
+        <div className="glass pointer-events-auto mx-auto flex h-[60px] max-w-[880px] items-center gap-2 rounded-full pl-5 pr-2">
           <a href="/" aria-label="Hopdrop home" className={`rounded-lg ${FOCUS}`}>
             <Logo size="lg" />
           </a>
-          <nav className="hidden items-center gap-0.5 md:flex">
+          <nav className="ml-auto hidden items-center md:flex">
             {[
-              ['#how', 'How it works'],
               ['#features', 'Features'],
-              ['#get', 'Get Hopdrop'],
-              ['#faq', 'Questions'],
+              ['#how', 'How to use'],
+              ['#download', 'Download'],
             ].map(([href, label]) => (
-              <a key={href} href={href} className="rounded-lg px-3 py-1.5 text-[0.93rem] font-semibold text-muted hover:text-fg">
+              <a key={href} href={href} className={`rounded-full px-4 py-2 text-[0.92rem] font-medium text-muted transition-colors hover:text-fg ${FOCUS}`}>
                 {label}
               </a>
             ))}
           </nav>
-          <div className="ml-auto flex items-center gap-2.5">
-            <ThemeToggle />
-            <a href="/app" onClick={go} className={`btn btn-primary btn-sm ${FOCUS}`}>
-              Open the app
-            </a>
+          <a href="/app" onClick={go} className={`btn btn-ink btn-sm ml-auto md:ml-2 ${FOCUS}`}>
+            Open Hopdrop
+          </a>
+        </div>
+      </div>
+    </header>
+  );
+}
+
+/** Files dropped anywhere on the hero open the app with them ready to send. */
+function Hero() {
+  const rise = useRise();
+  const [over, setOver] = useState(false);
+  return (
+    <section
+      className="relative -mt-[76px] pt-[76px]"
+      onDragOver={(e) => {
+        e.preventDefault();
+        setOver(true);
+      }}
+      onDragLeave={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node)) setOver(false);
+      }}
+      onDrop={(e) => {
+        e.preventDefault();
+        setOver(false);
+        void itemsFromDrop(e.dataTransfer).then((items) => {
+          if (!items.length) return;
+          setPendingFiles(items);
+          navigate('/app');
+        });
+      }}
+    >
+      <div className="wrap relative flex flex-col items-center pb-16 pt-10 text-center sm:pt-12">
+        <motion.h1 {...rise(0, 18)} className="text-balance text-[clamp(2.8rem,6vw,5rem)] font-semibold leading-[0.98] tracking-[-0.055em] text-fg">
+          Your files.
+          <br />
+          <span className="text-primary">Every screen.</span>
+        </motion.h1>
+        <motion.p {...rise(0.1)} className="mt-6 max-w-[40ch] text-[1.15rem] leading-relaxed text-muted">
+          Send photos, videos and folders from your phone to your laptop or TV, directly. Any size, no account.
+        </motion.p>
+        <motion.div {...rise(0.17, 10)} className="mt-9 flex flex-wrap items-center justify-center gap-3">
+          <a href="/app" onClick={go} className={`btn btn-primary btn-lg group ${FOCUS}`}>
+            Start sending
+            <ArrowRight size={17} strokeWidth={2} className="transition-transform duration-200 group-hover:translate-x-0.5" />
+          </a>
+          <a href="#download" className={`btn btn-lg ${FOCUS}`}>
+            Get the extension
+          </a>
+        </motion.div>
+        <motion.div {...rise(0.24, 30)} className="mt-10 w-full sm:mt-12">
+          <HeroStage />
+        </motion.div>
+      </div>
+      {over && (
+        <div className="pointer-events-none absolute inset-3 z-10 grid place-items-center rounded-[32px] border-2 border-dashed border-primary bg-primary-soft/90 backdrop-blur-sm">
+          <div className="flex flex-col items-center gap-3 text-primary">
+            <Upload size={34} strokeWidth={1.8} />
+            <span className="text-xl font-semibold">Drop to send</span>
           </div>
         </div>
-      </header>
+      )}
+    </section>
+  );
+}
 
-      <section className="wrap grid min-h-[calc(100svh-65px)] items-center gap-10 py-14 lg:grid-cols-[1.05fr_0.95fr] lg:gap-16">
-        <div>
-          <h1 className="max-w-[15ch] text-balance text-[clamp(2.5rem,5vw,4.2rem)] font-extrabold leading-[1.05] tracking-[-0.04em] text-fg">Send any file between your devices</h1>
-          <p className="mb-8 mt-5 max-w-[32em] text-[1.15rem] leading-relaxed text-muted">
-            Move videos, photos, folders and links from your phone to your computer and back. Files go directly from one device to the other, so there is no upload, no size limit and no account.
-          </p>
-          <div className="flex flex-wrap gap-3">
-            <a href="/app" onClick={go} className={`btn btn-primary btn-lg ${FOCUS}`}>
-              Open the web app
-            </a>
-            <a href="#get" className={`btn btn-lg ${FOCUS}`}>
-              Get the browser extension
-            </a>
-          </div>
-          <p className="mt-6 max-w-[32em] text-[0.93rem] leading-relaxed text-muted">It runs in Chrome, Edge, Safari and Firefox, with nothing to install from an app store.</p>
+function Footer() {
+  return (
+    <footer className="relative">
+      <div className="wrap pb-10">
+        <div className="relative overflow-hidden rounded-[36px] bg-fg px-7 py-14 text-center text-white sm:px-12 sm:py-20">
+          <div aria-hidden="true" className="absolute inset-0 bg-[radial-gradient(60%_80%_at_50%_120%,rgb(108_76_245/0.55),transparent_70%)]" />
+          <h2 className="relative text-[clamp(2rem,4.4vw,3.6rem)] font-semibold leading-[1.02] tracking-[-0.05em]">Send something now.</h2>
+          <p className="relative mx-auto mt-4 max-w-[38ch] text-[1.05rem] text-white/65">Open Hopdrop on two devices and you are ready. It takes under a minute.</p>
+          <a href="/app" onClick={go} className={`btn btn-primary btn-lg group relative mt-8 ${FOCUS}`}>
+            Start sending
+            <ArrowRight size={17} strokeWidth={2} className="transition-transform duration-200 group-hover:translate-x-0.5" />
+          </a>
         </div>
-        <HeroDrop />
-      </section>
-
-      <Band id="how">
-        <H2 sub="You connect two devices once. After that, sending is pick, choose the device, send.">How it works</H2>
-        <Columns cols="md:grid-cols-3">
-          <Cell title="Open Hopdrop on both devices">On a computer, use the browser extension or this website. On a phone, open this website; you can add it to your home screen.</Cell>
-          <Cell title="Connect them once">Each device has a code like K7QM-2XPA and a QR code. Type one device's code on the other, or scan the QR code with a phone camera.</Cell>
-          <Cell title="Pick, choose, send">Pick or drop files, choose the device and press Send. Every file shows its own progress, and the other device saves it as it arrives.</Cell>
-        </Columns>
-      </Band>
-
-      <Band id="features" alt>
-        <H2 sub="Built for the files that do not fit in a chat app or an email.">What it handles</H2>
-        <Columns cols="sm:grid-cols-2">
-          <Cell title="Large files">Files are written to disk as they arrive, so a long video needs no more memory than a photo.</Cell>
-          <Cell title="Every file type">Videos, photos, documents, archives and anything else arrive byte for byte as they were sent.</Cell>
-          <Cell title="Whole folders">A folder arrives with its subfolders intact, ready in your Downloads.</Cell>
-          <Cell title="Dropped connections">If the Wi-Fi drops halfway, the transfer pauses and continues from where it stopped.</Cell>
-          <Cell title="Links and text">Paste a link on the laptop and open it on the phone, or send a note without emailing yourself.</Cell>
-          <Cell title="Private transfers">Files are encrypted on the way, and a device you have not added has to ask before it can send you anything.</Cell>
-        </Columns>
-      </Band>
-
-      <Band id="get">
-        <H2 sub="Hopdrop is not in the App Store, Google Play or the Chrome Web Store. Use the website, or install the extension yourself.">Get Hopdrop</H2>
-        <Columns cols="md:grid-cols-2">
-          <div className="flex flex-col">
-            <h3 className="text-[1.4rem] font-extrabold tracking-[-0.025em] text-fg">Web app</h3>
-            <p className="mt-2 text-[0.97rem] leading-relaxed text-muted">For phones and any computer. Nothing to install, and it works together with the extension.</p>
-            <ul className="mt-5 space-y-2.5 text-[0.97rem] leading-relaxed text-fg">
-              <li>Opens in any modern browser.</li>
-              <li>On a phone, use Add to Home Screen to open it like an app.</li>
-              <li>On Android it then also appears when you tap Share in other apps.</li>
-              <li>Keep the page open while files are moving.</li>
-            </ul>
-            <div className="mt-auto pt-8">
-              <a href="/app" onClick={go} className={`btn btn-primary ${FOCUS}`}>
-                Open the web app
-              </a>
-            </div>
-          </div>
-          <div className="flex flex-col">
-            <h3 className="text-[1.4rem] font-extrabold tracking-[-0.025em] text-fg">Browser extension</h3>
-            <p className="mt-2 text-[0.97rem] leading-relaxed text-muted">For Chrome and Edge on a computer. It receives in the background while the browser is open and saves files to your Downloads folder.</p>
-            <ul className="mt-5 space-y-2.5 text-[0.97rem] leading-relaxed text-fg">
-              <li>Download the zip below and unzip it.</li>
-              <li>
-                Open <code className="rounded-md border border-line bg-alt px-1.5 py-0.5 text-[0.85rem]">chrome://extensions</code> and turn on Developer mode.
-              </li>
-              <li>Choose Load unpacked and select the unzipped folder.</li>
-            </ul>
-            <div className="mt-auto pt-8">
-              <a href={EXTENSION_ZIP} download className={`btn ${FOCUS}`}>
-                Download the extension
-              </a>
-            </div>
-          </div>
-        </Columns>
-      </Band>
-
-      <Band id="faq" alt>
-        <div className="grid gap-10 lg:grid-cols-[1fr_1.6fr] lg:gap-16">
-          <div>
-            <h2 className="text-[clamp(1.9rem,3.2vw,2.6rem)] font-extrabold leading-[1.1] tracking-[-0.035em] text-fg">Questions</h2>
-            <p className="mt-3.5 text-[1.07rem] leading-relaxed text-muted">Short answers about size limits, privacy and phones.</p>
-          </div>
-          <div className="divide-y divide-line border-y border-line">
-            {FAQ.map((f) => (
-              <details key={f.q} className="group">
-                <summary className={`flex cursor-pointer list-none items-center justify-between gap-4 py-[18px] text-[1rem] font-bold text-fg ${FOCUS}`}>
-                  {f.q}
-                  <ChevronDown size={18} strokeWidth={2} className="shrink-0 text-muted transition-transform group-open:rotate-180" aria-hidden="true" />
-                </summary>
-                <p className="pb-5 pr-8 text-[0.97rem] leading-relaxed text-muted">{f.a}</p>
-              </details>
-            ))}
-          </div>
-        </div>
-      </Band>
-
-      <footer className="border-t border-line">
-        <div className="wrap flex flex-wrap items-center justify-between gap-4 py-8">
+        <div className="flex flex-wrap items-center justify-between gap-4 px-2 pt-8">
           <Logo />
-          <p className="text-[0.9rem] text-muted">Hopdrop {__VERSION__}. Files go from device to device and are never stored on a server.</p>
+          <nav className="flex flex-wrap gap-x-6 gap-y-2 text-sm text-muted">
+            <a href="#features" className={`rounded hover:text-fg ${FOCUS}`}>Features</a>
+            <a href="#how" className={`rounded hover:text-fg ${FOCUS}`}>How to use</a>
+            <a href="#download" className={`rounded hover:text-fg ${FOCUS}`}>Download</a>
+            <a href="https://github.com/s-a-b-i/sharely" className={`rounded hover:text-fg ${FOCUS}`}>Source code</a>
+          </nav>
+          <p className="w-full text-sm text-muted sm:w-auto">Files go device to device and are never stored on a server.</p>
         </div>
-      </footer>
+      </div>
+    </footer>
+  );
+}
+
+export function Landing() {
+  return (
+    <div className="relative min-h-[100dvh] overflow-x-clip bg-page">
+      {/* Soft violet mesh behind the top of the page. Static, so it costs nothing while scrolling. */}
+      <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-[1100px] bg-[radial-gradient(40%_35%_at_18%_12%,rgb(143_118_255/0.28),transparent_70%),radial-gradient(38%_30%_at_85%_8%,rgb(255_170_220/0.22),transparent_70%),radial-gradient(50%_40%_at_60%_55%,rgb(120_190_255/0.16),transparent_70%)]" />
+      <Header />
+      <main className="relative">
+        <Hero />
+        <Features />
+        <HowToUse />
+        <DownloadSection />
+      </main>
+      <Footer />
     </div>
   );
 }
