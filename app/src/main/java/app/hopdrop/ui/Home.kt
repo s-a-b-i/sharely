@@ -89,7 +89,7 @@ import app.hopdrop.core.Status
 import app.hopdrop.core.TState
 import app.hopdrop.core.UiState
 
-enum class Screen { Home, Files, Settings }
+enum class Screen { Home, Devices, Files, Settings }
 
 /** Room the floating bar takes at the bottom of every screen. */
 val BAR_SPACE = 100.dp
@@ -176,6 +176,7 @@ fun Main(app: App) {
                             app.shared.value = null
                         },
                     )
+                    Screen.Devices -> DevicesScreen(state, engine) { connecting = true }
                     Screen.Files -> FilesScreen(state, engine)
                     Screen.Settings -> SettingsScreen(state, engine)
                 }
@@ -220,7 +221,7 @@ private fun Home(state: UiState, shared: Shared?, codes: List<String>, onStar: (
     val running = state.transfers.filter { it.state == TState.Active }
     val active = running.firstOrNull()
     val chosen = state.paired.filter { it.code in codes }
-    val all = state.paired.map { d -> Star(d.code, d.label, d.platform, d.linked, false, state.transfers.firstOrNull { it.peer == d.code && it.state == TState.Active }, d.place?.let { state.me.place?.to(it) }) } +
+    val all = state.paired.map { d -> Star(d.code, d.label, d.platform, d.linked, false, state.transfers.firstOrNull { it.peer == d.code && it.state == TState.Active }, if (d.linked) null else d.short, d.place?.let { state.me.place?.to(it) }) } +
         state.nearby.map { Star(it.code, it.name, it.platform, linked = false, nearby = true) }
     val linked = all.count { it.linked }
     val more = all.size - MAX_STARS
@@ -257,7 +258,8 @@ private fun Home(state: UiState, shared: Shared?, codes: List<String>, onStar: (
                     linked > 0 -> "Who gets it?"
                     asked != null -> "Waiting for ${asked.label}"
                     all.any { it.nearby } -> "Tap a device to connect"
-                    all.isNotEmpty() -> "Waiting for your devices"
+                    state.paired.size == 1 -> state.paired[0].label
+                    all.isNotEmpty() -> "Your devices"
                     else -> "Connect a device"
                 },
                 style = Type.Heading, color = C.text, textAlign = TextAlign.Center,
@@ -269,9 +271,10 @@ private fun Home(state: UiState, shared: Shared?, codes: List<String>, onStar: (
                     chosen.size == 1 && chosen[0].linked && state.me.place != null -> chosen[0].place?.let { "${state.me.place.to(it).text}" } ?: "It has not shared its location yet"
                     chosen.isNotEmpty() && all.count { !it.nearby } == 1 -> "Photos, videos, files or a link"
                     linked > 0 -> "Tap one or more devices" + if (more > 0) ", $more more under the + button" else if (all.any { it.nearby }) ". Dashed ones are nearby: tap to connect." else ""
-                    asked != null -> "Tap Accept on it, and you are connected"
+                    asked != null -> "${asked.status(state.me)}. Tap Accept on it"
                     all.isEmpty() -> "Scan its QR code, or let it scan this one"
-                    else -> "Open DropKiwi on the other device"
+                    state.paired.size == 1 -> state.paired[0].status(state.me)
+                    else -> "None of them is connected. Open DropKiwi on one"
                 },
                 Modifier.padding(top = 2.dp), style = Type.Small, color = C.muted, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis,
             )
@@ -353,19 +356,20 @@ private fun SharedCard(s: Shared, onDrop: () -> Unit) {
 @Composable
 private fun BottomBar(screen: Screen, busy: Boolean, modifier: Modifier, go: (Screen) -> Unit, onSend: () -> Unit, onScan: () -> Unit) {
     Row(modifier.navigationBarsPadding().padding(bottom = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-        // The white circle slides to the chosen screen; Send sits between Files and Settings.
-        val slide by animateDpAsState(if (screen == Screen.Settings) 176.dp else 58.dp * screen.ordinal, spring(0.68f, 380f), label = "slide")
+        // The white circle slides to the chosen screen; Send sits in the middle.
+        val slide by animateDpAsState(listOf(0, 50, 152, 202)[screen.ordinal].dp, spring(0.68f, 380f), label = "slide")
         Row(
-            Modifier.height(66.dp).background(BarFace, CircleShape).padding(horizontal = 7.dp).drawBehind { drawCircle(Color.White, 26.dp.toPx(), Offset(slide.toPx() + 26.dp.toPx(), size.height / 2)) },
-            horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically,
+            Modifier.height(66.dp).background(BarFace, CircleShape).padding(horizontal = 7.dp).drawBehind { drawCircle(Color.White, 24.dp.toPx(), Offset(slide.toPx() + 24.dp.toPx(), size.height / 2)) },
+            horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically,
         ) {
             BarItem("Home", Icons.House, screen == Screen.Home) { go(Screen.Home) }
+            BarItem("Devices", Icons.Devices, screen == Screen.Devices) { go(Screen.Devices) }
+            Box(Modifier.size(50.dp).press(onClick = onSend).background(Violet, CircleShape).semantics { contentDescription = "Send" }, contentAlignment = Alignment.Center) {
+                Icon(Icons.Plus, null, Modifier.size(25.dp), Color.White)
+            }
             Box {
                 BarItem("Files", Icons.Folder, screen == Screen.Files) { go(Screen.Files) }
-                if (busy) Box(Modifier.align(Alignment.TopEnd).padding(10.dp)) { Spacer(Modifier.size(9.dp).background(Violet, CircleShape)) }
-            }
-            Box(Modifier.size(54.dp).press(onClick = onSend).background(Violet, CircleShape).semantics { contentDescription = "Send" }, contentAlignment = Alignment.Center) {
-                Icon(Icons.Plus, null, Modifier.size(25.dp), Color.White)
+                if (busy) Box(Modifier.align(Alignment.TopEnd).padding(9.dp)) { Spacer(Modifier.size(9.dp).background(Violet, CircleShape)) }
             }
             BarItem("Settings", Icons.Sliders, screen == Screen.Settings) { go(Screen.Settings) }
         }
@@ -379,7 +383,7 @@ private fun BottomBar(screen: Screen, busy: Boolean, modifier: Modifier, go: (Sc
 private fun BarItem(text: String, icon: ImageVector, selected: Boolean, onClick: () -> Unit) {
     val ink by animateColorAsState(if (selected) Violet else Haze, label = "ink")
     Box(
-        Modifier.size(52.dp).selectable(selected, remember { MutableInteractionSource() }, null, role = Role.Tab, onClick = onClick)
+        Modifier.size(48.dp).selectable(selected, remember { MutableInteractionSource() }, null, role = Role.Tab, onClick = onClick)
             .semantics { contentDescription = text },
         contentAlignment = Alignment.Center,
     ) { Icon(icon, null, Modifier.size(22.dp), ink) }

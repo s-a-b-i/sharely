@@ -18,11 +18,15 @@ class Store(context: Context) {
 
     var devices: List<Device>
         get() = array("devices") { o ->
-            Device(o.getString("code"), o.optString("name"), o.text("alias"), o.optString("platform"), paired = true, lastSeen = o.optLong("seen"))
+            Device(
+                o.getString("code"), o.optString("name").let { if (it == "New device") Names.of(o.getString("code")) else it }, o.text("alias"), o.optString("platform"), paired = true, lastSeen = o.optLong("seen"),
+                met = o.optBoolean("met", o.optLong("seen") > 0), askedAt = o.optLong("asked"), awayAt = o.optLong("away"),
+            )
         }
         set(v) = p.edit {
             putString("devices", JSONArray(v.map {
                 JSONObject().put("code", it.code).put("name", it.name).put("alias", it.alias).put("platform", it.platform).put("seen", it.lastSeen)
+                    .put("met", it.met).put("asked", it.askedAt).put("away", it.awayAt)
             }).toString())
         }
 

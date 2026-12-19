@@ -66,6 +66,9 @@ class Engine(private val context: Context) {
 
     private class Link(val conn: Conn, val code: String, val initiator: String) {
         var open = false
+
+        /** The other device answered the call. */
+        var answered = false
         var openedAt = 0L
         var sending: String? = null
         var receiving: String? = null
@@ -175,6 +178,7 @@ class Engine(private val context: Context) {
     fun stop() = post {
         if (!running) return@post
         running = false
+        for (l in links.values) send(l, JSONObject().put("t", "leave"))
         leaveNearby()
         disconnect()
         nearby = emptyList()
@@ -196,6 +200,18 @@ class Engine(private val context: Context) {
         retryDelay = 1000
         idTaken = 0
         connect()
+    }
+
+    /** Somebody is looking at the app again: do not wait for the next attempt. */
+    fun refresh() = post {
+        if (!running) return@post
+        retryDelay = 1000
+        if (me.status == Status.Online) dialAll()
+        else if (retry != null) {
+            retry?.cancel()
+            retry = null
+            openSignal()
+        }
     }
 
     private fun deviceName(code: String = me.code) = settings.deviceName.trim().take(60).ifEmpty { Names.of(code) }
@@ -316,6 +332,7 @@ class Engine(private val context: Context) {
             }
             "ANSWER" -> {
                 val link = conns[p?.optString("connectionId")] ?: return
+                link.answered = true
                 if (Codes.fromPeerId(src) == link.code) link.conn.accepted(p?.optJSONObject("sdp")?.optString("sdp").orEmpty())
             }
             "CANDIDATE" -> {
@@ -356,9 +373,28 @@ class Engine(private val context: Context) {
     private fun dialAll() {
         if (!running || me.status != Status.Online) return
         val now = System.currentTimeMillis()
-        dialing.values.filter { now - it.second > 20_000 }.forEach { drop(it.first) }
+        dialing.values.filter { now - it.second > 20_000 }.forEach {
+            if (it.first.answered) blocked(it.first.code)
+            drop(it.first)
+        }
         devices.values.filter { it.paired }.forEach { dial(it.code) }
         transfers.values.filter { !it.incoming && (it.state == TState.Queued || it.state == TState.Paused) }.forEach { dial(it.peer) }
+    }
+
+    /** It answered, but the two found no way to each other. */
+    private fun blocked(code: String) {
+        val d = devices[code] ?: return
+        if (code in links || d.blocked) return
+        devices[code] = d.copy(blocked = true)
+        emit()
+    }
+
+    /** Tries again soon after a connection broke, not only at the next round. */
+    private fun redial(code: String) = scope.launch {
+        for (ms in longArrayOf(700, 2300, 5000)) {
+            delay(ms)
+            if (running && devices[code]?.paired == true) dial(code)
+        }
     }
 
     private fun dial(code: String) {
@@ -404,6 +440,7 @@ class Engine(private val context: Context) {
         link.openedAt = System.currentTimeMillis()
         links[link.code] = link
         hello(link)
+        devices[link.code]?.let { if (it.blocked) devices[link.code] = it.copy(blocked = false) }
         setOnline(link.code, true)
         pump(link)
     }
@@ -419,6 +456,7 @@ class Engine(private val context: Context) {
             links.remove(link.code)
             pauseAll(link.code)
             setOnline(link.code, false)
+            if (running) redial(link.code)
         }
         scope.launch(Dispatchers.IO) { link.conn.close() }
     }
@@ -464,7 +502,8 @@ class Engine(private val context: Context) {
                     pairedBack = m.optBoolean("paired"),
                     online = true,
                     lastSeen = System.currentTimeMillis(),
-                )
+                    awayAt = 0,
+                ).let { if (it.linked) it.copy(met = true, askedAt = 0) else it }
                 link.site = m.optString("site")
                 devices[link.code] = d
                 tellPlace(link)
@@ -481,6 +520,15 @@ class Engine(private val context: Context) {
                 val at = if (abs(lat) <= 90 && abs(lon) <= 180) Place(lat, lon).rounded() else null
                 devices[link.code]?.let { if (it.paired) devices[link.code] = it.copy(place = at) }
                 emit()
+            }
+            "away" -> {
+                devices[link.code]?.let { devices[link.code] = it.copy(awayAt = if (m.optBoolean("on")) System.currentTimeMillis() else 0) }
+                saveSoon()
+            }
+            // Closed for real: not in the background, and no need to wait until the connection times out.
+            "leave" -> {
+                devices[link.code]?.let { devices[link.code] = it.copy(awayAt = 0) }
+                drop(link)
             }
             "bye" -> {
                 // It said no to the request, or removed this phone: forget it here too, so it is not asked again each time.
@@ -917,7 +965,8 @@ class Engine(private val context: Context) {
     private fun add(code: String) {
         if (code == me.code) return
         val seen = nearby.find { it.code == code }
-        devices[code] = (devices[code] ?: Device(code, seen?.name ?: "New device", platform = seen?.platform.orEmpty())).copy(paired = true, declined = false)
+        devices[code] = (devices[code] ?: Device(code, seen?.name ?: Names.of(code), platform = seen?.platform.orEmpty())).copy(paired = true, declined = false)
+            .let { if (it.pairedBack) it.copy(met = true) else if (!it.met) it.copy(askedAt = System.currentTimeMillis()) else it }
         val link = links[code]
         if (link != null) {
             hello(link)

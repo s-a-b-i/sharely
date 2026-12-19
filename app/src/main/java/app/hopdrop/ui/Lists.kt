@@ -320,7 +320,7 @@ fun SettingsScreen(state: UiState, engine: Engine) {
             Group {
                 Toggle("Accept from saved devices", "Unknown devices always have to ask", s.autoAccept, Icons.Shield) { v -> engine.update { it.copy(autoAccept = v) } }
                 Divider()
-                Toggle("Receive in the background", "Stays connected while the app is closed", s.background, Icons.Down) { v -> engine.update { it.copy(background = v) } }
+                Toggle("Receive in the background", "Stays connected while the app is closed. Uses some battery", s.background, Icons.Down) { v -> engine.update { it.copy(background = v) } }
                 Divider()
                 val locate = rememberLocationSwitch(engine) { engine.update { it.copy(location = false) } }
                 Toggle("Distances on the map", "Uses your location. Only connected devices see it, never a server", s.location, Icons.Place) { v -> if (v) locate() else engine.update { it.copy(location = false) } }

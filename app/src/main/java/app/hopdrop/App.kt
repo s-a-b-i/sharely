@@ -67,6 +67,7 @@ class App : Application() {
         rest?.cancel()
         Notes.clear(this)
         engine.start()
+        engine.refresh()
         HopService.start(this)
     }
 
@@ -103,7 +104,17 @@ class HopService : Service() {
         @Suppress("DEPRECATION") // the replacement only works while the screen is on
         wifi = getSystemService<WifiManager>()?.createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "hopdrop:transfer")?.apply { setReferenceCounted(false) }
         scope.launch {
-            engine.state.map { it.moving }.distinctUntilChanged().collect { if (it) hold() else letGo() }
+            // A sleeping processor stops reporting to the connection server, and others would see this phone as offline.
+            engine.state.map { it.moving to it.settings.background }.distinctUntilChanged().collect { (moving, background) ->
+                if (moving || background) cpu?.acquire(AWAKE) else if (cpu?.isHeld == true) cpu?.release()
+                if (moving) wifi?.acquire() else if (wifi?.isHeld == true) wifi?.release()
+            }
+        }
+        scope.launch {
+            while (true) {
+                delay(AWAKE / 2)
+                if (engine.state.value.settings.background) cpu?.acquire(AWAKE)
+            }
         }
         scope.launch {
             engine.state.map { Notes.summary(it) }.distinctUntilChanged().collect {
@@ -122,11 +133,6 @@ class HopService : Service() {
         return START_STICKY
     }
 
-    private fun hold() {
-        cpu?.acquire(6 * 60 * 60 * 1000L)
-        wifi?.acquire()
-    }
-
     private fun letGo() {
         if (cpu?.isHeld == true) cpu?.release()
         if (wifi?.isHeld == true) wifi?.release()
@@ -139,6 +145,8 @@ class HopService : Service() {
     }
 
     companion object {
+        private const val AWAKE = 2 * 60 * 60 * 1000L
+
         fun start(context: Context) {
             // Refused only when the app is no longer on screen, where the running service is enough.
             runCatching { ContextCompat.startForegroundService(context, Intent(context, HopService::class.java)) }

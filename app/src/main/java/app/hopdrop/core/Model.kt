@@ -42,6 +42,12 @@ data class Way(val km: Double, val deg: Double) {
 
 data class Me(val code: String = "", val name: String = "", val status: Status = Status.Starting, val error: String? = null, val place: Place? = null)
 
+/** What is going on with a saved device; the same states as on the website (src/ui/status.ts). */
+enum class Link { Connected, Asked, Away, Blocked, Offline }
+
+/** A page in the background counts as "still there" this long; after that it is simply offline. */
+private const val AWAY_FOR = 12 * 3600_000L
+
 data class Device(
     val code: String,
     val name: String,
@@ -56,11 +62,42 @@ data class Device(
     val lastSeen: Long = 0,
     /** Where it is, if it shares that. Not kept on disk. */
     val place: Place? = null,
+    /** It has accepted at least once. */
+    val met: Boolean = false,
+    /** When this phone asked it to connect, until it answers. */
+    val askedAt: Long = 0,
+    /** When its page went to the background. Phones stop such a page after a while; it is not gone, and comes back. */
+    val awayAt: Long = 0,
+    /** It answers, but no direct connection can be made: the two networks block it. */
+    val blocked: Boolean = false,
 ) {
     val label get() = alias ?: name.ifBlank { "Device" }
 
     /** Connected for real: saved on both sides and reachable now. */
     val linked get() = paired && pairedBack && online
+
+    val link get() = when {
+        online && pairedBack -> Link.Connected
+        online -> Link.Asked
+        blocked -> Link.Blocked
+        awayAt > 0 && System.currentTimeMillis() - awayAt < AWAY_FOR -> Link.Away
+        else -> Link.Offline
+    }
+
+    /** The same in words, for lists. */
+    fun status(me: Me): String {
+        val asked = if (askedAt > 0) ", asked ${Format.ago(askedAt)}" else ""
+        return when (link) {
+            Link.Connected -> place?.let { p -> me.place?.to(p)?.text?.let { "Connected, ${it.replace("Within", "within")}" } } ?: "Connected"
+            Link.Asked -> "Waiting for approval$asked"
+            Link.Blocked -> "Online, but the two networks block a direct connection"
+            Link.Away -> "In the background. It gets files when it is opened again"
+            Link.Offline -> if (!met) "Offline, not approved yet$asked" else if (lastSeen > 0) "Offline, seen ${Format.ago(lastSeen)}" else "Offline"
+        }
+    }
+
+    /** And in a word or two, for the map. */
+    val short get() = when (link) { Link.Connected -> "Connected"; Link.Asked -> "Waiting for approval"; Link.Blocked -> "Network blocked"; Link.Away -> "In the background"; Link.Offline -> if (met) "Offline" else "Offline, not approved" }
 
     /** Asked to connect, and it has not said yes. Nothing goes to it before that. */
     val asked get() = paired && online && !pairedBack

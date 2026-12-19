@@ -105,7 +105,7 @@ private fun Who(state: UiState, codes: List<String>, toggle: (String) -> Unit) {
                     ) else Icon(deviceIcon(d.platform), null, Modifier.size(17.dp), if (d.linked) C.accent else C.muted)
                 }
                 Text(d.label, Modifier.widthIn(max = 190.dp), style = Type.Item, color = if (on) Color.White else C.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                if (!d.linked) Text(if (d.online) "Waiting" else "Offline", style = Type.Small, color = if (on) Color.White.copy(alpha = 0.75f) else C.muted)
+                if (!d.linked) Text(d.short, style = Type.Small, color = if (on) Color.White.copy(alpha = 0.75f) else C.muted)
             }
         }
     }
@@ -150,7 +150,7 @@ fun SendSheet(state: UiState, codes: List<String>, engine: Engine, toggle: (Stri
     Sheet({ close(false) }) {
         Row(Modifier.padding(bottom = 12.dp, start = 4.dp).heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Send to", Modifier.weight(1f), style = Type.Heading, color = C.text)
-            if (one != null) RoundButton(Icons.More, "Options for ${one.label}", tint = C.muted) { options = true }
+            if (one != null) RoundButton(Icons.Edit, "Rename ${one.label}", tint = C.muted) { options = true }
         }
         if (!preparing) Who(state, codes, toggle)
         when {
@@ -177,7 +177,7 @@ fun SendSheet(state: UiState, codes: List<String>, engine: Engine, toggle: (Stri
             }
         }
     }
-    if (options && one != null) DeviceOptions(one, engine) { options = false }
+    if (options && one != null) DeviceName(one, engine) { options = false }
 }
 
 @Composable
@@ -188,25 +188,17 @@ private fun What(index: Int, text: String, icon: ImageVector, onClick: () -> Uni
     }
 }
 
+/** Gives a device another name on this phone. */
 @Composable
-private fun DeviceOptions(d: Device, engine: Engine, close: () -> Unit) {
+fun DeviceName(d: Device, engine: Engine, close: () -> Unit) {
     var name by remember { mutableStateOf(d.label) }
-    var sure by remember { mutableStateOf(false) }
     Sheet(close) {
-        Text(d.label, style = Type.Heading, color = C.text)
-        val seen = if (d.online) "online now" else if (d.lastSeen > 0) "last seen ${Format.ago(d.lastSeen)}" else "not seen yet"
-        Text("${d.platform.ifBlank { "Device" }}, $seen", Modifier.padding(top = 2.dp, bottom = 18.dp), style = Type.Small, color = C.muted)
-        Text("Its name on this phone", Modifier.padding(start = 6.dp, bottom = 8.dp), style = Type.Small, color = C.muted)
+        Text("Name of this device", style = Type.Heading, color = C.text)
+        Text("Only this phone shows it.", Modifier.padding(top = 2.dp, bottom = 16.dp), style = Type.Small, color = C.muted)
         Field(name, { name = it.take(60) }, d.name, Modifier.fillMaxWidth())
         Pill("Save name", Modifier.fillMaxWidth().padding(top = 14.dp)) {
             engine.renameDevice(d.code, if (name.trim() == d.name) "" else name)
             close()
-        }
-        LinkText(if (sure) "Tap again to remove it" else "Remove this device", Modifier.align(Alignment.CenterHorizontally).padding(top = 8.dp), C.bad) {
-            if (sure) {
-                engine.removeDevice(d.code)
-                close()
-            } else sure = true
         }
     }
 }
@@ -230,6 +222,7 @@ fun join(input: String, state: UiState, engine: Engine): String? {
 
 @Composable
 fun ConnectSheet(state: UiState, engine: Engine, start: String?, close: () -> Unit) {
+    val context = LocalContext.current
     var typed by rememberSaveable { mutableStateOf("") }
     var problem by remember(start) { mutableStateOf(start) }
     fun add() {
@@ -252,6 +245,12 @@ fun ConnectSheet(state: UiState, engine: Engine, start: String?, close: () -> Un
                     actions = KeyboardActions(onDone = { add() }),
                 )
                 Pill("Add", enabled = typed.isNotBlank()) { add() }
+            }
+            Pill("Scan its QR code", Modifier.fillMaxWidth().padding(top = 12.dp), Icons.ScanQr, Look.Soft) {
+                scan(context, found = {
+                    problem = join(it, state, engine)
+                    if (problem == null) close()
+                }, failed = { problem = it })
             }
             problem?.let { Text(it, Modifier.padding(top = 10.dp), style = Type.Small, color = C.bad, textAlign = TextAlign.Center) }
         }

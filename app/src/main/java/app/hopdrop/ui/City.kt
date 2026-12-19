@@ -79,7 +79,7 @@ import kotlin.math.sin
 import kotlin.random.Random
 
 /** A device on the map: a saved one, or one found on the same Wi-Fi. */
-data class Star(val code: String, val name: String, val platform: String, val linked: Boolean, val nearby: Boolean, val moving: Transfer? = null, val way: Way? = null)
+data class Star(val code: String, val name: String, val platform: String, val linked: Boolean, val nearby: Boolean, val moving: Transfer? = null, val text: String? = null, val way: Way? = null)
 
 const val MAX_STARS = 8
 
@@ -162,14 +162,14 @@ private fun plan(stars: List<Spot>, w: Float, h: Float, dp: Float): Town {
             val l = Lot(close.i + di, close.j + dj)
             val p = grid.at(l)
             if (l in used || p.x < side - 4 * dp || p.x > w - side + 4 * dp || p.y < top || p.y > h - under + 4 * dp) continue
-            val cost = (p - wish).getDistance() + shared(covers(p, s.kind, s.deg != null, dp), full) * 0.25f / dp
+            val cost = (p - wish).getDistance() + shared(covers(p, s.kind, s.deg != null || s.kind == HouseKind.Saved, dp), full) * 0.25f / dp
             if (cost < best) {
                 best = cost
                 lot = l
             }
         }
         used += lot
-        full += covers(grid.at(lot), s.kind, s.deg != null, dp)
+        full += covers(grid.at(lot), s.kind, s.deg != null || s.kind == HouseKind.Saved, dp)
         val turns = route(lot)
         House(lot, grid.at(lot), turns, smooth(turns.map(grid::at), 7 * dp))
     }
@@ -432,13 +432,13 @@ fun CityMap(stars: List<Star>, chosen: List<String>, progress: Float?, modifier:
             key(s.code) {
                 val picked = s.code in chosen
                 Place(
-                    c.at, s.kind, deviceIcon(s.platform), null, s.moving?.let { "${s.name.substringBefore(' ')} ${(it.progress * 100).toInt()}%" } ?: s.name, s.way?.text,
+                    c.at, s.kind, deviceIcon(s.platform), null, s.moving?.let { "${s.name.substringBefore(' ')} ${(it.progress * 100).toInt()}%" } ?: s.name, s.way?.text ?: s.text,
                     on = picked, checked = picked, quiet = !s.linked && !s.nearby, sketch = s.nearby, big = false,
                     Modifier.clearAndSetSemantics {
                         contentDescription = when {
                             s.nearby -> "Connect to ${s.name}"
                             s.linked -> "Send to ${s.name}, connected${s.way?.let { ", ${it.text}" }.orEmpty()}"
-                            else -> "Send to ${s.name}, not connected"
+                            else -> "${s.name}, ${s.text?.lowercase() ?: "not connected"}"
                         }
                         role = if (s.nearby) Role.Button else Role.Checkbox
                         if (!s.nearby) selected = picked
@@ -505,7 +505,7 @@ private fun Place(at: Offset, kind: HouseKind, icon: ImageVector, text: String?,
         )
         if (far != null) Text(
             far, Modifier.background(C.page.copy(alpha = 0.9f), CircleShape).padding(horizontal = 6.dp),
-            style = Type.Small.copy(fontSize = 11.sp, lineHeight = 14.sp), color = C.ok, maxLines = 1,
+            style = Type.Small.copy(fontSize = 11.sp, lineHeight = 14.sp), color = if (quiet) C.muted else C.ok, maxLines = 1,
         )
     }
 }
