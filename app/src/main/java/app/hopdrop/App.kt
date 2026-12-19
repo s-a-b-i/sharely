@@ -163,6 +163,7 @@ class Actions : BroadcastReceiver() {
             "yes" -> app.engine.respond(id, true)
             "no" -> app.engine.respond(id, false)
             "add" -> app.engine.addDevice(id)
+            "drop" -> app.engine.removeDevice(id)
         }
         if (id.isNotEmpty()) context.getSystemService<NotificationManager>()?.cancel(id, Notes.EVENT)
     }
@@ -224,7 +225,8 @@ object Notes {
                 e.t.id
             }
             is Event.Asks -> {
-                b.setContentTitle("${e.d.label} wants to connect").setContentText(e.d.platform).addAction(0, "Add", action(c, "add", e.d.code))
+                b.setContentTitle("${e.d.label} wants to connect").setContentText(e.d.platform)
+                    .addAction(0, "Accept", action(c, "add", e.d.code)).addAction(0, "Decline", action(c, "drop", e.d.code))
                 e.d.code
             }
             is Event.Received -> {

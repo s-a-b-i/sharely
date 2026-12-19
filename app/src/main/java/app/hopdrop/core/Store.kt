@@ -62,6 +62,7 @@ class Store(context: Context) {
                 background = o.optBoolean("background", d.background),
                 sounds = o.optBoolean("sounds", d.sounds),
                 discoverable = o.optBoolean("discoverable", d.discoverable),
+                location = o.optBoolean("location", d.location),
                 site = o.optString("site").ifBlank { DEFAULT_SITE },
                 signalHost = o.optString("signalHost"),
                 signalPort = o.optInt("signalPort", d.signalPort),
@@ -74,7 +75,7 @@ class Store(context: Context) {
         set(s) = p.edit {
             putString("settings", JSONObject()
                 .put("deviceName", s.deviceName).put("autoAccept", s.autoAccept).put("background", s.background).put("sounds", s.sounds)
-                .put("discoverable", s.discoverable).put("site", s.site).put("signalHost", s.signalHost).put("signalPort", s.signalPort)
+                .put("discoverable", s.discoverable).put("location", s.location).put("site", s.site).put("signalHost", s.signalHost).put("signalPort", s.signalPort)
                 .put("signalPath", s.signalPath).put("signalSecure", s.signalSecure).put("signalKey", s.signalKey).put("iceServers", s.iceServers)
                 .toString())
         }

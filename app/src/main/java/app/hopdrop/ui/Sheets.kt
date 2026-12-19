@@ -222,7 +222,7 @@ fun join(input: String, state: UiState, engine: Engine): String? {
         else -> {
             // A scanned code can also tell this phone where the website is, for its own QR code and nearby devices.
             Codes.siteOf(input)?.let { site -> if (state.settings.site == DEFAULT_SITE) engine.update { it.copy(site = site) } }
-            engine.addDevice(code, Codes.keyOf(input))
+            engine.addDevice(code)
             null
         }
     }
@@ -240,7 +240,7 @@ fun ConnectSheet(state: UiState, engine: Engine, start: String?, close: () -> Un
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).imePadding(), horizontalAlignment = Alignment.CenterHorizontally) {
             Text("Connect a device", style = Type.Heading, color = C.text)
             Text(
-                "Point the iPhone camera at this, or scan it from DropKiwi on the other device.",
+                "Point the iPhone camera at this, or scan it from DropKiwi on the other device. You then accept it here.",
                 Modifier.padding(top = 4.dp, bottom = 18.dp, start = 12.dp, end = 12.dp), style = Type.Small, color = C.muted, textAlign = TextAlign.Center,
             )
             Image(rememberQr(state), "QR code of this phone", Modifier.raised(Color.White, if (C.dark) Color(0xFF9A9AA4) else C.edge, 36.dp, 7.dp).padding(22.dp).size(208.dp), filterQuality = FilterQuality.None)
@@ -260,7 +260,7 @@ fun ConnectSheet(state: UiState, engine: Engine, start: String?, close: () -> Un
 
 @Composable
 fun rememberQr(state: UiState): ImageBitmap {
-    val text = Codes.qr(state.settings.site, state.me.code, state.me.key)
+    val text = Codes.qr(state.settings.site, state.me.code)
     return remember(text) {
         val m = QRCodeWriter().encode(text, BarcodeFormat.QR_CODE, 0, 0, mapOf(EncodeHintType.MARGIN to 0))
         val px = IntArray(m.width * m.height) { if (m[it % m.width, it / m.width]) 0xFF17142B.toInt() else 0xFFFFFFFF.toInt() }

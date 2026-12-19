@@ -22,12 +22,8 @@ object Codes {
     fun peerId(code: String) = PREFIX + code.lowercase()
     fun fromPeerId(id: String) = if (id.startsWith(PREFIX)) normalize(id.removePrefix(PREFIX)) else null
 
-    /**
-     * What this phone's QR code holds: the website's invite link and a one-time key. Whoever scans it was in front of
-     * the screen, so the phone connects without asking. Without a website address only DropKiwi's own scanners read it.
-     */
-    fun qr(site: String, code: String, key: String) = "${if (site.isBlank()) "hopdrop:" else "$site/"}#c=$code&k=$key"
-    fun keyOf(text: String) = Regex("[#?&]k=([A-Za-z0-9]{8,40})").find(text)?.groupValues?.get(1)
+    /** What this phone's QR code holds: the website's invite link. Without its address only DropKiwi's own scanners read it. */
+    fun qr(site: String, code: String) = "${if (site.isBlank()) "hopdrop:" else "$site/"}#c=$code"
 
     /** The address of the website inside an invite link, so the app learns it from any DropKiwi QR code. */
     fun siteOf(link: String): String? =

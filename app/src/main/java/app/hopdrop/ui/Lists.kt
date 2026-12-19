@@ -322,6 +322,9 @@ fun SettingsScreen(state: UiState, engine: Engine) {
                 Divider()
                 Toggle("Receive in the background", "Stays connected while the app is closed", s.background, Icons.Down) { v -> engine.update { it.copy(background = v) } }
                 Divider()
+                val locate = rememberLocationSwitch(engine) { engine.update { it.copy(location = false) } }
+                Toggle("Distances on the map", "Uses your location. Only connected devices see it, never a server", s.location, Icons.Place) { v -> if (v) locate() else engine.update { it.copy(location = false) } }
+                Divider()
                 Toggle("Show on this Wi-Fi", "Nearby devices can ask to connect", s.discoverable, Icons.Wifi) { v -> engine.update { it.copy(discoverable = v) } }
                 Divider()
                 Toggle("Sounds", "A chime when something connects or arrives", s.sounds, Icons.Bell) { v -> engine.update { it.copy(sounds = v) } }

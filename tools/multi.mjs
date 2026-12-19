@@ -53,7 +53,7 @@ try {
   );
   await sleep(4000);
   for (const p of pages) {
-    // Each device scans the QR code on the home screen; the key in it is new every time.
+    // Each device scans the QR code on the home screen, and the phone accepts it.
     const png = grab().toString('base64');
     const px = await p.evaluate(async (u) => {
       const i = new Image();
@@ -64,8 +64,9 @@ try {
       g.drawImage(i, 0, 0);
       return { w: i.width, h: i.height, d: Array.from(new Uint32Array(g.getImageData(0, 0, i.width, i.height).data.buffer)) };
     }, `data:image/png;base64,${png}`);
-    const [, code, key] = /c=(\w+)&k=(\w+)/.exec(jsQR(new Uint8ClampedArray(Uint32Array.from(px.d).buffer), px.w, px.h)?.data ?? '');
-    await p.evaluate((c, k) => window.__hopdrop.addDevice(c, undefined, k), code, key);
+    const [, code] = /c=(\w+)/.exec(jsQR(new Uint8ClampedArray(Uint32Array.from(px.d).buffer), px.w, px.h)?.data ?? '');
+    await p.evaluate((c) => window.__hopdrop.addDevice(c), code);
+    await tap(/^Accept$/);
     await until('connected', () => p.evaluate(() => window.__hopdrop.getState().devices.some((d) => d.online && d.pairedBack)));
     await sleep(4600); // the connect animation
   }

@@ -1,9 +1,46 @@
 package app.hopdrop.core
 
+import java.util.Locale
+import kotlin.math.asin
+import kotlin.math.atan2
+import kotlin.math.cos
+import kotlin.math.min
+import kotlin.math.pow
+import kotlin.math.sin
+import kotlin.math.sqrt
+
 /** What the screens draw. The engine builds a new [UiState] whenever something changes. */
 enum class Status { Starting, Online, Offline, Error }
 
-data class Me(val code: String = "", val name: String = "", val status: Status = Status.Starting, val error: String? = null, val key: String = "")
+/** Where a device is. It is only told to devices that are connected on both sides, straight from phone to phone. */
+data class Place(val lat: Double, val lon: Double) {
+    /** Rounded to about ten metres. */
+    fun rounded() = Place(Math.round(lat * 1e4) / 1e4, Math.round(lon * 1e4) / 1e4)
+
+    /** How far [b] is, and in which direction in degrees: 0 is north, 90 is east. */
+    fun to(b: Place): Way {
+        val r = Math.PI / 180
+        val p = lat * r
+        val q = b.lat * r
+        val d = (b.lon - lon) * r
+        val h = sin((q - p) / 2).pow(2) + cos(p) * cos(q) * sin(d / 2).pow(2)
+        val deg = atan2(sin(d) * cos(q), cos(p) * sin(q) - sin(p) * cos(q) * cos(d)) / r
+        return Way(12742 * asin(min(1.0, sqrt(h))), (deg + 360) % 360)
+    }
+}
+
+data class Way(val km: Double, val deg: Double) {
+    /** So close that a position says nothing about the direction. */
+    val here get() = km < 0.15
+    val text get() = when {
+        here -> "Right here"
+        km < 0.95 -> "${Math.round(km * 20) * 50} m away"
+        km < 10 -> "%.1f km away".format(Locale.ROOT, km)
+        else -> "${Math.round(km)} km away"
+    }
+}
+
+data class Me(val code: String = "", val name: String = "", val status: Status = Status.Starting, val error: String? = null, val place: Place? = null)
 
 data class Device(
     val code: String,
@@ -13,13 +50,20 @@ data class Device(
     val paired: Boolean = false,
     /** They saved this phone too. */
     val pairedBack: Boolean = false,
+    /** It said no to this phone's request. */
+    val declined: Boolean = false,
     val online: Boolean = false,
     val lastSeen: Long = 0,
+    /** Where it is, if it shares that. Not kept on disk. */
+    val place: Place? = null,
 ) {
     val label get() = alias ?: name.ifBlank { "Device" }
 
     /** Connected for real: saved on both sides and reachable now. */
     val linked get() = paired && pairedBack && online
+
+    /** Asked to connect, and it has not said yes. Nothing goes to it before that. */
+    val asked get() = paired && online && !pairedBack
 }
 
 data class Nearby(val code: String, val name: String, val platform: String)
@@ -66,6 +110,8 @@ data class Settings(
     val background: Boolean = true,
     val sounds: Boolean = true,
     val discoverable: Boolean = true,
+    /** Show on the map how far away connected devices are, and tell them where this phone is. */
+    val location: Boolean = false,
     /** Address of the DropKiwi website, for QR codes and for finding devices on the same Wi-Fi. */
     val site: String = DEFAULT_SITE,
     val signalHost: String = "",

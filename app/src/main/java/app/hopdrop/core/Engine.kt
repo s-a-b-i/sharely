@@ -35,6 +35,7 @@ import org.webrtc.PeerConnection
 import java.nio.ByteBuffer
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 
@@ -108,8 +109,6 @@ class Engine(private val context: Context) {
     private var nearby = emptyList<Nearby>()
     private var nearbyBusy = false
 
-    /** Keys from QR codes scanned here, sent to the device that showed them until it answers. */
-    private val scanned = HashMap<String, String>()
 
     private var signal: Signal? = null
     private val conns = HashMap<String, Link>() // by connection id, from the first message until closed
@@ -154,7 +153,7 @@ class Engine(private val context: Context) {
     private suspend fun load() {
         settings = store.settings
         val code = store.code
-        me = Me(code, deviceName(code), key = Format.uid())
+        me = Me(code, deviceName(code))
         store.devices.forEach { devices[it.code] = it }
         store.history.forEach { transfers[it.id] = it }
         emit()
@@ -449,7 +448,6 @@ class Engine(private val context: Context) {
         val m = JSONObject().put("t", "hello").put("v", 1).put("name", deviceName()).put("platform", PLATFORM)
             .put("paired", devices[link.code]?.paired == true).put("app", BuildConfig.VERSION_NAME)
         if (settings.site.isNotBlank()) m.put("site", settings.site)
-        scanned[link.code]?.let { m.put("key", it) }
         send(link, m)
     }
 
@@ -467,27 +465,30 @@ class Engine(private val context: Context) {
                     online = true,
                     lastSeen = System.currentTimeMillis(),
                 )
-                if (d.pairedBack) scanned.remove(link.code)
                 link.site = m.optString("site")
-                if (!d.paired && d.pairedBack && me.key.isNotEmpty() && m.optString("key") == me.key) {
-                    // It scanned the QR code on this screen: connect without asking, and make the next code a new one.
-                    me = me.copy(key = Format.uid())
-                    devices[link.code] = d.copy(paired = true)
-                    hello(link)
-                    learnSite(link.site)
-                    saveSoon()
-                    emit()
-                    return
-                }
                 devices[link.code] = d
+                tellPlace(link)
                 if (d.paired) {
                     learnSite(link.site)
                     saveSoon()
+                // Nobody is connected without a yes on this phone, however the other device got the code.
                 } else if (old?.pairedBack != true && d.pairedBack) eventFlow.tryEmit(Event.Asks(d))
                 emit()
             }
+            "place" -> {
+                val lat = m.optDouble("lat")
+                val lon = m.optDouble("lon")
+                val at = if (abs(lat) <= 90 && abs(lon) <= 180) Place(lat, lon).rounded() else null
+                devices[link.code]?.let { if (it.paired) devices[link.code] = it.copy(place = at) }
+                emit()
+            }
             "bye" -> {
-                devices[link.code]?.let { devices[link.code] = it.copy(pairedBack = false) }
+                // It said no to the request, or removed this phone: forget it here too, so it is not asked again each time.
+                devices[link.code]?.let {
+                    if (it.online) devices[link.code] = it.copy(paired = false, pairedBack = false, alias = null, place = null, declined = it.paired && !it.pairedBack)
+                    else devices.remove(link.code)
+                }
+                saveSoon()
                 emit()
             }
             "offer" -> onOffer(link, id, m.optJSONArray("files") ?: JSONArray())
@@ -909,30 +910,28 @@ class Engine(private val context: Context) {
         out.remove(id)?.sources?.forEach { it.release() }
     }
 
-    /** [key] is the one-time key of a scanned QR code; with it the other device does not have to accept. */
-    fun addDevice(code: String, key: String? = null) = post {
-        if (key != null) scanned[code] = key
-        add(code)
-    }
+    /** Asks [code] to connect, or says yes to it when it asked first. */
+    fun addDevice(code: String) = post { add(code) }
 
     private fun add(code: String) {
         if (code == me.code) return
         val seen = nearby.find { it.code == code }
-        devices[code] = (devices[code] ?: Device(code, seen?.name ?: "New device", platform = seen?.platform.orEmpty())).copy(paired = true)
+        devices[code] = (devices[code] ?: Device(code, seen?.name ?: "New device", platform = seen?.platform.orEmpty())).copy(paired = true, declined = false)
         val link = links[code]
         if (link != null) {
             hello(link)
+            tellPlace(link)
             learnSite(link.site)
         } else dial(code)
         saveSoon()
         emit()
     }
 
-    /** "Ignore" for a device that wants to connect, and "Remove" for a saved one. */
+    /** "Decline" for a device that wants to connect, and "Remove" for a saved one. */
     fun removeDevice(code: String) = post {
         val d = devices[code] ?: return@post
         links[code]?.let { send(it, JSONObject().put("t", "bye")) }
-        if (d.online) devices[code] = d.copy(paired = false, pairedBack = false, alias = null) else devices.remove(code)
+        if (d.online) devices[code] = d.copy(paired = false, pairedBack = false, alias = null, declined = false) else devices.remove(code)
         saveSoon()
         emit()
     }
@@ -943,11 +942,32 @@ class Engine(private val context: Context) {
         emit()
     }
 
+    /** Where this phone is now. Connected devices hear it; null takes it back. */
+    fun setPlace(place: Place?) = post { placeNow(if (settings.location) place?.rounded() else null) }
+
+    private fun placeNow(place: Place?) {
+        if (place == me.place) return
+        me = me.copy(place = place)
+        for (l in links.values) tellPlace(l, always = true)
+        emit()
+    }
+
+    /** Only to a device that both sides have accepted. */
+    private fun tellPlace(link: Link, always: Boolean = false) {
+        val d = devices[link.code] ?: return
+        val at = me.place
+        if (!d.paired || !d.pairedBack || (at == null && !always)) return
+        val m = JSONObject().put("t", "place")
+        if (at != null) m.put("lat", at.lat).put("lon", at.lon)
+        send(link, m)
+    }
+
     fun update(change: (Settings) -> Settings) = post {
         val old = settings
         settings = change(old)
         if (settings == old) return@post
         store.settings = settings
+        if (old.location && !settings.location) placeNow(null)
         me = me.copy(name = deviceName())
         if (old.discoverable && !settings.discoverable) leaveNearby()
         fun net(s: Settings) = listOf(s.signalHost, s.signalPort, s.signalPath, s.signalSecure, s.signalKey, s.iceServers)

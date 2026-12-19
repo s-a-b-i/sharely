@@ -109,6 +109,7 @@ fun Main(app: App) {
     var problem by rememberSaveable { mutableStateOf<String?>(null) }
     val context = LocalContext.current
     val engine = app.engine
+    KeepPlace(state.settings.location, engine)
     val night = C.dark
 
     BackHandler(screen != Screen.Home) { screen = Screen.Home }
@@ -124,7 +125,8 @@ fun Main(app: App) {
     }
 
     val only = state.paired.filter { it.linked }.singleOrNull() ?: state.paired.singleOrNull()
-    val codes = state.paired.map { it.code }.filter { picks?.contains(it) ?: (it == only?.code) }
+    val locate = rememberLocationSwitch(engine) { Toast.makeText(context, "Allow your location in the app's settings to see distances", Toast.LENGTH_LONG).show() }
+    val codes = state.paired.filter { !it.asked }.map { it.code }.filter { picks?.contains(it) ?: (it == only?.code) }
     fun toggle(code: String) {
         picks = ArrayList(if (code in codes) codes - code else codes + code)
     }
@@ -167,6 +169,7 @@ fun Main(app: App) {
                         onSend = ::send,
                         onCentre = { if (state.moving) screen = Screen.Files else connecting = true },
                         onQr = { connecting = true },
+                        onLocate = locate,
                         onDropShared = {
                             shared?.sources?.forEach { it.release() }
                             app.shared.value = null
@@ -205,19 +208,23 @@ fun Main(app: App) {
     val linked = state.devices.count { it.linked }
     LaunchedEffect(linked) { if (linked > 0) connecting = false }
     Requests(state, engine)
+    val declined = state.devices.find { it.declined }
+    LaunchedEffect(declined?.code) { if (declined != null) Toast.makeText(context, "${declined.label} declined", Toast.LENGTH_LONG).show() }
 }
 
 // ---------- Home ----------
 
 @Composable
-private fun Home(state: UiState, shared: Shared?, codes: List<String>, onStar: (Star) -> Unit, onSend: () -> Unit, onCentre: () -> Unit, onQr: () -> Unit, onDropShared: () -> Unit) {
+private fun Home(state: UiState, shared: Shared?, codes: List<String>, onStar: (Star) -> Unit, onSend: () -> Unit, onCentre: () -> Unit, onQr: () -> Unit, onDropShared: () -> Unit, onLocate: () -> Unit) {
     val running = state.transfers.filter { it.state == TState.Active }
     val active = running.firstOrNull()
     val chosen = state.paired.filter { it.code in codes }
-    val all = state.paired.map { d -> Star(d.code, d.label, d.platform, d.linked, false, state.transfers.firstOrNull { it.peer == d.code && it.state == TState.Active }) } +
+    val all = state.paired.map { d -> Star(d.code, d.label, d.platform, d.linked, false, state.transfers.firstOrNull { it.peer == d.code && it.state == TState.Active }, d.place?.let { state.me.place?.to(it) }) } +
         state.nearby.map { Star(it.code, it.name, it.platform, linked = false, nearby = true) }
     val linked = all.count { it.linked }
     val more = all.size - MAX_STARS
+    /** Asked to connect, and it has not answered yet. */
+    val asked = state.paired.find { it.asked }
 
     Column(Modifier.fillMaxSize().background(C.page).statusBarsPadding().navigationBarsPadding(), horizontalAlignment = Alignment.CenterHorizontally) {
         Row(Modifier.widthIn(max = 620.dp).fillMaxWidth().height(60.dp).padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -229,6 +236,7 @@ private fun Home(state: UiState, shared: Shared?, codes: List<String>, onStar: (
             }
             // Only worth saying when it is not so.
             if (state.me.status != Status.Online) Text(text, style = Type.Small, color = color)
+            else if (!state.settings.location && linked > 0) LinkText("Show distances", onClick = onLocate)
         }
         Neurons(all.take(MAX_STARS), chosen = codes,
             progress = if (running.isEmpty()) null else running.sumOf { it.done }.toFloat() / running.sumOf { it.total }.coerceAtLeast(1), Modifier.weight(1f), onStar, onCentre)
@@ -240,6 +248,7 @@ private fun Home(state: UiState, shared: Shared?, codes: List<String>, onStar: (
                     chosen.size > 1 -> "${chosen.size} devices selected"
                     chosen.isNotEmpty() -> "Ready to send to ${chosen[0].label}"
                     linked > 0 -> "Who gets it?"
+                    asked != null -> "Waiting for ${asked.label}"
                     all.any { it.nearby } -> "Tap a device to connect"
                     all.isNotEmpty() -> "Waiting for your devices"
                     else -> "Connect a device"
@@ -252,6 +261,7 @@ private fun Home(state: UiState, shared: Shared?, codes: List<String>, onStar: (
                     chosen.size > 1 -> chosen.joinToString { it.label }
                     chosen.isNotEmpty() && all.count { !it.nearby } == 1 -> "Photos, videos, files or a link"
                     linked > 0 -> "Tap one or more devices" + if (more > 0) ", $more more under the + button" else ""
+                    asked != null -> "Tap Accept on it, and you are connected"
                     all.isEmpty() -> "Scan its QR code, or let it scan this one"
                     else -> "Open DropKiwi on the other device"
                 },
@@ -405,8 +415,8 @@ private fun Requests(state: UiState, engine: Engine) {
         )
     } else if (d != null) Ask(
         deviceIcon(d.platform), "${d.label} wants to connect",
-        "${d.platform}. Add it only if it is yours or someone you know: its files then arrive without asking.",
-        "Ignore", "Add", { engine.removeDevice(d.code) }, { engine.addDevice(d.code) }, { later = later + d.code },
+        "${d.platform}. Accept it only if it is yours or someone you know: its files then arrive without asking.",
+        "Decline", "Accept", { engine.removeDevice(d.code) }, { engine.addDevice(d.code) }, { later = later + d.code },
     )
 }
 

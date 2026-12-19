@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -27,12 +28,14 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.PathMeasure
@@ -51,12 +54,17 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.hopdrop.core.Transfer
+import app.hopdrop.core.Way
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.hypot
+import kotlin.math.log10
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
@@ -66,7 +74,7 @@ import kotlin.math.sqrt
 import kotlin.random.Random
 
 /** A cell in the network: a saved device, or one found on the same Wi-Fi. */
-data class Star(val code: String, val name: String, val platform: String, val linked: Boolean, val nearby: Boolean, val moving: Transfer? = null)
+data class Star(val code: String, val name: String, val platform: String, val linked: Boolean, val nearby: Boolean, val moving: Transfer? = null, val way: Way? = null)
 
 const val MAX_STARS = 8
 
@@ -122,23 +130,55 @@ private class Cell(val at: Offset, val line: List<Offset>, val shape: Path) {
     val back = line.asReversed()
 }
 
-private class Net(val mid: Offset, val cells: List<Cell>, val core: Path, val tissue: Path, val dots: List<Offset>, val fine: List<List<Offset>>)
+private class Net(val mid: Offset, val cells: List<Cell>, val tissue: Path, val dots: List<Offset>, val fine: List<List<Offset>>)
 
-/** Where everything lies: connected devices close to the middle, others further out, like on a map. Sizes in pixels. */
-private fun grow(stars: List<Pair<String, Int>>, w: Float, h: Float, dp: Float): Net {
+/** A device on the map. [kind]: 0 connected, 1 saved, 2 nearby. [deg] and [km] are known when both share their location. */
+private data class Spot(val code: String, val kind: Int, val deg: Int?, val km: Float)
+
+/** Moves directions that are too close together apart, so that no device covers another. */
+private fun spread(angles: FloatArray) {
+    val n = angles.size
+    if (n < 2) return
+    val gap = min(0.95f, TURN / n * 0.82f)
+    val order = angles.indices.sortedBy { angles[it] }
+    repeat(80) {
+        for (at in 0 until n) {
+            val i = order[at]
+            val j = order[(at + 1) % n]
+            val short = gap - (angles[j] + (if (at == n - 1) TURN else 0f) - angles[i])
+            if (short > 0) {
+                angles[i] -= short / 2
+                angles[j] += short / 2
+            }
+        }
+    }
+}
+
+/**
+ * Where everything lies. A device whose place is known lies in its real direction, north is up, and further out the
+ * further away it is; the others share out the circle. Sizes in pixels.
+ */
+private fun grow(stars: List<Spot>, w: Float, h: Float, dp: Float): Net {
     val mid = Offset(w / 2, h / 2 - 4 * dp)
     val rx = w / 2 - 54 * dp
     val ry = h / 2 - 50 * dp
-    val cells = stars.mapIndexed { i, (code, kind) ->
+    val angles = FloatArray(stars.size) { i ->
+        val s = stars[i]
+        val turn = if (s.deg != null) s.deg / 360f - 0.25f else -0.62f + i / stars.size.toFloat() + (Random(s.code.hashCode()).nextFloat() - 0.5f) * 0.045f
+        ((turn + 1.5f) % 1 - 0.5f) * TURN
+    }
+    if (stars.any { it.deg != null }) spread(angles)
+    val cells = stars.mapIndexed { i, (code, kind, deg, km) ->
         val own = Random(code.hashCode())
-        val a = (-0.62f + i / stars.size.toFloat() + (own.nextFloat() - 0.5f) * 0.045f) * TURN
-        // 0 connected, 1 saved, 2 nearby
-        val far = when (kind) { 0 -> 0.78f; 1 -> 0.9f; else -> 1f }
+        own.nextFloat()
+        val a = angles[i]
+        // 1000 km and more lie at the edge.
+        val far = if (deg != null) 0.78f + 0.22f * min(1f, log10(1 + km) / 3) else when (kind) { 0 -> 0.78f; 1 -> 0.9f; else -> 1f }
         val at = mid + Offset(cos(a) * rx * far, sin(a) * ry * far)
         val line = nerve(mid, at, (if (own.nextBoolean()) 1 else -1) * (0.1f + own.nextFloat() * 0.1f), 60)
         Cell(at, line, Path().apply {
-            thick(line) { t -> dp * (1.7f + 5.5f * (1 - t).pow(5) + 3.4f * t.pow(7)) }
-            branches(at, 26 * dp, 25 * dp, 7, own, 3.2f * dp)
+            thick(line) { t -> dp * (1.7f + 2f * (1 - t).pow(5) + 3.8f * t.pow(7)) }
+            branches(at, 26 * dp, 30 * dp, 9, own, 4.2f * dp)
         })
     }
     // The fine tissue behind it: one tiny cell in each field of a grid, joined to its nearest neighbours.
@@ -155,7 +195,7 @@ private fun grow(stars: List<Pair<String, Int>>, w: Float, h: Float, dp: Float):
             for (p in l.drop(1)) lineTo(p.x, p.y)
         }
     }
-    return Net(mid, cells, Path().apply { branches(mid, 44 * dp, 46 * dp, 11, Random(21), 7 * dp) }, tissue, dots, fine)
+    return Net(mid, cells, tissue, dots, fine)
 }
 
 /** A cell's outline: never quite round, and slowly changing its shape with [phase] 0..1. */
@@ -178,8 +218,8 @@ private class Shot(val code: String, val done: Boolean, val incoming: Boolean) {
 }
 
 /**
- * The heart of the home screen, the same as on the website: the devices as a network of nerve cells. This phone is the
- * big cell in the middle, and a nerve leads to every device. It takes on full colour when the device is chosen and fills
+ * The heart of the home screen, the same as on the website: the devices as a network of nerve cells on a heat map. This
+ * phone is the plain dot in the middle, and a nerve leads to every device. It takes on full colour when the device is chosen and fills
  * up while files go through it. Impulses run along the nerves, quickly and to exactly those devices that get something.
  */
 @Composable
@@ -188,8 +228,15 @@ fun Neurons(stars: List<Star>, chosen: List<String>, progress: Float?, modifier:
         val dp = LocalDensity.current.density
         val w = constraints.maxWidth.toFloat()
         val h = constraints.maxHeight.toFloat()
-        val kinds = stars.map { it.code to if (it.linked) 0 else if (it.nearby) 2 else 1 }
-        val net = remember(kinds, w, h) { grow(kinds, w, h, dp) }
+        val spots = stars.map { s ->
+            val way = s.way?.takeIf { !it.here }
+            Spot(s.code, if (s.linked) 0 else if (s.nearby) 2 else 1, way?.let { (it.deg / 5).roundToInt() * 5 }, way?.km?.let { if (it < 10) (it * 10).roundToInt() / 10f else it.roundToInt().toFloat() } ?: 0f)
+        }
+        val net = remember(spots, w, h) { grow(spots, w, h, dp) }
+        val dark = C.dark
+        val warm by produceState<ImageBitmap?>(null, net, dark) {
+            value = withContext(Dispatchers.Default) { heat(w, h, hills(w, h, net.mid, net.cells.mapIndexed { i, c -> c.at to spots[i].kind }, net.dots), dark, 1.6f / dp) }
+        }
 
         val time = rememberInfiniteTransition(label = "net")
         // One minute that starts over; everything that repeats fits into it. Read only while drawing.
@@ -216,11 +263,11 @@ fun Neurons(stars: List<Star>, chosen: List<String>, progress: Float?, modifier:
         }
 
         val violet = Violet
-        val quiet = if (C.dark) Color(0xFF463F6B) else Color(0xFFCDC3F5)
-        val far = if (C.dark) Color(0xFF36324F) else Color(0xFFDDD6F6)
-        val off = if (C.dark) Color(0xFF34343A) else Color(0xFFE1DDEB)
-        val tissue = if (C.dark) Color(0xFF242329) else Color(0xFFE8E5F0)
-        val spark = if (C.dark) Color(0xFFA594FF) else Color(0xFF7D62F4)
+        val quiet = if (C.dark) Color(0xFF6B5CB8) else Color(0xFF7F66EE)
+        val far = if (C.dark) Color(0xFF554A8C) else Color(0xFFAB9BF2)
+        val off = if (C.dark) Color(0xFF4A4856) else Color(0xFFB5AECB)
+        val tissue = if (C.dark) Color(0xFF4B4379) else Color(0xFFA597DD)
+        val spark = if (C.dark) Color(0xFFA594FF) else Color(0xFF6C4CF5)
         val busy = if (C.dark) Color(0xFFD8CFFF) else Color(0xFF3F22C4)
         val tints = stars.map { s -> animateColorAsState(if (s.code in chosen) violet else if (s.linked) quiet else if (s.nearby) far else off, tween(300), label = "nerve") }
 
@@ -241,6 +288,7 @@ fun Neurons(stars: List<Star>, chosen: List<String>, progress: Float?, modifier:
                 val measure = fills.map { PathMeasure().apply { setPath(it, false) } }
                 val piece = Path()
                 onDrawBehind {
+                    warm?.let { drawImage(it, dstSize = IntSize(size.width.toInt(), size.height.toInt())) }
                     drawPath(net.tissue, tissue, style = Stroke(1.1f * dp))
                     net.dots.forEachIndexed { i, p -> drawCircle(tissue, (2.1f + i % 3 * 0.8f) * dp, p) }
                     net.cells.forEachIndexed { i, c ->
@@ -252,7 +300,6 @@ fun Neurons(stars: List<Star>, chosen: List<String>, progress: Float?, modifier:
                         if (t.incoming) m.getSegment(m.length - len, m.length, piece) else m.getSegment(0f, len, piece)
                         drawPath(piece, if (t.incoming) Green else violet, style = Stroke(5 * dp, cap = StrokeCap.Round))
                     }
-                    drawPath(net.core, violet)
                 }
             },
         )
@@ -319,7 +366,7 @@ fun Neurons(stars: List<Star>, chosen: List<String>, progress: Float?, modifier:
 
         // This phone.
         Box(
-            Modifier.offset { IntOffset((net.mid.x - 50 * dp).toInt(), (net.mid.y - 50 * dp).toInt()) }.size(100.dp).clearAndSetSemantics {
+            Modifier.offset { IntOffset((net.mid.x - 42 * dp).toInt(), (net.mid.y - 42 * dp).toInt()) }.size(84.dp).clearAndSetSemantics {
                 contentDescription = if (progress != null) "${(progress * 100).toInt()} percent, show details" else "Show this phone's QR code"
                 role = Role.Button
                 onClick { onCentre(); true }
@@ -327,7 +374,7 @@ fun Neurons(stars: List<Star>, chosen: List<String>, progress: Float?, modifier:
                 val path = Path()
                 onDrawBehind {
                     val beat = (clock.value / 3f) % 1
-                    val r = 44 * dp
+                    val r = 36 * dp
                     drawCircle(violet, r * (1 + 0.6f * (1 - (1 - beat).pow(3))), center, 0.22f * (1 - beat))
                     soma(VioletEdge, center + Offset(0f, 5 * dp), r, clock.value / 10f, 3, path)
                     soma(violet, center, r, clock.value / 10f, 3, path)
@@ -338,9 +385,17 @@ fun Neurons(stars: List<Star>, chosen: List<String>, progress: Float?, modifier:
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 if (progress != null) Text("${(progress * 100).toInt()}%", style = Type.Heading.copy(fontSize = 19.sp, lineHeight = 23.sp), color = Color.White)
                 else Icon(Icons.Smartphone, null, Modifier.size(29.dp), Color.White)
-                Text("You", style = Type.Small.copy(fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.Bold), color = Color.White)
             }
         }
+
+        Text(
+            "This phone",
+            Modifier.offset { IntOffset((net.mid.x - 58 * dp).toInt(), (net.mid.y + 45 * dp).toInt()) }.width(116.dp).wrapContentWidth().background(C.page.copy(alpha = 0.88f), CircleShape).padding(horizontal = 7.dp),
+            style = Type.Small.copy(fontSize = 12.5.sp, lineHeight = 17.sp, fontWeight = FontWeight.Bold), color = C.text,
+        )
+        if (stars.any { it.way?.here == false }) Text(
+            "N", Modifier.align(Alignment.TopCenter), style = Type.Small.copy(fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.Bold), color = C.accent,
+        )
 
         stars.forEachIndexed { i, s ->
             val c = net.cells.getOrNull(i) ?: return@forEachIndexed
@@ -355,7 +410,7 @@ fun Neurons(stars: List<Star>, chosen: List<String>, progress: Float?, modifier:
                     }.width(116.dp).clearAndSetSemantics {
                         contentDescription = when {
                             s.nearby -> "Connect to ${s.name}"
-                            s.linked -> "Send to ${s.name}, connected"
+                            s.linked -> "Send to ${s.name}, connected${s.way?.let { ", ${it.text}" }.orEmpty()}"
                             else -> "Send to ${s.name}, not connected"
                         }
                         role = if (s.nearby) Role.Button else Role.Checkbox
@@ -370,6 +425,10 @@ fun Neurons(stars: List<Star>, chosen: List<String>, progress: Float?, modifier:
                         Modifier.padding(top = 5.dp).background(C.page.copy(alpha = 0.88f), CircleShape).padding(horizontal = 7.dp),
                         style = Type.Small.copy(fontSize = 12.5.sp, lineHeight = 17.sp, fontWeight = FontWeight.Bold),
                         color = if (on) C.accent else if (s.linked || s.nearby) C.text else C.muted, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
+                    )
+                    if (s.way != null) Text(
+                        s.way.text, Modifier.background(C.page.copy(alpha = 0.88f), CircleShape).padding(horizontal = 6.dp),
+                        style = Type.Small.copy(fontSize = 11.sp, lineHeight = 14.sp), color = C.ok, maxLines = 1,
                     )
                 }
             }

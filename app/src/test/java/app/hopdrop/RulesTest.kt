@@ -22,13 +22,18 @@ class RulesTest {
     }
 
     @Test fun qr() {
-        val link = Codes.qr("https://hopdrop.example", "K7QM2XPA", "abc123def456")
-        assertEquals("https://hopdrop.example/#c=K7QM2XPA&k=abc123def456", link)
-        for (text in listOf(link, Codes.qr("", "K7QM2XPA", "abc123def456"))) {
-            assertEquals("K7QM2XPA", Codes.normalize(text))
-            assertEquals("abc123def456", Codes.keyOf(text))
-        }
-        assertNull(Codes.keyOf("https://hopdrop.example/#c=K7QM2XPA"))
+        val link = Codes.qr("https://hopdrop.example", "K7QM2XPA")
+        assertEquals("https://hopdrop.example/#c=K7QM2XPA", link)
+        // Codes from version 1.8 and older carry a one-time key behind the code.
+        for (text in listOf(link, Codes.qr("", "K7QM2XPA"), "$link&k=abc123def456")) assertEquals("K7QM2XPA", Codes.normalize(text))
+    }
+
+    @Test fun places() {
+        // Berlin to Munich: 504 km, a little west of south.
+        val w = app.hopdrop.core.Place(52.52, 13.405).to(app.hopdrop.core.Place(48.137, 11.575))
+        assertEquals(504.0, w.km, 2.0)
+        assertEquals(195.6, w.deg, 2.0)
+        assertEquals("Right here", app.hopdrop.core.Place(52.52, 13.405).to(app.hopdrop.core.Place(52.5205, 13.405)).text)
     }
 
     @Test fun names() {

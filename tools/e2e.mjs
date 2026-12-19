@@ -68,7 +68,7 @@ try {
   await page.waitForFunction(() => window.__hopdrop?.getState().me.status === 'online', { timeout: 30000 });
   const web = (fn, ...a) => page.evaluate(fn, ...a);
 
-  // ---- pairing: the website's camera scanner reads the QR code on the phone's home screen, nobody taps the phone
+  // ---- pairing: the website's camera scanner reads the QR code on the phone's home screen, and the phone accepts
   await sleep(5000); // the phone's own connection
   const picture = execFileSync('adb', ['-s', serial, 'exec-out', 'screencap', '-p'], { maxBuffer: 1 << 26 });
   if (shots) writeFileSync(join(shots, 'app-first.png'), picture);
@@ -84,9 +84,14 @@ try {
   }, `data:image/png;base64,${picture.toString('base64')}`);
   await web(() => [...document.querySelectorAll('button')].find((b) => /Scan a QR code/.test(b.textContent)).click());
   await page.waitForSelector('[aria-label="Scan a QR code"]');
-  const scannedAt = Date.now();
+  await find(/wants to connect/);
+  if (await page.$('[data-stage]')) throw new Error('connected before the phone accepted');
+  shot('app-asks');
+  if (shots) await page.screenshot({ path: join(shots, 'web-waiting.png') });
+  await tap(/^Accept$/);
+  const acceptedAt = Date.now();
   await page.waitForSelector('[data-stage]', { timeout: 30000 });
-  log(`scanned the phone's QR code, connected without a tap in ${((Date.now() - scannedAt) / 1000).toFixed(1)} s`);
+  log(`scanned the phone's QR code, accepted, connected in ${((Date.now() - acceptedAt) / 1000).toFixed(1)} s`);
   const code = await web(() => window.__hopdrop.getState().devices.find((d) => d.paired && d.pairedBack && d.online).code);
   shot('app-stage-1');
   await sleep(500);
