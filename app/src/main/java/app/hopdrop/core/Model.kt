@@ -97,7 +97,7 @@ data class Device(
     }
 
     /** And in a word or two, for the map. */
-    val short get() = when (link) { Link.Connected -> "Connected"; Link.Asked -> "Waiting for approval"; Link.Blocked -> "Network blocked"; Link.Away -> "In the background"; Link.Offline -> if (met) "Offline" else "Offline, not approved" }
+    val short get() = when (link) { Link.Connected -> "Connected"; Link.Asked -> "Waiting for approval"; Link.Blocked -> "Network blocked"; Link.Away -> "In the background"; Link.Offline -> "Offline" }
 
     /** Asked to connect, and it has not said yes. Nothing goes to it before that. */
     val asked get() = paired && online && !pairedBack
