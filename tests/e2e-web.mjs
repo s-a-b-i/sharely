@@ -63,7 +63,7 @@ try {
   await pw.waitForSelector('[aria-label="Your device code"]');
 
   const code = (page) => page.$eval('[aria-label="Your device code"]', (el) => el.textContent.trim());
-  await until('both online', async () => (await pe.$eval('body', (b) => /online/i.test(b.innerText))) && (await pw.$eval('body', (b) => /online/i.test(b.innerText))));
+  await until('both online', async () => (await pw.evaluate(() => window.__hopdrop.getState().me.status === 'online')) && (await pe.$eval('body', (b) => /Connect your devices|Connect a device|Tap a device|Send your files/.test(b.innerText) && !/Connecting|Offline|Not connected/.test(b.innerText))));
   const ce = await code(pe);
   const cw = await code(pw);
   log(`extension ${ce}, website ${cw}`);
@@ -72,7 +72,7 @@ try {
   await pw.type('input[aria-label="Device code"]', ce);
   await pw.keyboard.press('Enter');
   await until('request on extension', () => pe.$eval('body', (b) => /wants to connect/i.test(b.textContent)));
-  await pe.$$eval('button', (bs) => bs.find((b) => b.textContent.trim() === 'Add')?.click());
+  await pe.$$eval('button', (bs) => bs.find((b) => b.textContent.trim() === 'Accept')?.click());
   await until('paired', () => pw.evaluate(() => window.__hopdrop.getState().devices.some((d) => d.paired && d.pairedBack && d.online)));
   log('paired');
   await pw.screenshot({ path: join(process.env.HOPDROP_SHOTS || work, 'web-app-mobile.png'), fullPage: true });
@@ -80,8 +80,8 @@ try {
   // Extension -> website.
   const t0 = Date.now();
   await (await pe.$('input[type="file"][multiple]')).uploadFile(toWeb);
-  await pe.waitForFunction(() => [...document.querySelectorAll('button')].some((b) => /^Send \d+ file/.test(b.textContent.trim())));
-  await pe.$$eval('button', (bs) => [...bs].find((b) => /^Send \d+ file/.test(b.textContent.trim()))?.click());
+  await pe.waitForSelector('[data-held]');
+  await pe.$eval('[data-send]', (b) => b.click()); // the only device is chosen already
   const got = await until(
     'website received',
     () =>
@@ -104,8 +104,8 @@ try {
 
   // Website -> extension, through the website's file picker.
   await (await pw.$('input[type="file"][multiple]')).uploadFile(toExt);
-  await pw.waitForFunction(() => [...document.querySelectorAll('button')].some((b) => /^Send \d+ file/.test(b.textContent.trim())));
-  await pw.$$eval('button', (bs) => [...bs].find((b) => /^Send \d+ file/.test(b.textContent.trim()))?.click());
+  await pw.waitForSelector('[data-held]');
+  await pw.$eval('[data-send]', (b) => b.click()); // the only device is chosen already
   const target = join(downloads, 'DropKiwi', 'to-extension.bin');
   await until('extension saved it', async () => existsSync(target) && statSync(target).size === statSync(toExt).size && !existsSync(`${target}.crdownload`), 600000);
   await sleep(500);

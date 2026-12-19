@@ -11,7 +11,7 @@ const GLASS = 'pointer-events-none absolute inset-0 z-30 bg-[linear-gradient(118
 /** iPhone-style phone: graphite band, thin black bezel, Dynamic Island. Android variant uses a punch-hole camera. */
 export function Phone({ className = '', os = 'ios', children }: { className?: string; os?: 'ios' | 'android'; children: ReactNode }) {
   return (
-    <div className={`relative aspect-[9/19.2] rounded-[17%/8%] bg-[linear-gradient(145deg,#4a4a50,#1d1d21_40%,#38383e)] p-[2.2%] ${SHADOW} ${className}`}>
+    <div className={`relative aspect-[9/18.97] rounded-[17%/8.1%] bg-[linear-gradient(145deg,#4a4a50,#1d1d21_40%,#38383e)] p-[2.2%] ${SHADOW} ${className}`}>
       <span className="absolute -right-[1.1%] top-[24%] h-[12%] w-[1.4%] rounded-r bg-[#2a2a2f]" />
       <span className="absolute -left-[1.1%] top-[20%] h-[6%] w-[1.4%] rounded-l bg-[#2a2a2f]" />
       <span className="absolute -left-[1.1%] top-[28%] h-[9%] w-[1.4%] rounded-l bg-[#2a2a2f]" />
@@ -52,7 +52,7 @@ const keys = (gap: string, key: string, cols: number, rows: number) => ({
 });
 
 /**
- * Laptop, front view: thin black bezel with a notch. With `deck`, the keyboard deck shows in perspective below
+ * Laptop, front view: thin black bezel. With `deck`, the keyboard deck shows in perspective below
  * the lid (keys and trackpad), so it reads as a laptop at a glance. `tone` picks silver or black aluminium.
  */
 export function Laptop({ className = '', deck = false, tone = 'silver', children }: { className?: string; deck?: boolean; tone?: 'silver' | 'black'; children: ReactNode }) {
@@ -61,7 +61,6 @@ export function Laptop({ className = '', deck = false, tone = 'silver', children
     <div className={`relative ${className}`}>
       <div className="mx-[7%] rounded-t-[2.6%/4%] bg-[#1c1c20] p-[1.4%] pb-[2.2%] shadow-[inset_0_0_0_1px_#3a3a40]">
         <div className="relative aspect-[16/10.2] overflow-hidden rounded-[0.6%] bg-white">
-          {!black && <span className="absolute left-1/2 top-0 z-40 h-[3.4%] w-[11%] -translate-x-1/2 rounded-b-[4px] bg-[#1c1c20]" />}
           {children}
           <span className={GLASS} />
         </div>

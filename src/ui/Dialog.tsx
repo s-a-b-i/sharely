@@ -1,6 +1,7 @@
 import { X } from 'lucide-react';
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { FOCUS } from './components';
+import { followLight } from './glass';
 
 /**
  * The site's one pop-up, used for confirmations and short text input instead of the browser's confirm() and
@@ -16,6 +17,8 @@ interface DialogApi {
   show(opts: Omit<Extract<Ask, { kind: 'show' }>, 'kind'>): Promise<void>;
   confirm(opts: Omit<Extract<Ask, { kind: 'confirm' }>, 'kind'>): Promise<boolean>;
   prompt(opts: Omit<Extract<Ask, { kind: 'prompt' }>, 'kind'>): Promise<string | null>;
+  /** Closes what show() opened. */
+  close(): void;
 }
 
 const DialogContext = createContext<DialogApi | null>(null);
@@ -26,13 +29,24 @@ export function useDialog(): DialogApi {
   return d;
 }
 
+let lit = false;
+
 export function DialogProvider({ children }: { children: ReactNode }) {
+  // Every page of the app and the extension sits in this provider, so the light starts here, once.
+  useEffect(() => {
+    if (!lit) followLight();
+    lit = true;
+  }, []);
   const [ask, setAsk] = useState<(Ask & { resolve: (v: boolean | string | null) => void }) | null>(null);
   const confirm = useCallback<DialogApi['confirm']>((o) => new Promise((resolve) => setAsk({ kind: 'confirm', ...o, resolve: (v) => resolve(v === true) })), []);
   const show = useCallback<DialogApi['show']>((o) => new Promise((resolve) => setAsk({ kind: 'show', ...o, resolve: () => resolve() })), []);
   const prompt = useCallback<DialogApi['prompt']>((o) => new Promise((resolve) => setAsk({ kind: 'prompt', ...o, resolve: (v) => resolve(typeof v === 'string' ? v : null) })), []);
+  const close = useCallback(() => {
+    ask?.resolve(null);
+    setAsk(null);
+  }, [ask]);
   return (
-    <DialogContext.Provider value={{ show, confirm, prompt }}>
+    <DialogContext.Provider value={{ show, confirm, prompt, close }}>
       {children}
       {ask && (
         <DialogView
@@ -87,7 +101,7 @@ function DialogView({ ask, onClose }: { ask: Ask; onClose: (v: boolean | string 
 
   return (
     <div className="fixed inset-0 z-50 grid place-items-center bg-black/45 p-4" onMouseDown={(e) => e.target === e.currentTarget && cancel()}>
-      <div ref={box} role="dialog" aria-modal="true" aria-labelledby="dialog-title" className={`panel flex max-h-[calc(100dvh-2rem)] w-full flex-col p-6 shadow-2xl ${ask.kind === 'show' && ask.wide ? 'max-w-5xl' : 'max-w-md'}`}>
+      <div ref={box} role="dialog" aria-modal="true" aria-labelledby="dialog-title" className={`flex max-h-[calc(100dvh-2rem)] w-full flex-col rounded-[28px] bg-[rgb(247_245_253/0.9)] backdrop-blur-2xl p-5 shadow-2xl sm:p-6 ${ask.kind === 'show' && ask.wide ? 'max-w-5xl' : 'max-w-md'}`}>
         <div className="flex items-start justify-between gap-4">
           <h2 id="dialog-title" className="text-xl font-extrabold tracking-[-0.025em] text-fg">
             {ask.title}

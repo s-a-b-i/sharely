@@ -143,7 +143,7 @@ let booted = false;
 async function boot() {
   if (!booted) {
     booted = true;
-    await navigator.storage?.persist?.().catch(() => false);
+    void navigator.storage?.persist?.().catch(() => false); // some browsers ask, and nothing waits for the answer
     // Keep stored files that history still points to.
     const raw = localStorage.getItem('hopdrop:history');
     const keep = new Set<string>();

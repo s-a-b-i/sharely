@@ -1,38 +1,43 @@
-import { Info, MonitorSmartphone, Settings as Cog } from 'lucide-react';
+import { Settings as Cog } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { formatCode, keyOf, normalizeCode } from '../core/codes';
-import { formatBytes } from '../core/format';
+import { formatCode, normalizeCode } from '../core/codes';
 import type { OutItem } from '../core/engine';
-import { useClient, useEngineState } from './client';
+import { Activity } from './Activity';
 import { Loader, Logo, StatusChip } from './bits';
 import { Celebration } from './Celebration';
-import { ConnectionIsland } from './Connection';
-import { IconButton, Panel, TextButton } from './components';
-import { ConnectFirst, DevicesBody, MyCodeButton, PairRequests } from './Devices';
-import { Sheet } from './Sheet';
-import { SendPanel } from './Send';
+import { useClient, useEngineState } from './client';
+import { FOCUS, IconButton, Panel, TextButton } from './components';
+import { ConnectionIsland, isLinked } from './Connection';
+import { AddDevice, DevicesBody, MyCard, PairRequests, Quick, ShareCode } from './Devices';
+import { useDialog } from './Dialog';
 import { SettingsPanel } from './SettingsPanel';
-import { SharedTray } from './SharedTray';
-import { RecentPanel, Requests } from './Transfers';
+import { Share, type Held } from './Share';
+import { Sheet } from './Sheet';
+import { useLocation } from './location';
+import { Requests } from './Transfers';
 
-/** True on screens wide enough for the three columns, where each column scrolls inside. */
-function useWide() {
-  const query = '(min-width: 1280px)';
-  const [wide, setWide] = useState(() => matchMedia(query).matches);
-  useEffect(() => {
-    const m = matchMedia(query);
-    const fn = () => setWide(m.matches);
-    m.addEventListener('change', fn);
-    return () => m.removeEventListener('change', fn);
-  }, []);
-  return wide;
+/** The home page's sections, as in its own header. */
+function SiteLinks() {
+  return (
+    <nav className="mx-auto hidden items-center gap-1 lg:flex" aria-label="DropKiwi">
+      {[
+        ['/#features', 'Why DropKiwi'],
+        ['/#how', 'How it works'],
+        ['/#download', 'Get the app'],
+      ].map(([href, label]) => (
+        <a key={href} href={href} className={`rounded-full px-4 py-2 text-[0.9rem] text-fg/70 transition-colors hover:bg-black/[0.04] hover:text-fg ${FOCUS}`}>
+          {label}
+        </a>
+      ))}
+    </nav>
+  );
 }
 
 /** Sticky header shared by the app and the home page (same height and width as DoItAll). */
 export function SiteHeader({ children, home }: { children?: React.ReactNode; home?: () => void }) {
   return (
     <header className="sticky top-0 z-40 border-b border-line/70 bg-page/75 backdrop-blur-xl">
-      <div className="wrap flex h-[60px] items-center gap-3 sm:gap-6">
+      <div className="wrap flex h-[60px] items-center lg:h-[68px] gap-3 sm:gap-6">
         {!home ? (
           <Logo size="lg" />
         ) : (
@@ -48,25 +53,29 @@ export function SiteHeader({ children, home }: { children?: React.ReactNode; hom
           <Logo size="lg" />
         </a>
         )}
-        <div className="ml-auto flex items-center gap-2">{children}</div>
+        {home && <SiteLinks />}
+        <div className="ml-auto flex items-center gap-2 lg:ml-0">{children}</div>
       </div>
     </header>
   );
 }
 
 /**
- * The website's app page. Wide screens: Send (8 columns) with Devices and This device beside it (4 columns),
- * Activity across the full width below. Phones: one column in the order Send, Activity, Devices, This device.
+ * The sharing page, all of it on one screen: the words, this device's code and the pile of files on
+ * the left, the radar with your devices on the right. On phones they are below each other and the radar takes the room that is left.
  */
-export function AppPage({ invite, shared, initialFiles, initialTo, home }: { invite?: string; shared?: { items: OutItem[]; text: string } | null; initialFiles?: OutItem[]; initialTo?: string; home?: () => void }) {
+export function AppPage({ invite, shared, initialFiles, initialTo, home }: { invite?: string; shared?: Held | null; initialFiles?: OutItem[]; initialTo?: string; home?: () => void }) {
   const client = useClient();
   const state = useEngineState();
-  const wide = useWide();
+  const dialog = useDialog();
   const [sheet, setSheet] = useState<'devices' | 'settings' | null>(null);
   const [banner, setBanner] = useState('');
+  const [dialed, setDialed] = useState('');
   const [dismissed, setDismissed] = useState<typeof shared>(null);
   const tray = shared && shared !== dismissed ? shared : null;
+  useLocation(state, client);
   const invited = useRef(false);
+  const codeOpen = useRef(false);
   const close = useCallback(() => setSheet(null), []);
 
   // An invite link (#c=CODE) adds that device once.
@@ -76,8 +85,8 @@ export function AppPage({ invite, shared, initialFiles, initialTo, home }: { inv
     const code = normalizeCode(invite);
     if (!code || code === state.me.code) return;
     void client
-      .call('addDevice', code, undefined, keyOf(invite))
-      .then(() => setBanner(`Connecting to ${formatCode(code)}…`))
+      .call('addDevice', code)
+      .then(() => setDialed(code))
       .catch((e) => setBanner(e instanceof Error ? e.message : String(e)));
     history.replaceState(null, '', location.pathname + location.search);
   }, [state, invite, client]);
@@ -88,100 +97,91 @@ export function AppPage({ invite, shared, initialFiles, initialTo, home }: { inv
     document.title = pending ? `(${pending}) DropKiwi` : active && active.total ? `${Math.floor((active.done / active.total) * 100)}% DropKiwi` : 'DropKiwi';
   }, [state]);
 
-  const paired = !!state?.devices.some((d) => d.paired);
-  const online = state?.devices.filter((d) => d.paired && d.online).length ?? 0;
-  // Wide screen with devices: the page is exactly the screen's height and the two columns scroll inside.
-  const fit = wide && paired && !!state;
-  const hasAlerts = !!state && (!!banner || !!tray || state.transfers.some((t) => t.status === 'requested') || state.devices.some((d) => !d.paired && d.online));
+  const mine = state?.devices.filter((d) => d.paired) ?? [];
+  const paired = mine.length > 0;
+  const online = mine.filter(isLinked).length;
+  const showCode = () => {
+    if (!state) return;
+    codeOpen.current = true;
+    void dialog
+      .show({ title: state.me.name, message: 'Scan with a phone camera, or type the code on your other device. You then accept it here.', body: <ShareCode state={state} /> })
+      .then(() => (codeOpen.current = false));
+  };
+  // Once something connects, the pop-up with the code has done its job.
+  const before = useRef(online);
+  useEffect(() => {
+    if (online > before.current && codeOpen.current) dialog.close();
+    before.current = online;
+  }, [online, dialog]);
+  // Once the other device answers, the page itself says what it is waiting for.
+  const connecting = dialed && !state?.devices.some((d) => d.code === dialed && (d.online || !d.paired)) ? `Connecting to ${formatCode(dialed)}…` : '';
+  const note = banner || connecting;
+  const hasAlerts = !!state && (!!note || state.transfers.some((t) => t.status === 'requested') || state.devices.some((d) => !d.paired && d.online && (d.pairedBack || d.declined)));
 
   return (
-    <div className="min-h-[100dvh] bg-alt dark:bg-page">
+    <div className="glass-page min-h-[100dvh] overflow-clip">
       <SiteHeader home={home}>
-        {state && <MyCodeButton state={state} />}
-        {state && <span className="sm:hidden"><StatusChip me={state.me} /></span>}
-        {state && paired && (
-          <button
-            type="button"
-            onClick={() => setSheet('devices')}
-            className="inline-flex h-9 items-center gap-2 rounded-[9px] border border-line bg-surface px-3 text-sm font-medium text-fg transition-colors hover:border-line-strong hover:bg-alt focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-          >
-            <MonitorSmartphone size={16} strokeWidth={2} className="text-muted" />
-            <span className="hidden sm:inline">Devices</span>
-            <span className="rounded-md bg-alt px-1.5 text-xs tabular-nums text-muted">{online}/{state.devices.filter((d) => d.paired).length}</span>
-          </button>
-        )}
+        {state && state.me.status !== 'online' && <StatusChip me={state.me} />}
         <IconButton label="Settings" onClick={() => setSheet('settings')}>
           <Cog size={17} strokeWidth={2} />
         </IconButton>
       </SiteHeader>
 
-      <main className={`wrap pb-28 pt-6 sm:pt-8 lg:pb-8 ${fit ? 'flex h-[max(680px,calc(100dvh-61px))] flex-col !py-6' : ''}`}>
-        {!state ? (
-          <div className="grid min-h-[60vh] place-items-center">
-            <Loader />
-          </div>
-        ) : (
-          <div className={fit ? 'flex min-h-0 flex-1 flex-col gap-5' : 'space-y-5'}>
-            {!paired && (
-              <div className="shrink-0 pt-2">
-                <h1 className="text-[clamp(1.7rem,2.6vw,2.3rem)] font-semibold leading-[1.1] tracking-[-0.035em] text-fg">Connect a device</h1>
-                <p className="mt-2 flex items-start gap-2 text-[0.95rem] leading-relaxed text-muted">
-                  <Info size={16} strokeWidth={2} className="mt-[3px] shrink-0" />
-                  {client.kind === 'extension'
-                    ? 'DropKiwi keeps receiving in the background while the browser is open.'
-                    : 'Files go straight between your devices and are never uploaded.'}
-                </p>
-              </div>
-            )}
-            {hasAlerts && (
-              <div className="shrink-0 space-y-3">
-                {banner && (
-                  <Panel className="!p-4">
-                    <div className="flex items-center justify-between gap-3">
-                      <span className="text-[15px] text-fg">{banner}</span>
-                      <TextButton onClick={() => setBanner('')}>OK</TextButton>
-                    </div>
-                  </Panel>
-                )}
-                {tray && <SharedTray state={state} items={tray.items} text={tray.text} onDone={() => setDismissed(shared)} />}
-                <Requests state={state} />
-                <PairRequests state={state} />
-              </div>
-            )}
-            {paired ? (
-              // Wide screens: Send and Activity side by side, the same height, each scrolling inside.
-              // Smaller screens: one column, Send first.
-              <div className={`grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)] ${fit ? 'min-h-0 flex-1' : ''}`}>
-                <div className="min-h-0 min-w-0">
-                  <SendPanel state={state} initialFiles={initialFiles} initialTo={initialTo} className={fit ? 'h-full' : ''} scroll={fit} onAddDevice={() => setSheet('devices')} />
+      {/* Questions lie over the page, so they never push it around. */}
+      {hasAlerts && state && (
+        <div className="pointer-events-none fixed inset-x-0 top-[76px] z-[45] flex justify-center px-4">
+          <div className="pointer-events-auto w-full max-w-[560px] space-y-3">
+            {note && (
+              <Panel className="!p-4">
+                <div className="flex items-center justify-between gap-3">
+                  <span className="text-[15px] text-fg">{note}</span>
+                  <TextButton onClick={() => {
+                      setBanner('');
+                      setDialed('');
+                    }}>OK</TextButton>
                 </div>
-                <div className="min-h-0 min-w-0">
-                  <RecentPanel state={state} className={fit ? 'h-full' : ''} scroll={fit} />
-                </div>
-              </div>
-            ) : (
-              <>
-                {initialFiles && initialFiles.length > 0 && (
-                  <Panel className="!p-4" tone="attention">
-                    <p className="text-[15px] text-fg">
-                      <span className="font-semibold">
-                        {initialFiles.length === 1 ? initialFiles[0]?.file.name : `${initialFiles.length} files`} ({formatBytes(initialFiles.reduce((a, i) => a + i.file.size, 0))})
-                      </span>{' '}
-                      {initialFiles.length === 1 ? 'is' : 'are'} ready to send. Connect a device below and {initialFiles.length === 1 ? 'it appears' : 'they appear'} in Send.
-                    </p>
-                  </Panel>
-                )}
-                <ConnectFirst state={state} />
-                {state.transfers.length > 0 && <RecentPanel state={state} />}
-              </>
+              </Panel>
             )}
+            <Requests state={state} />
+            <PairRequests state={state} />
           </div>
-        )}
-      </main>
+        </div>
+      )}
+
+      {!state ? (
+        <main className="wrap grid min-h-[70vh] place-items-center">
+          <Loader />
+        </main>
+      ) : (
+        <main className="one-screen wrap">
+          <Share
+            state={state}
+            initial={initialFiles}
+            shared={tray}
+            onShared={() => setDismissed(shared)}
+            initialTo={initialTo}
+            onDevices={() => setSheet('devices')}
+            onCode={showCode}
+            card={
+              !paired && (
+                <div className="mx-auto mt-5 w-full max-w-[440px] lg:mx-0 lg:mt-7">
+                  <MyCard state={state} />
+                  <div className="mt-6">
+                    <h2 className="mb-2.5 px-1 text-[15px] font-semibold text-fg">Or type the code of the other device</h2>
+                    <AddDevice />
+                  </div>
+                </div>
+              )
+            }
+            quick={paired && <Quick state={state} onCode={showCode} onDevices={() => setSheet('devices')} />}
+            files={state.transfers.length > 0 ? <Activity state={state} /> : null}
+          />
+        </main>
+      )}
 
       {state && (
         <>
-          <Sheet open={sheet === 'devices'} onClose={close} title="Devices" subtitle="Your saved devices and this one">
+          <Sheet open={sheet === 'devices'} onClose={close} title="Devices" subtitle={mine.length ? `${online} of ${mine.length} connected` : 'Nothing connected yet'}>
             <DevicesBody state={state} />
           </Sheet>
           <Sheet open={sheet === 'settings'} onClose={close} title="Settings">

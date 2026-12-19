@@ -26,7 +26,7 @@ const overflowing = (p) =>
       let clipped = false;
       for (let a = el.parentElement; a && a !== document.body; a = a.parentElement) {
         const ov = getComputedStyle(a).overflowX;
-        if (ov === 'auto' || ov === 'scroll' || ov === 'hidden') {
+        if (ov === 'auto' || ov === 'scroll' || ov === 'hidden' || ov === 'clip') {
           clipped = a.getBoundingClientRect().right <= w + 1;
           if (clipped) break;
         }
@@ -67,10 +67,11 @@ try {
   await pa.evaluate((c) => window.__hopdrop.addDevice(c), mb.code);
   await pb.evaluate((c) => window.__hopdrop.addDevice(c), ma.code);
   while (!(await pa.evaluate(() => window.__hopdrop.getState().devices.some((d) => d.online && d.pairedBack)))) await sleep(300);
-  // The + button: the sheet rises, Files opens the picker with the page behind it usable again, Text focuses the box.
+  // A tap on a device: the sheet rises, Files opens the picker with the page behind it usable again, Text focuses the box.
   await pa.waitForFunction(() => !document.querySelector('[data-stage]'));
   const pick = async (text) => {
-    await pa.click('.fab');
+    await pa.waitForSelector('[data-star="linked"]');
+    await pa.$eval('[data-send]', (b) => b.click());
     await pa.waitForSelector('dialog.sheet[open]');
     await sleep(800);
     const r = await overflowing(pa);
@@ -83,10 +84,13 @@ try {
   const files1 = await pick('Files');
   const [chooser] = await Promise.all([pa.waitForFileChooser({ timeout: 5000 }), files1.click()]);
   await chooser.accept([note]);
-  await pa.waitForFunction(() => !document.querySelector('.sheet') && document.querySelector('[aria-label="Remove sheet.txt"]'), { timeout: 5000 });
-  await pa.click('[aria-label="Remove sheet.txt"]');
+  await pa.waitForFunction(() => !document.querySelector('.sheet') && window.__hopdrop.getState().transfers.some((t) => t.files[0]?.name === 'sheet.txt'), { timeout: 5000 });
   await (await pick('Text or link')).click();
-  await pa.waitForFunction(() => document.activeElement?.tagName === 'TEXTAREA' && !document.querySelector('.sheet'), { timeout: 5000 });
+  await pa.waitForFunction(() => document.activeElement?.tagName === 'TEXTAREA', { timeout: 5000 });
+  await pa.keyboard.type('hello from the sheet');
+  await pa.keyboard.press('Tab');
+  await pa.keyboard.press('Enter');
+  await pa.waitForFunction(() => !document.querySelector('.sheet') && window.__hopdrop.getState().transfers.some((t) => t.text === 'hello from the sheet'), { timeout: 5000 });
   log('send sheet: files and text OK');
   // Several devices with long names: the device buttons in Send must wrap instead of pushing the page sideways
   // (the bug from the iPhone screenshot: "Jolly Lynx" next to "Chrome on Windows").
@@ -109,7 +113,7 @@ try {
     await pa.evaluate((t) => (document.documentElement.dataset.theme = t), theme);
     for (const stage of ['picked', 'sending']) {
       if (stage === 'sending') {
-        await pa.$$eval('button', (bs) => [...bs].find((x) => /^Send \d+ file/.test(x.textContent.trim()))?.click());
+        await pa.$$eval('button', (bs) => [...bs].find((x) => x.dataset.send !== undefined)?.click());
         await sleep(1500);
       }
       const r = await overflowing(pa);

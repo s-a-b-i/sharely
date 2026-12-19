@@ -1,19 +1,20 @@
 import { Pencil, Plus, QrCode, ScanLine, Trash2 } from 'lucide-react';
 import { useState } from 'react';
-import { formatCode, inviteLink, keyOf, normalizeCode, qrText } from '../core/codes';
+import { formatCode, inviteLink, normalizeCode, qrText } from '../core/codes';
 import { DEFAULT_SITE } from '../core/site';
 import { platformName, timeAgo } from '../core/format';
 import type { Device, EngineState } from '../core/types';
 import { useClient } from './client';
 import { CopyButton, DeviceIcon, deviceLabel, Qr } from './bits';
-import { Button, Hint, IconButton, Panel, Status, TextButton, TextInput } from './components';
+import { Button, Hint, IconButton, Panel, Status, TextButton, TextInput, FOCUS } from './components';
 import { useDialog } from './Dialog';
+import { Rise } from './Rise';
 import { canScan, Scanner } from './Scanner';
 
 /** The website's address, as far as this device knows it. */
-export function siteFor(state: EngineState): string {
+function siteFor(state: EngineState): string {
   // A website address from Settings wins. Otherwise the website points at itself, and the extension at the DropKiwi site.
-  return state.settings.webUrl || (state.host === 'web' ? location.href.replace(/[#?].*$/, '').replace(/[^/]*$/, '') : DEFAULT_SITE);
+  return state.settings.webUrl || (state.host === 'web' && !import.meta.env.DEV ? location.href.replace(/[#?].*$/, '').replace(/[^/]*$/, '') : DEFAULT_SITE);
 }
 
 function MeStatus({ state }: { state: EngineState }) {
@@ -30,7 +31,7 @@ export function AddDevice({ onAdded, autoFocus = false }: { onAdded?: (d: Device
     setError('');
     if (!normalizeCode(input)) return setError('A code has 8 letters and numbers, like K7QM-2XPA.');
     try {
-      const d = await client.call('addDevice', input, undefined, keyOf(input));
+      const d = await client.call('addDevice', input);
       setCode('');
       onAdded?.(d);
     } catch (e) {
@@ -83,12 +84,12 @@ export function AddDevice({ onAdded, autoFocus = false }: { onAdded?: (d: Device
 function CodeBlock({ state, qrOpen = false }: { state: EngineState; qrOpen?: boolean }) {
   const dialog = useDialog();
   const link = inviteLink(siteFor(state), state.me.code);
-  const qr = qrText(siteFor(state), state.me.code, state.me.key ?? '');
+  const qr = qrText(siteFor(state), state.me.code);
   const code = formatCode(state.me.code);
   const showQr = () =>
     void dialog.show({
       title: 'Scan to connect',
-      message: link ? 'Point a phone camera at this code. It opens DropKiwi there and connects to this device.' : 'Scan it from DropKiwi on the other device.',
+      message: link ? 'Point a phone camera at this code. It opens DropKiwi there, and you accept it here.' : 'Scan it from DropKiwi on the other device.',
       body: (
         <div className="flex flex-col items-center gap-4 py-2">
           <Qr text={qr} size={220} />
@@ -110,7 +111,7 @@ function CodeBlock({ state, qrOpen = false }: { state: EngineState; qrOpen?: boo
       {qrOpen && (
         <div className="mt-4 flex items-center gap-4">
           <Qr text={qr} size={128} />
-          <Hint className="text-xs">{link ? 'Point a phone camera at this to open DropKiwi there and connect to this device.' : 'Scan it from DropKiwi on the other device.'}</Hint>
+          <Hint className="text-xs">{link ? 'Point a phone camera at this to open DropKiwi there, then accept it here.' : 'Scan it from DropKiwi on the other device.'}</Hint>
         </div>
       )}
     </div>
@@ -155,37 +156,70 @@ export function NearbyList({ state, compact = false }: { state: EngineState; com
   );
 }
 
-/** Header pill with this device's code: one tap opens the QR code and the copy actions in a pop-up. */
-export function MyCodeButton({ state }: { state: EngineState }) {
-  const dialog = useDialog();
+/** This device: its QR code for a phone camera, and the code to type. */
+export function MyCard({ state }: { state: EngineState }) {
   const code = formatCode(state.me.code);
-  const status = { online: 'Online', starting: 'Connecting', offline: 'Offline', error: 'Not connected' }[state.me.status];
-  const dot = state.me.status === 'online' ? 'bg-emerald-500' : state.me.status === 'starting' ? 'bg-amber-400' : 'bg-red-500';
   return (
-    <button
-      type="button"
-      onClick={() =>
-        void dialog.show({
-          title: 'This device',
-          message: 'Scan with a phone camera, or type the code on your other device.',
-          body: <ShareCode state={state} />,
-        })
-      }
-      className="hidden h-9 items-center gap-2 rounded-[9px] border border-line bg-surface pl-3 pr-3.5 text-sm transition-colors hover:border-line-strong hover:bg-alt focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary sm:inline-flex"
-      aria-label={`This device's code ${code}, ${status}. Show QR code`}
-      title={state.me.error || status}
-    >
-      <span className={`h-2 w-2 rounded-full ${dot}`} aria-hidden="true" />
-      <span className="text-muted">Your code</span>
-      <span className="font-mono font-medium tracking-[0.08em] text-fg">{code}</span>
-    </button>
+    <section className="card3d p-3">
+      <div className="flex items-center gap-3.5">
+        <Qr text={qrText(siteFor(state), state.me.code)} size={104} />
+        <div className="min-w-0 flex-1">
+          <div className="truncate text-[15px] font-bold text-fg">{state.me.name}</div>
+          <div className="mt-0.5 text-[12.5px] leading-snug text-muted">Scan with a phone camera, then accept it here.</div>
+          <div className="mt-1.5 flex items-center justify-between gap-2">
+            <span className="select-all whitespace-nowrap font-mono text-[17px] font-semibold tracking-[0.04em] text-fg" aria-label="Your device code">
+              {code}
+            </span>
+            <CopyButton text={inviteLink(siteFor(state), state.me.code) ?? code} label="Copy invite link" className="!h-9 !w-9" />
+          </div>
+        </div>
+      </div>
+      {state.me.error && <p className="mt-2 text-xs text-red-600 dark:text-red-400">{state.me.error}</p>}
+    </section>
   );
 }
 
-/** Big QR, the code, and copy: the body of the "This device" pop-up and the first-run card. */
-function ShareCode({ state, size = 208 }: { state: EngineState; size?: number }) {
+/** This device's code and the saved devices, side by side on the sharing page. Both open the full thing. */
+export function Quick({ state, onCode, onDevices }: { state: EngineState; onCode: () => void; onDevices: () => void }) {
+  const mine = state.devices.filter((d) => d.paired);
+  const linked = mine.filter((d) => d.online && d.pairedBack);
+  const code = formatCode(state.me.code);
+  const card = `card3d card3d-tap flex min-w-0 items-center gap-3 px-3.5 py-2.5 text-left lg:gap-3.5 lg:p-3 ${FOCUS}`;
+  return (
+    <div className="quick">
+      <button type="button" className={card} onClick={onCode} aria-label={`Your code ${code}. Show the QR code`}>
+        <QrCode size={22} strokeWidth={2} className="shrink-0 text-primary lg:hidden" />
+        <span className="hidden shrink-0 lg:block">
+          <Qr text={qrText(siteFor(state), state.me.code)} size={56} />
+        </span>
+        <span className="min-w-0">
+          <span className="block text-[14px] font-bold text-fg">Your code</span>
+          <span className="block truncate font-mono text-[12px] font-semibold text-muted lg:text-[13px]">{code}</span>
+        </span>
+      </button>
+      <button type="button" data-devices className={card} onClick={onDevices}>
+        <span className="quick-stack">
+          {(linked.length ? linked : mine).slice(0, 3).map((x) => (
+            <span key={x.code} className={linked.includes(x) ? 'quick-on' : ''}>
+              <DeviceIcon platform={x.platform} size={15} />
+            </span>
+          ))}
+        </span>
+        <span className="min-w-0">
+          <span className="block text-[14px] font-bold text-fg">Devices</span>
+          <span className="block truncate text-[12px] font-semibold text-muted lg:text-[13px]">
+            {linked.length} of {mine.length} online
+          </span>
+        </span>
+      </button>
+    </div>
+  );
+}
+
+/** Big QR, the code, and copy: the body of the pop-up behind the middle of the radar. */
+export function ShareCode({ state, size = 208 }: { state: EngineState; size?: number }) {
   const link = inviteLink(siteFor(state), state.me.code);
-  const qr = qrText(siteFor(state), state.me.code, state.me.key ?? '');
+  const qr = qrText(siteFor(state), state.me.code);
   const code = formatCode(state.me.code);
   return (
     <div className="flex flex-col items-center gap-4">
@@ -200,65 +234,71 @@ function ShareCode({ state, size = 208 }: { state: EngineState; size?: number })
   );
 }
 
-/** First run: nothing is paired yet, so connecting is the whole screen. */
-export function ConnectFirst({ state }: { state: EngineState }) {
-  return (
-    <section className="panel overflow-hidden">
-      {state.nearby.length > 0 && (
-        <div className="border-b border-line bg-primary-soft px-5 py-4 sm:px-8">
-          <NearbyList state={state} compact />
-        </div>
-      )}
-      <div className="grid md:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
-        <div className="flex flex-col items-center border-b border-line bg-alt/60 px-6 py-8 text-center md:border-b-0 md:border-r sm:px-8 sm:py-10">
-          <div className="mb-1 flex items-center gap-2 text-[15px] font-semibold text-fg">
-            Scan to connect <MeStatus state={state} />
-          </div>
-          <p className="mb-6 max-w-[30ch] text-sm text-muted">Point your phone's camera here. DropKiwi opens there and connects.</p>
-          <ShareCode state={state} size={176} />
-          {state.me.error && <p className="mt-3 text-xs text-red-600 dark:text-red-400">{state.me.error}</p>}
-        </div>
-        <div className="flex flex-col justify-center px-6 py-8 sm:px-10 sm:py-10">
-          <h2 className="text-xl font-semibold tracking-[-0.02em] text-fg">Or enter the other device's code</h2>
-          <p className="mb-5 mt-1.5 text-sm text-muted">Open DropKiwi on your other phone or computer and type the code it shows.</p>
-          <AddDevice />
-          <ol className="mt-8 space-y-3 border-t border-line pt-6 text-sm text-muted">
-            <li className="flex gap-3"><span className="grid h-5 w-5 shrink-0 place-items-center rounded-full bg-primary-soft text-xs font-semibold text-primary">1</span>The other device shows a request.</li>
-            <li className="flex gap-3"><span className="grid h-5 w-5 shrink-0 place-items-center rounded-full bg-primary-soft text-xs font-semibold text-primary">2</span>Accept it, and both devices remember each other.</li>
-            <li className="flex gap-3"><span className="grid h-5 w-5 shrink-0 place-items-center rounded-full bg-primary-soft text-xs font-semibold text-primary">3</span>From then on, just drop files and send.</li>
-          </ol>
-        </div>
-      </div>
-    </section>
-  );
-}
-
-/** Devices that added you but you have not added back. */
+/**
+ * Devices that want to connect. Scanning the code or tapping this device nearby only asks: nothing is connected before
+ * somebody accepts here. One question at a time in front of everything; closed without an answer it waits on the page.
+ */
 export function PairRequests({ state }: { state: EngineState }) {
   const client = useClient();
-  const list = state.devices.filter((d) => !d.paired && d.online);
-  if (!list.length) return null;
+  const [later, setLater] = useState<string[]>([]);
+  const asking = state.devices.filter((d) => !d.paired && d.online && d.pairedBack);
+  const now = asking.find((d) => !later.includes(d.code));
+  const answer = (d: Device, yes: boolean) => void (yes ? client.call('addDevice', d.code, d.name) : client.call('removeDevice', d.code));
   return (
     <>
-      {list.map((d) => (
-        <Panel key={d.code} tone="attention" className="!p-4">
-          <div className="flex flex-wrap items-center gap-3">
-            <span className="text-muted">
-              <DeviceIcon platform={d.platform} />
-            </span>
-            <div className="min-w-0 flex-1">
-              <div className="truncate text-sm font-semibold text-fg">{d.name} wants to connect</div>
-              <div className="truncate text-xs text-muted">{d.platform || formatCode(d.code)}</div>
+      {state.devices
+        .filter((d) => d.declined && d.online)
+        .map((d) => (
+          <Panel key={d.code} tone="attention" className="!p-4">
+            <div className="flex items-center justify-between gap-3" data-declined>
+              <span className="min-w-0 text-[15px] text-fg">{d.name} declined</span>
+              <TextButton onClick={() => answer(d, false)}>OK</TextButton>
             </div>
-            <TextButton className="text-muted" onClick={() => void client.call('removeDevice', d.code)}>
-              Ignore
-            </TextButton>
-            <Button tone="violet" onClick={() => void client.call('addDevice', d.code, d.name)}>
-              Add
-            </Button>
-          </div>
-        </Panel>
-      ))}
+          </Panel>
+        ))}
+      {asking
+        .filter((d) => d !== now)
+        .map((d) => (
+          <Panel key={d.code} tone="attention" className="!p-4">
+            <div className="flex flex-wrap items-center gap-3">
+              <span className="text-muted">
+                <DeviceIcon platform={d.platform} />
+              </span>
+              <div className="min-w-0 flex-1 truncate text-sm font-semibold text-fg">{d.name} wants to connect</div>
+              <TextButton className="text-muted" onClick={() => answer(d, false)}>
+                Decline
+              </TextButton>
+              <Button tone="violet" onClick={() => answer(d, true)}>
+                Accept
+              </Button>
+            </div>
+          </Panel>
+        ))}
+      {now && (
+        <Rise key={now.code} title="Connect this device?" subtitle="Accept only a device that you know." onClose={() => setLater((l) => [...l, now.code])}>
+          {() => (
+            <div data-asks>
+              <div className="card3d flex items-center gap-4 p-4">
+                <span className="shrink-0 text-primary">
+                  <DeviceIcon platform={now.platform} size={30} />
+                </span>
+                <div className="min-w-0">
+                  <div className="truncate text-[17px] font-bold text-fg">{now.name} wants to connect</div>
+                  <div className="truncate text-sm text-muted">{now.platform || formatCode(now.code)}</div>
+                </div>
+              </div>
+              <div className="mt-6 grid grid-cols-2 gap-3">
+                <Button className="!h-12" onClick={() => answer(now, false)}>
+                  Decline
+                </Button>
+                <Button tone="violet" className="!h-12" onClick={() => answer(now, true)}>
+                  Accept
+                </Button>
+              </div>
+            </div>
+          )}
+        </Rise>
+      )}
     </>
   );
 }
@@ -276,7 +316,7 @@ function DeviceRow({ d }: { d: Device }) {
         <div className="flex min-w-0 items-center gap-2 [&>span:first-child]:shrink-0">
           {d.online ? (
             <Status tone="ok">
-              {d.pairedBack ? 'Online' : 'Online, not added you yet'}
+              {d.pairedBack ? 'Online' : 'Waiting for it to accept'}
             </Status>
           ) : (
             <Status tone="muted">
@@ -384,39 +424,6 @@ function ThisDeviceBody({ state }: { state: EngineState }) {
       <CodeBlock state={state} />
       {state.me.error && <p className="mt-2 text-xs text-red-600 dark:text-red-400">{state.me.error}</p>}
     </div>
-  );
-}
-
-export function DeviceList({ state }: { state: EngineState }) {
-  return (
-    <Panel title="Devices" subtitle="Your saved devices">
-      <DeviceListBody state={state} />
-    </Panel>
-  );
-}
-
-export function ThisDevice({ state }: { state: EngineState }) {
-  return (
-    <Panel title="This device" subtitle="Other devices add it with this code" action={<NewCodeButton />}>
-      <ThisDeviceBody state={state} />
-    </Panel>
-  );
-}
-
-/** Devices and This device in one column: your devices on top, this device's code below. */
-export function DevicesPanel({ state, className = '', scroll = false }: { state: EngineState; className?: string; scroll?: boolean }) {
-  return (
-    <Panel title="Devices" subtitle="Your devices and this one" className={className} scroll={scroll}>
-      <h3 className="mb-3 text-[15px] font-bold text-fg">My devices</h3>
-      <DeviceListBody state={state} />
-      <div className="mt-6 border-t border-line pb-1 pt-5">
-        <div className="mb-2.5 flex items-center justify-between gap-2">
-          <h3 className="text-[15px] font-bold text-fg">This device</h3>
-          <NewCodeButton />
-        </div>
-        <ThisDeviceBody state={state} />
-      </div>
-    </Panel>
   );
 }
 

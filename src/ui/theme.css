@@ -37,6 +37,17 @@ body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.55 'Ge
 ::selection { background: var(--primary); color: #fff; }
 
 @layer components {
+  /* Cards, buttons and boxes: a smooth white face with a bright rim on a solid edge, and a faint light that follows the
+     pointer (--lx, --ly from src/ui/glass.ts). The only purple is a breath of it in the rim and the edge. */
+  .card3d, .pick, .who, .btn, .hbtn, .field {
+    --lx: 20%; --ly: -60px; --edge: 5px; --edge-color: #dcd8e8;
+    background: radial-gradient(160px circle at var(--lx) var(--ly), #fff, rgb(255 255 255 / 0) 75%), linear-gradient(180deg, #fefeff, #f9f8fd);
+    box-shadow: inset 0 1.5px 0 #fff, inset 0 0 0 1px #e4e1ee, 0 var(--edge) 0 var(--edge-color), 0 calc(var(--edge) + 9px) 18px -12px rgb(45 35 90 / 0.28);
+  }
+  .btn, .who { --edge: 4px; } .hbtn { --edge: 3px; } .field { --edge: 2px; }
+  .btn, .hbtn, .who, .pick, .card3d-tap { transition: transform 0.1s ease, box-shadow 0.1s ease; }
+  /* Pressed: it sinks onto its edge. */
+  .btn:active, .hbtn:active, .who:active, .pick:active, .card3d-tap:active { transform: translateY(var(--edge)); box-shadow: inset 0 1.5px 0 #fff, inset 0 0 0 1px #e4e1ee; }
   /* Page width and alignment, as on DoItAll. */
   .wrap { width: min(1240px, 100% - 64px); margin-inline: auto; }
   @media (max-width: 700px) { .wrap { width: calc(100% - 32px); } }
@@ -45,36 +56,35 @@ body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.55 'Ge
   .btn {
     display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 44px; padding: 0 20px;
     border-radius: 999px; font-weight: 560; font-size: 0.94rem; letter-spacing: -0.01em; white-space: nowrap;
-    border: 0; background: var(--glass); color: var(--text); backdrop-filter: blur(14px);
-    box-shadow: inset 0 0 0 1px var(--border), 0 4px 14px -8px rgb(40 24 120 / 0.2);
-    transition: transform 0.14s cubic-bezier(0.2, 0, 0, 1), background-color 0.15s ease, box-shadow 0.2s ease;
+    border: 0; color: var(--text);
   }
-  .btn:hover { background: var(--surface); }
-  .btn:active { transform: scale(0.97); }
+  .btn:hover { filter: brightness(1.03); }
   .btn:disabled { opacity: 0.45; pointer-events: none; }
-  .btn-primary { background: var(--primary); color: #fff; backdrop-filter: none;
-    box-shadow: 0 10px 26px -10px rgb(108 76 245 / 0.75), inset 0 1px 0 rgb(255 255 255 / 0.22); }
-  .btn-primary:hover { background: var(--primary-2); }
-  .btn-ink { background: var(--text); color: #fff; backdrop-filter: none; box-shadow: 0 8px 22px -10px rgb(15 14 23 / 0.55), inset 0 1px 0 rgb(255 255 255 / 0.12); }
+  /* The main action: plain violet, the one strong colour on the page. */
+  .btn-primary { background: radial-gradient(120px circle at var(--lx) var(--ly), rgb(255 255 255 / 0.22), transparent 75%), #6c4cf5; color: #fff; --edge-color: #5136cb;
+    box-shadow: inset 0 1.5px 0 rgb(255 255 255 / 0.3), 0 var(--edge) 0 var(--edge-color), 0 calc(var(--edge) + 9px) 16px -12px rgb(45 35 90 / 0.4); }
+  .btn-primary:active, .hbtn-primary:active { box-shadow: inset 0 1.5px 0 rgb(255 255 255 / 0.3); }
+  .btn-primary:hover { filter: brightness(1.05); }
+  /* On a dark background. */
+  .btn-dark { background: rgb(255 255 255 / 0.1); color: #fff; --edge-color: rgb(255 255 255 / 0.16); box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.2), 0 var(--edge) 0 var(--edge-color); }
+  .btn-ink { --edge-color: #3d3a4c; background: var(--text); color: #fff; box-shadow: inset 0 1.5px 0 rgb(255 255 255 / 0.2), 0 var(--edge) 0 var(--edge-color); }
   .btn-ink:hover { background: #24222f; }
-  .btn-danger { background: #dc2626; color: #fff; backdrop-filter: none; box-shadow: 0 8px 22px -10px rgb(220 38 38 / 0.6); }
+  .btn-danger { background: #dc2626; color: #fff; --edge-color: #a81818; box-shadow: inset 0 1.5px 0 rgb(255 255 255 / 0.3), 0 var(--edge) 0 var(--edge-color); }
   .btn-danger:hover { background: #c81e1e; }
   .btn-sm { height: 38px; padding: 0 16px; font-size: 0.875rem; }
   .btn-lg { height: 52px; padding: 0 26px; font-size: 1rem; }
   .btn-block { width: 100%; }
   /* Round icon button (header, row actions). */
   .hbtn { width: 40px; height: 40px; display: inline-grid; place-items: center; flex-shrink: 0; border-radius: 999px; border: 0;
-    background: var(--glass); color: var(--text); backdrop-filter: blur(14px); box-shadow: inset 0 0 0 1px var(--border);
-    transition: transform 0.14s cubic-bezier(0.2, 0, 0, 1), background-color 0.15s; }
-  .hbtn:hover { background: var(--surface); }
-  .hbtn:active { transform: scale(0.94); }
+    color: var(--text); }
+  .hbtn:hover { filter: brightness(1.03); }
   .hbtn:disabled { opacity: 0.45; pointer-events: none; }
-  .hbtn-primary { background: var(--primary); color: #fff; box-shadow: none; }
-  .hbtn-primary:hover { background: var(--primary-2); }
+  .hbtn-primary { background: radial-gradient(120px circle at var(--lx) var(--ly), rgb(255 255 255 / 0.22), transparent 75%), #6c4cf5; color: #fff; --edge-color: #5136cb;
+    box-shadow: inset 0 1.5px 0 rgb(255 255 255 / 0.3), 0 var(--edge) 0 var(--edge-color), 0 calc(var(--edge) + 9px) 16px -12px rgb(45 35 90 / 0.4); }
+  .hbtn-primary:hover { filter: brightness(1.05); }
 
   /* Text boxes. */
-  .field { width: 100%; min-width: 0; border-radius: 14px; border: 0; background: var(--surface); color: var(--text);
-    box-shadow: inset 0 0 0 1px var(--border-strong); padding: 0 16px; font-size: 1rem; transition: box-shadow 0.15s; }
+  .field { width: 100%; min-width: 0; border-radius: 16px; border: 0; color: var(--text); padding: 0 16px; font-size: 1rem; transition: box-shadow 0.15s; }
   .field::placeholder { color: var(--muted); opacity: 0.85; }
   .field:focus, .field:focus-within { outline: none; box-shadow: inset 0 0 0 1.5px var(--primary), var(--ring); }
 
@@ -84,7 +94,7 @@ body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.55 'Ge
   @media (prefers-reduced-transparency: reduce) { .glass, .btn, .hbtn { background: var(--surface); backdrop-filter: none; } }
 
   /* A card for one item (a device, a transfer). */
-  .card3d { border-radius: 18px; background: var(--surface); box-shadow: inset 0 0 0 1px var(--border), 0 10px 24px -16px rgb(40 24 120 / 0.3); }
+  .card3d { border-radius: 26px; }
 
   /* Skeleton loading: a soft light sweeps across placeholder shapes. */
   .skel { position: relative; overflow: hidden; border-radius: 12px; background: var(--bg-alt); }
@@ -93,14 +103,12 @@ body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.55 'Ge
   @keyframes skel { to { transform: translateX(100%); } }
 
   .card3d .hbtn { border-radius: 999px; }
-  .card3d-tap { transition: transform 0.08s ease, background 0.15s ease; }
-  .card3d-tap:hover { background: var(--bg-alt); }
-  .card3d-tap:active { transform: scale(0.99); }
 
   /* The cards under a transfer of several files: each lower one is narrower. */
   .stack-edges { position: relative; z-index: 0; display: block; width: 100%; margin-top: -14px; padding: 0; border: 0; background: none; cursor: pointer; }
-  .stack-edges span { position: relative; display: block; height: 30px; margin: 0 14px; border: 1px solid var(--border); border-radius: 0 0 18px 18px; background: var(--surface); }
-  .stack-edges span + span { z-index: -1; margin: -18px 30px 4px; opacity: 0.7; }
+  
+  .stack-edges span { position: relative; display: block; height: 30px; margin: 0 14px; border-radius: 0 0 26px 26px; background: #fbfafe; box-shadow: inset 0 0 0 1px #e4e1ee, 0 4px 0 #dcd8e8; }
+  .stack-edges span + span { z-index: -1; margin: -18px 30px 4px; }
 
   /* Cards that come out one after another: an opened stack, the choices of the send sheet. */
   .fan > * { animation: fan 0.5s cubic-bezier(0.2, 1.4, 0.35, 1) both; }
@@ -108,19 +116,118 @@ body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.55 'Ge
   .sheet .fan > * { animation-name: fan-up; }
   @keyframes fan-up { from { opacity: 0; transform: translateY(46px) scale(0.94); } }
 
-  /* The + button and what rises from below it on phones and tablets (src/ui/SendSheet.tsx). */
-  .fab { position: fixed; right: 18px; bottom: calc(env(safe-area-inset-bottom) + 22px); z-index: 45; display: grid; place-items: center; width: 64px; height: 64px; border-radius: 50%;
-    border: 0; background: #6c4cf5; color: #fff; box-shadow: 0 5px 0 #4628c7; transition: transform 0.08s ease, box-shadow 0.08s ease; }
-  .fab:active { transform: translateY(5px); box-shadow: 0 0 0 #4628c7; }
-  body:has([data-save-tray]) .fab { display: none; }
-  @media (min-width: 1024px) { .fab { display: none; } }
+  /* One screen: at least what is left under the header; It only scrolls when the window
+     is too small for everything. */
+  .glass-page { background: var(--bg); }
+  .one-screen { display: flex; flex-direction: column; min-height: calc(100dvh - 61px); padding: 6px 0 max(14px, env(safe-area-inset-bottom)); }
+  .share { display: flex; flex: 1 1 auto; flex-direction: column; gap: 10px; }
+  .share-words { min-width: 0; }
+  .stage-devices { flex: 1 1 182px; min-height: 182px; max-height: 330px; }
+  .files { width: 100%; max-width: 440px; margin: 10px auto 0; }
+  /* The devices as a network of nerve cells (src/ui/DeviceMap.tsx; the shapes are in neurons.ts). */
+  .net { position: relative; width: 100%; height: 100%; }
+  .net-layer { position: absolute; inset: 0; pointer-events: none; overflow: visible; }
+  .net-tissue path { fill: none; stroke: #a597dd; stroke-width: 1.2; } .net-tissue circle { fill: #8f7dd2; }
+  .net { view-transition-name: map; }
+  .net-heat { animation: net-fade 0.9s ease-out both; }
+  .net-tissue { transform: translate(var(--px, 0), var(--py, 0)); transition: transform 0.9s cubic-bezier(0.16, 1, 0.3, 1); animation: net-fade 1.2s ease-out both; }
+  /* The network grows out of the middle when it appears. */
+  .net-nerve { animation: net-out 0.75s cubic-bezier(0.2, 1.25, 0.35, 1) both; }
+  @keyframes net-out { from { transform: scale(0.25); opacity: 0; } } @keyframes net-fade { from { opacity: 0; } }
+  ::view-transition-group(map) { animation-duration: 0.75s; animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1); } ::view-transition-old(root), ::view-transition-new(root) { animation-duration: 0.35s; }
+  ::view-transition-old(map), ::view-transition-new(map) { height: 100%; object-fit: contain; animation-duration: 0.5s; }
+  .net-nerve path { fill: #7f66ee; transition: fill 0.35s ease; } .net-nearby path { fill: #ab9bf2; } .net-saved path { fill: #b5aecb; }
+  .net-picked path { fill: #6c4cf5; }
+  .net-nerve .net-part { fill: none; stroke: #6c4cf5; stroke-width: 6; stroke-linecap: round; transition: stroke-dasharray 0.8s cubic-bezier(0.22, 1, 0.36, 1); } .net-nerve .net-part.net-in { stroke: #16a35a; }
+  .net-me, .net-cell { position: absolute; width: 0; height: 0; border: 0; background: none; padding: 0; outline: none; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+  /* Cells are never quite round and change their shape slowly. */
+  .net-soma { position: absolute; display: grid; place-items: center; align-content: center; width: 34px; height: 34px; margin: -17px; border-radius: 58% 42% 53% 47% / 46% 56% 44% 54%; background: #fff; color: #6c4cf5; box-shadow: inset 0 0 0 2px #8f79f0, 0 3px 0 #b3a3ee; animation: net-shape 9s ease-in-out infinite alternate; transition: background-color 0.25s ease, color 0.25s ease, box-shadow 0.25s ease, scale 0.3s cubic-bezier(0.2, 1.7, 0.35, 1); }
+  @keyframes net-shape { 50% { border-radius: 45% 55% 46% 54% / 56% 45% 55% 44%; } to { border-radius: 54% 46% 58% 42% / 47% 52% 48% 53%; } }
+  .net-me .net-soma { width: 40px; height: 40px; margin: -20px; background: #6c4cf5; color: #fff; box-shadow: 0 4px 0 #5136cb; }
+  .net-me .net-soma::before { content: ''; position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: #6c4cf5; animation: net-beat 2.8s cubic-bezier(0.16, 1, 0.3, 1) infinite; }
+  .net-me .net-name { top: 25px; } .net-story { top: 35px; border-radius: 99px; background: rgb(246 245 251 / 0.88); padding: 0 5px; font-size: 10.5px; font-weight: 600; line-height: 13px; color: #0f7a47; }
+  .net-north { position: absolute; left: 50%; top: 0; translate: -50% 0; font-size: 12px; font-weight: 750; color: #5b3be6; } .net-north::before { content: ''; display: block; margin: 0 auto 1px; width: 0; border: 4px solid transparent; border-top: 0; border-bottom: 7px solid #6c4cf5; }
+  .net-caption { position: absolute; left: 0; top: 0; z-index: 1; max-width: 132px; background: rgb(246 246 250 / 0.94); box-shadow: 0 0 8px 8px rgb(246 246 250 / 0.94); font-size: 12px; line-height: 1.35; color: var(--muted); pointer-events: none; } .net-caption b { display: block; font-size: 14px; font-weight: 700; color: var(--text); }
+  .net-locate { position: absolute; z-index: 2; right: 0; top: 0; border: 0; background: none; padding: 4px; font-size: 12.5px; font-weight: 600; color: #5b3be6; cursor: pointer; } .net-locate:hover { text-decoration: underline; }
+ 
+  @keyframes net-beat { 0% { transform: scale(1); opacity: 0.32; } 75%, 100% { transform: scale(1.75); opacity: 0; } }
+  /* In the app the map lies quietly behind what you do: light, see-through membranes. Only what is chosen has full colour. */
+  .glass-page .net-heat { opacity: 0.5; } .glass-page .net-tissue path { stroke: #e0daf1; } .glass-page .net-tissue circle { fill: #d9d2ee; }
+  .glass-page .net-nerve path { fill: #cdc3f5; } .glass-page .net-nearby path { fill: #dad2f7; } .glass-page .net-saved path { fill: #dfdbea; } .glass-page .net-picked path { fill: #6c4cf5; } .glass-page .net-nerve .net-part { fill: none; }
+  .net-cell { z-index: 1; animation: net-grow 0.5s cubic-bezier(0.2, 1.4, 0.35, 1) both; }
+  @keyframes net-grow { from { transform: scale(0); } }
+  [data-star='nearby'] .net-soma { box-shadow: none; outline: 2px dashed #a594ff; outline-offset: -1px; } [data-star='saved'] .net-soma { color: #a19db2; box-shadow: inset 0 0 0 2px #d6d2e2, 0 3px 0 #dcd8e8; }
+  .star-on .net-soma { background: #6c4cf5; color: #fff; box-shadow: 0 3px 0 #5136cb; scale: 1.1; }
+  .net-cell:hover .net-soma { scale: 1.08; } .star-on:hover .net-soma { scale: 1.14; } .net-cell:active .net-soma, .net-me:active .net-soma { scale: 0.94; } .net-over .net-soma { scale: 1.35; }
+  .net-cell:focus-visible .net-soma, .net-me:focus-visible .net-soma { outline: 3px solid #8b74ff; outline-offset: 3px; }
+  .net-check { position: absolute; right: -5px; top: -5px; display: grid; place-items: center; width: 17px; height: 17px; border-radius: 50%; background: #16a35a; color: #fff; box-shadow: 0 0 0 2px #fff; animation: star-check 0.42s cubic-bezier(0.2, 1.8, 0.35, 1) both; }
+  .net-name, .net-story { position: absolute; left: 0; display: flex; gap: 4px; width: max-content; max-width: 92px; white-space: nowrap; transform: translateX(-50%); }
+  .net-name { top: 20px; border-radius: 99px; background: rgb(246 245 251 / 0.88); padding: 0 6px; font-size: 11.5px; font-weight: 650; line-height: 15px; color: var(--text); } .net-name b { font-weight: 750; color: #5b3be6; }
+  .star-on .net-name { color: #5b3be6; } [data-star='saved'] .net-name { color: var(--muted); }
+  .net-all { display: none; }
+  .net-empty { position: absolute; left: 0; right: 0; bottom: 4px; text-align: center; font-size: 14px; font-weight: 600; color: var(--muted); }
+  @keyframes star-check { from { transform: scale(0) rotate(-35deg); } }
+  /* Phones: title, who, send. The words and the button are in one block on a computer, so here the block opens up. */
+  @media (max-width: 1023px) { .share-words { display: contents; } .share-title { order: 1; } .stage-devices { order: 2; width: 100%; max-width: 560px; margin: 6px auto 0; } .share-words > :not(.share-title) { order: 3; } .quick { order: 4; } .files { order: 5; } }
+  @media (min-width: 1024px) {
+    .one-screen { min-height: calc(100dvh - 69px); padding: 24px 0 30px; }
+    .share { position: relative; justify-content: center; gap: 24px; min-height: 420px; }
+    .share-words, .files { width: 440px; max-width: 44%; margin: 0; }
+    .stage-devices { position: absolute; inset: 0 0 0 auto; width: calc(100% - min(440px, 44%) - 72px); max-height: none; }
+    .net-soma { width: 60px; height: 60px; margin: -30px; box-shadow: inset 0 0 0 2.5px #8f79f0, 0 4px 0 #b3a3ee; } .star-on .net-soma { box-shadow: 0 4px 0 #5136cb; }
+    .net-me .net-soma { width: 84px; height: 84px; margin: -42px; box-shadow: 0 6px 0 #5136cb; } .net-me .net-name { top: 54px; }
+    .net-caption { max-width: 220px; font-size: 14px; } .net-caption b { font-size: 17px; letter-spacing: -0.02em; }
+    .net-locate { top: auto; bottom: 0; font-size: 14px; }
+    .net-check { width: 25px; height: 25px; right: -4px; top: -4px; box-shadow: 0 0 0 3px #fff; }
+    .net-name { top: 38px; max-width: 160px; padding: 0 9px; font-size: 15px; line-height: 21px; } .net-story { top: 59px; max-width: 170px; overflow: hidden; text-overflow: ellipsis; border-radius: 99px; background: rgb(246 245 251 / 0.88); padding: 0 8px; font-size: 12.5px; font-weight: 500; line-height: 18px; color: var(--muted); }
+    [data-star='linked'] .net-story { color: #0f7a47; } [data-star='nearby'] .net-story { color: #6c4cf5; }
+    .net-all { display: block; position: absolute; z-index: 2; right: 0; top: 0; border: 0; background: none; padding: 4px; font-size: 14px; font-weight: 600; color: #6c4cf5; cursor: pointer; } .net-all:hover { text-decoration: underline; }
+    .net-empty { bottom: 24px; font-size: 16px; }
+  }
+  /* A lower window shows fewer cards of the pile. */
+  @media (max-height: 800px) { .pile-under:nth-child(n + 5) { display: none; } }
+  @media (max-height: 740px) { .pile-under:nth-child(n + 4) { display: none; } }
+  @media (max-height: 780px) and (max-width: 1023px), (max-height: 660px) { .pile-under:nth-child(n + 3) { display: none; } }
+  @media (max-height: 695px) and (max-width: 1023px) { .pile-under { display: none; } .share:has(.files) .share-title h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
+
+  /* Choosing who gets it, in the send panel and the extension's popup. */
+  .who { display: inline-flex; align-items: center; gap: 9px; max-width: 100%; height: 46px; padding: 0 17px 0 8px; border: 0; border-radius: 99px; color: var(--text); font-size: 15px; font-weight: 650; transition: background-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease, transform 0.16s cubic-bezier(0.2, 1.6, 0.35, 1); }
+  .who.who-on { background: radial-gradient(120px circle at var(--lx) var(--ly), rgb(255 255 255 / 0.22), transparent 75%), #6c4cf5; color: #fff; --edge-color: #5136cb;
+    box-shadow: inset 0 1.5px 0 rgb(255 255 255 / 0.3), 0 var(--edge) 0 var(--edge-color), 0 calc(var(--edge) + 9px) 16px -12px rgb(45 35 90 / 0.4); }
+  .who-icon { display: grid; place-items: center; width: 31px; height: 31px; flex-shrink: 0; border-radius: 50%; background: #f0edfb; color: #6c4cf5; }
+  .who-on .who-icon { background: #fff; } .who-on .who-icon svg { animation: star-check 0.42s cubic-bezier(0.2, 1.8, 0.35, 1) both; }
+
+  .pick { border-radius: 22px; transition: box-shadow 0.2s ease, background-color 0.2s ease, transform 0.16s cubic-bezier(0.2, 1.6, 0.35, 1); }
+  .pick.pick-on { --edge-color: #8f78f0; background: #f7f5ff; box-shadow: inset 0 0 0 2px #6c4cf5, 0 var(--edge) 0 var(--edge-color); } .pick-over { transform: scale(1.03); }
+  .pick-icon { display: grid; place-items: center; width: 38px; height: 38px; flex-shrink: 0; border-radius: 50%; background: #f0edfb; color: #6c4cf5; transition: background-color 0.2s ease, color 0.2s ease; }
+  .pick-on .pick-icon { background: #6c4cf5; color: #fff; }
+  .pick-check { display: grid; place-items: center; width: 25px; height: 25px; flex-shrink: 0; border-radius: 50%; color: transparent; box-shadow: inset 0 0 0 2px #d5d1e3; }
+  .pick-on .pick-check { background: #16a35a; color: #fff; box-shadow: none; animation: star-check 0.42s cubic-bezier(0.2, 1.8, 0.35, 1) both; }
+
+  /* Files waiting to be sent (src/ui/Preview.tsx). */
+  /* This device's code and the saved devices (Quick in src/ui/Devices.tsx). */
+  .quick { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; width: 100%; max-width: 440px; margin: 8px auto 0; }
+  .quick-stack { display: flex; flex-shrink: 0; }
+  .quick-stack > * { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: #fff; color: var(--muted); box-shadow: 0 0 0 1.5px #e3dff2; }
+  .quick-stack > * + * { margin-left: -13px; } @media (max-width: 639px) { .quick-stack > * { width: 26px; height: 26px; } .quick-stack > :nth-child(3) { display: none; } } .quick-stack .quick-on { color: #6c4cf5; box-shadow: 0 0 0 1.5px #b9a9ff; }
+  @media (min-width: 1024px) { .quick { width: 440px; max-width: 44%; margin: 0; gap: 14px; } .quick-stack > * { width: 40px; height: 40px; } .quick-stack > * + * { margin-left: -16px; } }
+
+  .pile { position: relative; width: 56px; height: 56px; flex-shrink: 0; margin-right: 8px; }
+  .pile-card { position: absolute; inset: 0; overflow: hidden; border-radius: 16px; background: #f3f1fa; box-shadow: 0 0 0 1.5px #fff, 0 8px 16px -8px rgb(60 40 140 / 0.45); }
+
+  /* What rises from below on phones (src/ui/Rise.tsx); on a computer it opens in the middle. */
   /* Reaches below the screen, so the bounce on the way in never shows a gap. */
   .sheet { position: fixed; inset: auto 0 -40px; width: 100%; max-width: 560px; max-height: calc(100dvh - 20px); margin: 0 auto; padding: 0; overflow-y: auto; border: 1px solid var(--border-strong); border-radius: 34px 34px 0 0;
-    background: var(--bg-alt); color: var(--text); box-shadow: inset 0 5px 0 var(--surface); animation: sheet-in 0.5s cubic-bezier(0.2, 1.2, 0.35, 1) both; }
-  [data-theme='dark'] .sheet { background: var(--bg); }
+    background: linear-gradient(160deg, rgb(250 248 255 / 0.86), rgb(236 231 252 / 0.8)); -webkit-backdrop-filter: blur(30px) saturate(180%); backdrop-filter: blur(30px) saturate(180%); color: var(--text); box-shadow: inset 0 1.5px 1px #fff; animation: sheet-in 0.5s cubic-bezier(0.2, 1.2, 0.35, 1) both; }
   .sheet-body { padding: 26px 20px calc(env(safe-area-inset-bottom) + 68px); }
+  .sheet:focus { outline: none; }
   .sheet::backdrop { background: rgb(0 0 0 / 0.5); animation: stage-in 0.25s ease-out both; }
   @keyframes sheet-in { from { transform: translateY(100%); } }
+  @media (min-width: 1024px) {
+    .sheet { inset: 0; max-width: 460px; height: fit-content; margin: auto; border-radius: 32px; box-shadow: inset 0 1.5px 1px #fff, 0 30px 70px -20px rgb(40 24 120 / 0.5); animation-name: sheet-open; }
+    .sheet-body { padding: 26px; }
+  }
+  @keyframes sheet-open { from { opacity: 0; transform: translateY(26px) scale(0.94); } }
 
   /* A main area of the app page. */
   .panel { border-radius: 28px; background: var(--glass); backdrop-filter: blur(28px) saturate(170%); -webkit-backdrop-filter: blur(28px) saturate(170%); box-shadow: inset 0 0 0 1px var(--glass-edge), var(--lift); }
@@ -163,7 +270,7 @@ body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.55 'Ge
   .stage .stage-text { color: #fff; } .stage .stage-name { color: rgb(255 255 255 / 0.85); }
   .stage-name { margin-top: 8px; max-width: 86vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 18px; font-weight: 600; color: var(--muted); }
   .stage-detail { margin-top: 4px; max-width: 70vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 16px; opacity: 0.65; }
-  .cel-card { pointer-events: none; box-shadow: 0 5px 0 var(--border-strong), 0 18px 44px rgb(0 0 0 / 0.22); animation: cel-in 0.7s cubic-bezier(0.16, 1, 0.3, 1) both, cel-out 0.45s ease-in 3.5s forwards; }
+  .cel-card { pointer-events: none; background: rgb(255 255 255 / 0.86); animation: cel-in 0.7s cubic-bezier(0.16, 1, 0.3, 1) both, cel-out 0.45s ease-in 3.5s forwards; }
   @keyframes stage-in { from { opacity: 0; } }
   @keyframes stage-out { to { opacity: 0; transform: scale(1.03); } }
   @keyframes stage-text { from { opacity: 0; transform: translateY(22px); } }
@@ -192,5 +299,5 @@ body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.55 'Ge
 
 }
 
-@media (prefers-reduced-motion: reduce) { .kiwi-leg, .kiwi-body, .kiwi-ground, .skel::after { animation: none !important; }
+@media (prefers-reduced-motion: reduce) { .kiwi-leg, .kiwi-body, .kiwi-ground, .skel::after, .net-cell, .net-soma, .net-nerve, .net-heat, .net-tissue, .net-check, .pick-check, .who-icon svg { animation: none !important; } .net-me .net-soma::before { display: none; }
   .stage, .stage *, .cel-card, .isl, .fan > *, .sheet { animation: none !important; } * { transition: none !important; scroll-behavior: auto !important; } }

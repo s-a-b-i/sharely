@@ -10,6 +10,7 @@
 import { Peer, type DataConnection, type PeerError } from 'peerjs';
 import { codeFromPeerId, newCode, normalizeCode, peerId } from './codes';
 import { friendlyName } from './names';
+import { placeOf, type Place } from './place';
 import { isUrl, platformName, safePath, safeSegment, uid } from './format';
 import { ACK_EVERY, frameSize, MAX_BUFFERED, MAX_TEXT, parseIce, parseMsg, PROTOCOL, READ_BLOCK, WINDOW, type Msg, type WireFile } from './protocol';
 import { openSink, removeStored, type Sink } from './sink';
@@ -115,8 +116,6 @@ export class Engine {
   private idTaken = 0;
   private nearby: NearbyDevice[] = [];
   private nearbyBusy = false;
-  /** Keys from QR codes scanned here, sent to the device that showed them until it answers. */
-  private scanned = new Map<string, string>();
 
   constructor(private host: Host) {}
 
@@ -131,9 +130,9 @@ export class Engine {
       code = newCode();
       await this.host.save(CODE, code);
     }
-    this.me = { code, name: '', status: 'starting', key: uid() };
+    this.me = { code, name: '', status: 'starting' };
     this.me.name = this.deviceName(); // needs the code first (the default name comes from it)
-    for (const d of (await this.host.load<Device[]>(DEVICES)) ?? []) this.devices.set(d.code, { ...d, paired: true, online: false, pairedBack: false });
+    for (const d of (await this.host.load<Device[]>(DEVICES)) ?? []) this.devices.set(d.code, { ...d, paired: true, online: false, pairedBack: false, place: undefined });
     for (const t of (await this.host.load<Transfer[]>(HISTORY)) ?? []) {
       // Anything unfinished from a previous run cannot continue: the sender's files are gone.
       if (!isFinished(t)) Object.assign(t, { status: 'failed', error: 'Interrupted (the browser was closed)', speed: 0 });
@@ -447,7 +446,7 @@ export class Engine {
 
   private hello(link: Link) {
     const site = this.host.site?.(this.settings) ?? undefined;
-    this.send(link, { t: 'hello', v: PROTOCOL, name: this.deviceName(), platform: platformName(), paired: !!this.devices.get(link.code)?.paired, app: __VERSION__, site, key: this.scanned.get(link.code) });
+    this.send(link, { t: 'hello', v: PROTOCOL, name: this.deviceName(), platform: platformName(), paired: !!this.devices.get(link.code)?.paired, app: __VERSION__, site });
   }
 
   /** The extension does not know where the website is hosted; a saved device that runs the website tells it. */
@@ -467,7 +466,7 @@ export class Engine {
     switch (m.t) {
       case 'hello': {
         let d = this.devices.get(link.code);
-        const fresh = !d;
+        const asked = !!d?.pairedBack;
         if (!d) {
           d = { code: link.code, name: '', platform: '', paired: false, pairedBack: false, online: true };
           this.devices.set(link.code, d);
@@ -475,18 +474,12 @@ export class Engine {
         d.name = String(m.name || 'Device').slice(0, 60);
         d.platform = String(m.platform || '').slice(0, 60);
         d.pairedBack = !!m.paired;
-        if (m.paired) this.scanned.delete(link.code);
-        // It scanned the QR code on this screen: connect without asking, and make the next code a new one.
-        const scannedHere = !d.paired && !!m.paired && !!m.key && m.key === this.me.key;
-        if (scannedHere) {
-          d.paired = true;
-          this.me = { ...this.me, key: uid() };
-          this.hello(link);
-        }
         d.online = true;
         d.lastSeen = Date.now();
-        if (fresh && m.paired && !scannedHere) this.host.event({ type: 'pair', device: { ...d } });
+        // Nobody is connected without a yes on this device, however the other one got the code.
+        if (!d.paired && d.pairedBack && !asked) this.host.event({ type: 'pair', device: { ...d } });
         link.site = m.site;
+        this.tellPlace(link);
         if (d.paired) {
           this.learnSite(m.site);
           this.saveSoon();
@@ -555,9 +548,24 @@ export class Engine {
         this.pump(link);
         return;
       }
+      case 'place': {
+        const d = this.devices.get(link.code);
+        if (!d?.paired) return;
+        d.place = placeOf(m);
+        this.emit();
+        return;
+      }
       case 'bye': {
         const d = this.devices.get(link.code);
-        if (d) d.pairedBack = false;
+        if (!d) return;
+        // It said no to the request, or removed this device: forget it here too, so it is not asked again each time.
+        d.declined = d.paired && !d.pairedBack;
+        d.place = undefined;
+        d.paired = false;
+        d.pairedBack = false;
+        d.alias = undefined;
+        if (!d.online) this.devices.delete(link.code);
+        this.saveSoon();
         this.emit();
         return;
       }
@@ -853,7 +861,8 @@ export class Engine {
       await done;
       return;
     }
-    const accepted = new Promise<{ index: number; offset: number } | null>((r) => (o.resolveAccept = r));
+    let mine: Outgoing['resolveAccept'];
+    const accepted = new Promise<{ index: number; offset: number } | null>((r) => (o.resolveAccept = mine = r));
     t.status = 'offered';
     t.error = undefined;
     this.emit();
@@ -864,7 +873,8 @@ export class Engine {
       files: t.files.map((f) => ({ name: f.name, dir: f.dir, size: f.size, mime: f.mime })),
     });
     const start = await accepted;
-    o.resolveAccept = undefined;
+    // The connection may have been replaced meanwhile, and the same files offered again on the new one.
+    if (o.resolveAccept === mine) o.resolveAccept = undefined;
     if (!start || isFinished(t) || !link.open) return;
     t.status = 'active';
     t.error = undefined;
@@ -1015,7 +1025,7 @@ export class Engine {
     for (const t of [...this.transfers.values()]) if (isFinished(t)) this.removeTransfer(t.id);
   }
 
-  addDevice(code: string, name?: string, key?: string): Device {
+  addDevice(code: string, name?: string): Device {
     const c = normalizeCode(code);
     if (!c) throw new Error('That code is not valid. It has 8 letters and numbers, like K7QM-2XPA.');
     if (c === this.me.code) throw new Error('That is this device’s own code.');
@@ -1025,10 +1035,11 @@ export class Engine {
       this.devices.set(c, d);
     }
     d.paired = true;
-    if (key) this.scanned.set(c, key);
+    d.declined = undefined;
     const link = this.linkFor(c);
     if (link) {
       this.hello(link);
+      this.tellPlace(link);
       this.learnSite(link.site);
     }
     else this.dial(c);
@@ -1043,6 +1054,8 @@ export class Engine {
     const link = this.linkFor(code);
     if (link) this.send(link, { t: 'bye' });
     d.paired = false;
+    d.pairedBack = false;
+    d.declined = undefined;
     d.alias = undefined;
     if (!d.online) this.devices.delete(code);
     this.saveSoon();
@@ -1057,9 +1070,25 @@ export class Engine {
     this.emit();
   }
 
+  /** Where this device is now. Connected devices hear it; null takes it back. */
+  setPlace(place: Place | null) {
+    const next = this.settings.location ? placeOf(place) : undefined;
+    if (next?.lat === this.me.place?.lat && next?.lon === this.me.place?.lon) return;
+    this.me = { ...this.me, place: next };
+    for (const l of this.links.values()) this.tellPlace(l, true);
+    this.emit();
+  }
+
+  /** Only to a device that both sides have accepted. */
+  private tellPlace(link: Link, always = false) {
+    const d = this.devices.get(link.code);
+    if (d?.paired && d.pairedBack && (this.me.place || always)) this.send(link, { t: 'place', ...this.me.place });
+  }
+
   async updateSettings(patch: Partial<Settings>): Promise<Settings> {
     const prev = this.settings;
     this.settings = { ...prev, ...patch };
+    if (prev.location && !this.settings.location) this.setPlace(null);
     await this.host.save(SETTINGS, this.settings);
     this.me = { ...this.me, name: this.deviceName() };
     if (prev.discoverable && !this.settings.discoverable) this.leaveNearby();

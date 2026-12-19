@@ -40,7 +40,7 @@ export function webHost(toast: Toast, soundsOn: () => boolean): Host {
     discoveryUrl(s) {
       if (s.discoveryUrl.trim()) return s.discoveryUrl.trim();
       // The Netlify Function next to the site (not available on a plain local preview, which is fine).
-      return location.protocol === 'https:' ? `${location.origin}/api/nearby` : null;
+      return location.protocol === 'https:' || import.meta.env.DEV ? `${location.origin}/api/nearby` : null;
     },
     site: () => (location.protocol === 'https:' ? location.origin : null),
     event(e) {
@@ -51,9 +51,10 @@ export function webHost(toast: Toast, soundsOn: () => boolean): Host {
       if (e.type === 'request') text = `${e.transfer.peerName} wants to send you something`;
       // Sent and received show the completion animation (src/ui/Celebration.tsx) instead of a text toast.
       else if (e.type === 'failed') text = e.transfer.error || 'Transfer failed';
-      else if (e.type === 'pair') text = `${e.device.name} added you`;
+      else if (e.type === 'pair') text = `${e.device.name} wants to connect`;
       if (!text) return;
-      toast(text);
+      // A connect request is a question in the middle of the screen already.
+      if (e.type !== 'pair') toast(text);
       if (document.hidden && 'Notification' in window && Notification.permission === 'granted') {
         try {
           new Notification('DropKiwi', { body: text, icon: 'icons/192.png' });

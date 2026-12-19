@@ -37,9 +37,9 @@ try {
   });
   await Promise.all([pa.goto(`${SITE}/app?e2e`), pb.goto(`${SITE}/app?e2e`)]);
   await Promise.all([online(pa), online(pb)]);
-  const [ca, key] = await pa.evaluate(() => [window.__hopdrop.getState().me.code, window.__hopdrop.getState().me.key]);
-  await pb.evaluate((c, k) => window.__hopdrop.addDevice(c, undefined, k), ca, key);
-  const cb = await pb.evaluate(() => window.__hopdrop.getState().me.code);
+  const [ca, cb] = await Promise.all([pa, pb].map((p) => p.evaluate(() => window.__hopdrop.getState().me.code)));
+  await pb.evaluate((c) => window.__hopdrop.addDevice(c), ca);
+  await pa.evaluate((c) => window.__hopdrop.addDevice(c), cb);
   await pa.waitForFunction(() => window.__hopdrop.getState().devices.some((d) => d.paired && d.pairedBack && d.online), { timeout: 30000 });
   // One transfer with 14 files, and the document last has no type, as some phones send it.
   const send = (from, n, docs) => pa.evaluate((c, from, n, docs) => {
@@ -90,17 +90,19 @@ try {
   const press = (text) => pb.evaluate((t) => [...document.querySelectorAll('button')].filter((x) => x.textContent.trim() === t).pop().click(), text);
   await send(40, 2, 0);
   await pb.waitForFunction(() => window.__hopdrop.getState().transfers.filter((t) => t.status === 'done').length >= 3);
-  if (await pb.evaluate(() => window.__hopdrop.getState().transfers.length === 3 && !!document.querySelector('[data-stack]'))) throw new Error('stacked although it is short');
   await send(50, 1, 0);
   await send(60, 1, 0);
   await ready(pb);
-  await pb.waitForFunction(() => document.querySelectorAll('[data-stack]').length === 1 && document.querySelector('[data-stack]').previousElementSibling.children.length === 3);
-  log('6 transfers: 3 cards and "' + (await pb.$eval('[data-stack]', (x) => x.innerText.trim())) + '"');
-  await pb.evaluate(() => document.documentElement.style.setProperty('scroll-behavior', 'auto') ?? document.querySelector('[data-stack]').scrollIntoView({ block: 'center' }));
+  await pb.waitForFunction(() => document.querySelector('[data-pile]')?.children.length === 5 && /6/.test(document.querySelector('[data-view-all]')?.textContent ?? ''));
+  is(await pb.$eval('[data-view-all]', (x) => x.textContent.trim()), 'View all6', 'the button above the pile');
+  log('6 transfers: a pile of 5 and "View all 6"');
+  await pb.evaluate(() => document.documentElement.style.setProperty('scroll-behavior', 'auto') ?? document.querySelector('[data-pile]').scrollIntoView({ block: 'center' }));
   await new Promise((r) => setTimeout(r, 4000));
   if (shots) await pb.screenshot({ path: join(shots, 'recent-clear.png') });
+  await pb.$eval('[data-view-all]', (x) => x.click());
+  await pb.waitForFunction(() => document.querySelectorAll('[role="dialog"] [data-way]').length === 6);
   await press('Clear all');
-  await pb.waitForSelector('[role="dialog"]');
+  await pb.waitForFunction(() => /Clear all\?/.test(document.querySelector('[role="dialog"]')?.textContent ?? ''));
   is(await pb.evaluate(() => window.__hopdrop.getState().transfers.length), 6, 'nothing cleared before the answer');
   await press('Clear all');
   await pb.waitForFunction(() => window.__hopdrop.getState().transfers.length === 0 && !document.querySelector('[data-save-tray]'), { timeout: 5000 });

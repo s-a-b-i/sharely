@@ -61,9 +61,11 @@ Right after the channel opens, both sides send:
 
 An optional `site` (`"https://dropkiwi.example"`) is the address of the website, sent by devices that know it. A device without an address takes it from a saved device, for its QR code and nearby discovery.
 
-An optional `key` connects devices without asking. A QR code holds `https://<site>/#c=CODE&k=KEY` (or `hopdrop:#c=CODE&k=KEY` when the device does not know the website's address); the key is random and only on that screen. The device that scanned it sends it as `key` with `paired: true`. If it matches, the device that showed it saves the other one at once, answers with its own hello, and makes a new key: each works once. A wrong or missing key means the normal request.
+A QR code holds the invite link `https://<site>/#c=CODE` (or `hopdrop:#c=CODE` when the device does not know the website's address). Scanning it is the same as typing the code: the other device still has to accept. Versions up to 1.8 added a one-time `k=KEY` that skipped the question; ignore it.
 
-`paired` says whether the sender has the receiver saved. A device that receives a hello from an unsaved device with `paired: true` shows "<name> wants to connect" with Add and Ignore. Adding a device saves it, connects (or reuses the open connection), and sends a new hello with `paired: true`. Removing a device sends `{ "t": "bye" }`.
+`paired` says whether the sender has the receiver saved. A device that receives a hello from an unsaved device with `paired: true` shows "<name> wants to connect" with Accept and Decline. Adding a device saves it, connects (or reuses the open connection), and sends a new hello with `paired: true`. Declining a request and removing a device both send `{ "t": "bye" }`; the device that receives it forgets the sender, and tells its user when a request was declined.
+
+`{ "t": "place", "lat", "lon" }` says where the sender is, rounded to four decimals, for the distances on the map. It is optional, off by default, and only sent to a device that is saved on both sides; without `lat` and `lon` it takes the place back.
 
 Files from saved devices may start without asking (a user setting, on by default). Unsaved devices always ask first.
 

@@ -2,6 +2,7 @@ import { ChevronDown } from 'lucide-react';
 import { useState } from 'react';
 import type { EngineState, Settings } from '../core/types';
 import { useClient } from './client';
+import { turnOnLocation } from './location';
 import { Button, FOCUS, Field, INPUT, Row, SettingsGroup, Switch, TextInput } from './components';
 
 /** Text setting saved when the field loses focus (or on Enter). */
@@ -27,6 +28,7 @@ export function SettingsPanel({ state }: { state: EngineState }) {
   const [more, setMore] = useState(false);
   const [ice, setIce] = useState<string | null>(null);
   const [permission, setPermission] = useState('');
+  const [place, setPlace] = useState('');
   const update = (patch: Partial<Settings>) => void client.call('updateSettings', patch);
 
   return (
@@ -40,6 +42,17 @@ export function SettingsPanel({ state }: { state: EngineState }) {
         </Row>
         <Row title="Show this device to nearby devices" hint="Devices on the same network see each other and can ask to connect, without a code. They still need your OK.">
           <Switch label="Nearby" checked={s.discoverable} onChange={(discoverable) => update({ discoverable })} />
+        </Row>
+        <Row title="Show distances on the map" hint={place || 'Uses your location. Connected devices that also turn this on see how far apart they are. It goes straight to them, never to a server.'}>
+          <Switch
+            label="Location"
+            checked={s.location}
+            onChange={(on) => {
+              setPlace('');
+              if (on) void turnOnLocation(client).then(setPlace);
+              else update({ location: false });
+            }}
+          />
         </Row>
         <Row title="Accept from my devices without asking" hint="Devices you have not added always ask first.">
           <Switch label="Auto accept" checked={s.autoAccept} onChange={(autoAccept) => update({ autoAccept })} />

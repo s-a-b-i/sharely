@@ -1,5 +1,7 @@
 /** Shared state types. The engine owns this state; every UI (popup, app tab, website) only renders it. */
 
+import type { Place } from './place';
+
 export type PeerStatus = 'starting' | 'online' | 'offline' | 'error';
 
 export interface Me {
@@ -7,8 +9,8 @@ export interface Me {
   name: string;
   status: PeerStatus;
   error?: string;
-  /** One-time key in this device's QR code; a device that sends it back scanned the code. */
-  key?: string;
+  /** Where this device is, while that is turned on. */
+  place?: Place;
 }
 
 export interface Device {
@@ -22,8 +24,12 @@ export interface Device {
   paired: boolean;
   /** They also have you saved (from their hello). */
   pairedBack: boolean;
+  /** It said no to your request; shown until you close it or it goes away. */
+  declined?: boolean;
   online: boolean;
   lastSeen?: number;
+  /** Where it is, if it shares that. */
+  place?: Place;
 }
 
 export type TransferStatus =
@@ -89,6 +95,8 @@ export interface Settings {
   webUrl: string;
   /** Show this device to others on the same network (nearby discovery) and see theirs. */
   discoverable: boolean;
+  /** Show on the map how far away connected devices are, and tell them where this one is. */
+  location: boolean;
   /** Custom nearby service (self-hosted); empty = the DropKiwi website's /api/nearby. */
   discoveryUrl: string;
 }
@@ -126,12 +134,13 @@ export const DEFAULT_SETTINGS: Settings = {
   iceServers: '',
   webUrl: '',
   discoverable: true,
+  location: false,
   discoveryUrl: '',
 };
 
 /** Commands every client can call. File sending is separate because File objects cannot go through JSON. */
 export interface Commands {
-  addDevice(code: string, name?: string, key?: string): Device;
+  addDevice(code: string, name?: string): Device;
   removeDevice(code: string): void;
   renameDevice(code: string, name: string): void;
   sendText(code: string, text: string): string;
@@ -141,6 +150,7 @@ export interface Commands {
   retry(id: string): void;
   removeTransfer(id: string): void;
   clearHistory(): void;
+  setPlace(place: Place | null): void;
   updateSettings(patch: Partial<Settings>): Settings;
   newCode(): string;
   reconnect(): void;

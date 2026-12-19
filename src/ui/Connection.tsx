@@ -26,6 +26,9 @@ const SHOW = { first: 3950, on: 3600, off: 2700 };
 /** Connected for real: saved on both sides and reachable now. */
 export const isLinked = (d: Device) => d.paired && d.pairedBack && d.online;
 
+/** Asked to connect, and it has not said yes. Nothing goes to it before that. */
+export const isAsked = (d: Device) => d.paired && d.online && !d.pairedBack;
+
 function useConnectionNotes(state: EngineState | null) {
   const [queue, setQueue] = useState<Note[]>([]);
   const known = useRef<Map<string, { linked: boolean; shown: boolean; met: boolean; lostAt: number; timer?: ReturnType<typeof setTimeout> }> | null>(null);

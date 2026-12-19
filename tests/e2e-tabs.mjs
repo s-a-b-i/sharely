@@ -20,11 +20,13 @@ async function until(what, fn, timeout = 30000) {
   throw new Error(`timed out: ${what}`);
 }
 
+// The page only mentions the connection while there is none.
+const ready = (t) => /Connect your devices|Connect a device|Tap a device|Send your files/.test(t) && !/Connecting|Offline|Not connected/.test(t);
 const browser = await puppeteer.launch({ headless: true, userDataDir: join(work, 'p') });
 try {
   const t1 = await browser.newPage();
   await t1.goto(`${SITE}/app`);
-  await until('tab 1 online', async () => /Online/.test(await text(t1)));
+  await until('tab 1 online', async () => ready(await text(t1)));
   log('tab 1 online');
 
   const t2 = await browser.newPage();
@@ -35,13 +37,13 @@ try {
 
   await t2.bringToFront();
   await t2.$$eval('button', (bs) => [...bs].find((b) => /Use DropKiwi in this tab/.test(b.textContent))?.click());
-  await until('tab 2 online after takeover', async () => /Online/.test(await text(t2)));
+  await until('tab 2 online after takeover', async () => ready(await text(t2)));
   await until('tab 1 shows moved', async () => /moved to another tab/i.test(await text(t1)));
   log('takeover: tab 2 online, tab 1 shows "moved"');
 
   const t0 = Date.now();
   await t2.reload();
-  await until('tab 2 online after reload', async () => /Online/.test(await text(t2)), 20000);
+  await until('tab 2 online after reload', async () => ready(await text(t2)), 20000);
   const secs = (Date.now() - t0) / 1000;
   if (/already in use/i.test(await text(t2))) throw new Error('code in use after reload');
   log(`reload: online again in ${secs.toFixed(1)} s`);

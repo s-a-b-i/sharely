@@ -35,7 +35,8 @@ export default defineConfig(({ mode }) => {
       base: '/',
       publicDir: resolve(root, 'src/web/public'),
       plugins: [react()],
-      server: { port: 5199 },
+      // Nearby devices also work while developing: the live site answers for them.
+      server: { port: 5199, proxy: { '/api': { target: 'https://share-ly.netlify.app', changeOrigin: true } } },
       build: {
         outDir: resolve(root, 'dist-web'),
         emptyOutDir: true,
