@@ -9,7 +9,7 @@ export interface WireFile {
 }
 
 export type Msg =
-  | { t: 'hello'; v: number; name: string; platform: string; paired: boolean; app: string; site?: string; key?: string }
+  | { t: 'hello'; v: number; name: string; platform: string; paired: boolean; app: string; site?: string }
   | { t: 'offer'; id: string; files: WireFile[]; total: number }
   | { t: 'text'; id: string; text: string }
   /** Receiver is ready; start (or resume) at file `index`, byte `offset`. */
@@ -24,6 +24,9 @@ export type Msg =
   | { t: 'done'; id: string }
   | { t: 'cancel'; id: string; reason?: string }
   | { t: 'fail'; id: string; reason: string }
+  | { t: 'place'; lat?: number; lon?: number }
+  | { t: 'away'; on: boolean }
+  | { t: 'leave' }
   | { t: 'bye' };
 
 export function parseMsg(data: string): Msg | null {

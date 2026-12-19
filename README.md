@@ -135,10 +135,11 @@ One React app with clean routes (no `.html` in the address):
 
 **Hosting.** Any static host with HTTPS works; HTTPS is required for the service worker and for OPFS.
 
-```bash
-npm run build:site
-npx vercel deploy dist-web --prod        # or upload dist-web/ to Netlify / Cloudflare Pages
-```
+- **Vercel:** import the GitHub repository as a new project and press Deploy. Everything it needs is in [vercel.json](vercel.json) (build, routes, headers) and [api/nearby.js](api/nearby.js) (nearby devices, kept in Vercel's Runtime Cache); there is nothing to fill in. The extension that is built there uses the project's own address. With your own domain, set the environment variable `SITE_URL` to it.
+- **Netlify:** the same, with [netlify.toml](netlify.toml) and `netlify/functions`.
+- **Anywhere else:** `npm run build:site`, then upload `dist-web/`. Nearby devices then need `server/nearby.mjs`.
+
+A new address is a new website to the browser: every device that used the old one gets a new code there and has to be connected again.
 
 Then enter the site address in the extension under **Settings → Your DropKiwi website**, so the extension's QR codes open it too.
 
@@ -148,7 +149,8 @@ Then enter the site address in the extension under **Settings → Your DropKiwi 
 
 Browsers cannot scan the local network, so nearby discovery works the way Snapdrop and PairDrop do: every open DropKiwi checks in with a small service every 12 seconds, and the service returns the other devices behind the same public address (IPv4 as is, IPv6 by its /64 network). Only a salted hash of the address is stored, and entries expire after 45 seconds.
 
-- On Netlify it runs as a function (`netlify/functions/nearby.mjs`, `POST /api/nearby`) with state in Netlify Blobs, so it needs no other server. The extension uses the website's endpoint (`https://s-h-a-r-e-l-y.netlify.app` unless Settings name another site or service).
+- On Vercel it runs as `api/nearby.js`. The free plan limits writes to the cache (200,000 a month), which is about three devices online around the clock; above that, codes and QR codes still work.
+- On Netlify it runs as a function (`netlify/functions/nearby.mjs`, `POST /api/nearby`) with state in Netlify Blobs, so it needs no other server. The extension uses the website's endpoint (`https://share-ly.netlify.app` unless Settings name another site or service).
 - Self-hosted: `npm run nearby` (`server/nearby.mjs`), then set **Settings → Network → Nearby service**.
 - Connecting to a nearby device sends a request; nothing can be sent until the other device accepts. Turn it off with **Settings → Show this device to nearby devices**.
 - Devices on different networks (phone on mobile data, laptop on Wi-Fi) do not see each other; use the code or QR code. Some networks give IPv4 to one device and IPv6 to another, which also hides them from each other.

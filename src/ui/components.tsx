@@ -144,8 +144,8 @@ export function ProgressBar({ value, tone = 'violet', className = '' }: { value:
 }
 
 /** Status as coloured text: green for good, red for a problem, grey otherwise. */
-export function Status({ tone, children }: { tone: 'ok' | 'bad' | 'muted'; children: ReactNode }) {
-  const color = tone === 'ok' ? 'text-emerald-600 dark:text-emerald-400' : tone === 'bad' ? 'text-red-600 dark:text-red-400' : 'text-muted';
+export function Status({ tone, children }: { tone: 'ok' | 'warn' | 'bad' | 'muted'; children: ReactNode }) {
+  const color = tone === 'ok' ? 'text-emerald-600 dark:text-emerald-400' : tone === 'bad' ? 'text-red-600 dark:text-red-400' : tone === 'warn' ? 'text-amber-700' : 'text-muted';
   return (
     <span className={`inline-flex min-w-0 items-center gap-1.5 text-sm font-semibold ${color}`}>
       {children}

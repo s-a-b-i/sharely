@@ -1,13 +1,13 @@
-import { FilePlus2, Link2, Maximize2 } from 'lucide-react';
+import { Check, FilePlus2, Link2, Maximize2, MonitorSmartphone } from 'lucide-react';
 import { useState } from 'react';
-import { formatCode } from '../core/codes';
-import type { Device } from '../core/types';
 import { Celebration } from './Celebration';
-import { ConnectionIsland } from './Connection';
-import { CopyButton, DeviceIcon, deviceLabel, Loader, Logo, StatusChip } from './bits';
+import { ConnectionIsland, isAsked, isLinked } from './Connection';
+import { Loader, Logo, StatusChip } from './bits';
 import { useClient, useEngineState } from './client';
-import { IconButton, Status } from './components';
-import { AddDevice, NearbyList, PairRequests } from './Devices';
+import { FOCUS, IconButton } from './components';
+import { useLocation } from './location';
+import { DeviceMap, starsOf } from './DeviceMap';
+import { AddDevice, MyCard, NearbyList, PairRequests } from './Devices';
 import { itemsFromDrop, textFromDrop } from './files';
 import { MiniTransfer, Requests, isActive } from './Transfers';
 
@@ -22,72 +22,15 @@ function SectionTitle({ children, action }: { children: React.ReactNode; action?
   );
 }
 
-/** One saved device: drop files on it, send the current tab's link, or pick files on the full page. */
-function DeviceRow({ d }: { d: Device }) {
-  const client = useClient();
-  const [over, setOver] = useState(false);
-  const [note, setNote] = useState('');
-  const flash = (n: string) => {
-    setNote(n);
-    setTimeout(() => setNote(''), 2200);
-  };
-  return (
-    <li
-      onDragOver={(e) => {
-        e.preventDefault();
-        setOver(true);
-      }}
-      onDragLeave={() => setOver(false)}
-      onDrop={(e) => {
-        e.preventDefault();
-        setOver(false);
-        const dt = e.dataTransfer;
-        if (dt.files.length) void itemsFromDrop(dt).then((items) => client.sendFiles(d.code, items).then(() => flash(`Sending ${items.length} file${items.length === 1 ? '' : 's'}`)));
-        else {
-          const t = textFromDrop(dt);
-          if (t) void client.call('sendText', d.code, t).then(() => flash('Sent'));
-        }
-      }}
-      className={`card3d flex items-center gap-3 p-3 ${over ? '!border-primary' : ''}`}
-    >
-      <span className="shrink-0 text-muted">
-        <DeviceIcon platform={d.platform} size={21} />
-      </span>
-      <div className="min-w-0 flex-1">
-        <div className="truncate text-[15px] font-bold text-fg">{deviceLabel(d)}</div>
-        {d.platform && <div className="truncate text-[12.5px] text-muted">{d.platform}</div>}
-        <div className="truncate">
-          {note ? (
-            <Status tone="ok">{note}</Status>
-          ) : over ? (
-            <Status tone="muted">Drop to send</Status>
-          ) : (
-            <Status tone={d.online ? 'ok' : 'muted'}>
-              {d.online ? 'Online' : 'Offline'}
-            </Status>
-          )}
-        </div>
-      </div>
-      <IconButton
-        label="Send this tab's link"
-        onClick={() =>
-          void client.currentTab?.().then((tab) => {
-            if (tab?.url) void client.call('sendText', d.code, tab.url).then(() => flash('Link sent'));
-          })
-        }
-      >
-        <Link2 size={16} strokeWidth={2} />
-      </IconButton>
-      <IconButton label="Choose files to send" tone="violet" onClick={() => client.openApp?.(d.code)}>
-        <FilePlus2 size={16} strokeWidth={2} />
-      </IconButton>
-    </li>
-  );
-}
-
 export function Popup() {
   const client = useClient();
   const state = useEngineState();
+  // null: nobody has chosen yet, so a device that is alone is chosen.
+  const [picks, setPicks] = useState<string[] | null>(null);
+  const [sent, setSent] = useState(false);
+  const devices = state?.devices.filter((d) => d.paired) ?? [];
+  const linked = devices.filter(isLinked);
+  useLocation(state, client);
   if (!state) {
     return (
       <main className="grid h-72 place-items-center bg-page">
@@ -95,13 +38,24 @@ export function Popup() {
       </main>
     );
   }
-  const devices = state.devices.filter((d) => d.paired);
+  const only = linked.length === 1 ? linked : devices.length === 1 ? devices : [];
+  const ready = devices.filter((d) => !isAsked(d));
+  const codes = ready.map((d) => d.code).filter((c) => (picks ?? only.map((d) => d.code)).includes(c));
+  const toggle = (code: string) => setPicks(codes.includes(code) ? codes.filter((c) => c !== code) : [...codes, code]);
+  const sendLink = async () => {
+    const tab = await client.currentTab?.();
+    if (!tab?.url) return;
+    const { url } = tab;
+    await Promise.all(codes.map((c) => client.call('sendText', c, url)));
+    setSent(true);
+    setTimeout(() => setSent(false), 2200);
+  };
   const active = state.transfers.filter(isActive);
   const recent = state.transfers.filter((t) => !isActive(t) && t.status !== 'requested').slice(0, 3);
 
   return (
-    <main className="w-full bg-page">
-      <header className="flex items-center gap-2.5 border-b border-line px-4 py-3">
+    <main className="glass-page w-full">
+      <header className="sticky top-0 z-30 flex items-center gap-2.5 border-b border-line bg-page px-4 py-2.5">
         <Logo />
         <div className="ml-auto flex items-center gap-2">
           <StatusChip me={state.me} />
@@ -111,42 +65,39 @@ export function Popup() {
         </div>
       </header>
 
-      <div className="space-y-5 p-4">
-        <section>
-          <div className="mb-1.5 text-[13px] font-semibold text-muted">Code of this device</div>
-          <div className="flex items-center gap-2">
-            <div className="field flex h-11 flex-1 select-all items-center justify-center !bg-alt font-mono text-lg font-semibold tracking-[0.14em]" aria-label="Your device code">
-              {formatCode(state.me.code)}
-            </div>
-            <CopyButton text={formatCode(state.me.code)} label="Copy code" className="!h-11 !w-11" />
-          </div>
-          {state.me.error && <p className="mt-2 text-xs text-red-600 dark:text-red-400">{state.me.error}</p>}
-        </section>
-
+      <div className="space-y-4 p-4">
         <Requests state={state} />
         <PairRequests state={state} />
 
-        {active.length > 0 && (
-          <section>
-            <SectionTitle>Moving now</SectionTitle>
-            <ul className="space-y-3">
-              {active.slice(0, 4).map((t) => (
-                <MiniTransfer key={t.id} t={t} />
-              ))}
-            </ul>
-          </section>
-        )}
+        {!devices.length && <MyCard state={state} />}
 
         <section>
-          <SectionTitle>Send to</SectionTitle>
+          <SectionTitle>{devices.length ? 'Send to' : 'Connect a device'}</SectionTitle>
           {devices.length ? (
             <>
-              <ul className="space-y-3">
-                {devices.map((d) => (
-                  <DeviceRow key={d.code} d={d} />
-                ))}
-              </ul>
-              <p className="mt-2 text-[12.5px] text-muted">Drop files on a device to send them.</p>
+              <div className="h-[268px]">
+                <DeviceMap
+                  stars={starsOf(state)}
+                  chosen={codes}
+                  onMe={() => client.openApp?.()}
+                  onLocate={state.settings.location ? undefined : () => client.openApp?.()}
+                  onAll={setPicks}
+                  onTap={(s) => {
+                    if (s.kind !== 'nearby') return toggle(s.code);
+                    void client.call('addDevice', s.code, s.name);
+                    setPicks([...codes, s.code]);
+                  }}
+                  onDropOn={(s, dt) => {
+                    if (s.kind === 'nearby') return;
+                    if (dt.files.length) void itemsFromDrop(dt).then((items) => client.sendFiles(s.code, items));
+                    else {
+                      const text = textFromDrop(dt);
+                      if (text) void client.call('sendText', s.code, text);
+                    }
+                  }}
+                />
+              </div>
+              <p className="mt-2 text-center text-[12.5px] text-muted">{codes.length ? 'You can also drop files on a device.' : 'Tap one or more devices.'}</p>
             </>
           ) : (
             <div>
@@ -156,16 +107,21 @@ export function Popup() {
           )}
         </section>
 
-        {state.nearby.length > 0 && (
+        {active.length > 0 && (
           <section>
-            <NearbyList state={state} compact />
+            <SectionTitle>Moving now</SectionTitle>
+            <ul className="space-y-2.5">
+              {active.slice(0, 4).map((t) => (
+                <MiniTransfer key={t.id} t={t} />
+              ))}
+            </ul>
           </section>
         )}
 
         {recent.length > 0 && (
           <section>
             <SectionTitle>Recent</SectionTitle>
-            <ul className="space-y-3">
+            <ul className="space-y-2.5">
               {recent.map((t) => (
                 <MiniTransfer key={t.id} t={t} />
               ))}
@@ -173,10 +129,38 @@ export function Popup() {
           </section>
         )}
 
-        <button type="button" className="btn btn-primary btn-lg btn-block" onClick={() => client.openApp?.()}>
-          Open DropKiwi
-        </button>
+
+        {!devices.length && state.nearby.length > 0 && (
+          <section>
+            <NearbyList state={state} compact />
+          </section>
+        )}
+
+        {devices.length > 0 && (
+          <button type="button" className={`card3d card3d-tap flex w-full items-center gap-3 px-4 py-3 text-left ${FOCUS}`} onClick={() => client.openApp?.('devices')}>
+            <MonitorSmartphone size={20} strokeWidth={2} className="shrink-0 text-primary" />
+            <span className="flex-1 text-[15px] font-semibold text-fg">Add or remove devices</span>
+          </button>
+        )}
+        {devices.length > 0 && <MyCard state={state} />}
       </div>
+      {/* Always in reach: the popup is at most 600 px high and scrolls. */}
+      <footer className="sticky bottom-0 z-30 border-t border-line bg-page px-4 py-3">
+        {devices.length ? (
+              <div className="flex gap-2.5">
+                <button type="button" disabled={!codes.length} className={`btn btn-primary flex-1 !h-11 !px-3 ${FOCUS}`} onClick={() => client.openApp?.(codes.join(','))}>
+                  <FilePlus2 size={16} strokeWidth={2} /> {codes.length > 1 ? `Send to ${codes.length} devices` : 'Send files'}
+                </button>
+                <button type="button" disabled={!codes.length} className={`btn flex-1 !h-11 !px-3 ${FOCUS}`} onClick={() => void sendLink()}>
+                  {sent ? <Check size={16} strokeWidth={2.6} className="text-emerald-600" /> : <Link2 size={16} strokeWidth={2} />} {sent ? 'Link sent' : 'Send this page'}
+                </button>
+              </div>
+        ) : (
+          <button type="button" className="btn btn-primary btn-block" onClick={() => client.openApp?.()}>
+            Open DropKiwi
+          </button>
+        )}
+      </footer>
       <Celebration />
       <ConnectionIsland state={state} />
     </main>

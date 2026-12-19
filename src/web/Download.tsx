@@ -1,4 +1,4 @@
-import { ArrowRight, Download as DownloadIcon, MousePointerClick } from 'lucide-react';
+import { ArrowRight, Download as DownloadIcon } from 'lucide-react';
 import { motion, useReducedMotion } from 'motion/react';
 import { useEffect, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react';
 import { siAndroid, siApple, siGoogletv, siLinux, type SimpleIcon } from 'simple-icons';
@@ -24,61 +24,15 @@ function Reveal({ delay = 0, className = '', children }: { delay?: number; class
   );
 }
 
-/** The website open in a browser tab. */
-function BrowserArt() {
+function Product({ title, text, points, action, delay }: { title: string; text: string; points: string[]; action: ReactNode; delay: number }) {
   return (
-    <div className="w-full overflow-hidden rounded-xl bg-white shadow-[0_30px_60px_-30px_rgb(16_12_40/0.35),0_0_0_1px_rgb(0_0_0/0.06)]">
-      <div className="flex items-center gap-2 border-b border-black/[0.06] px-4 py-3">
-        {['#ff5f57', '#febc2e', '#28c840'].map((c) => (
-          <span key={c} className="h-2.5 w-2.5 rounded-full" style={{ background: c }} />
-        ))}
-        <span className="ml-3 flex-1 rounded-md bg-[#f1f1f4] px-3 py-1 text-[11px] text-muted">dropkiwi.app</span>
-      </div>
-      <div className="grid place-items-center gap-3 py-10">
-        <span className="grid h-12 w-12 place-items-center rounded-full border border-black/10">
-          <DownloadIcon size={20} strokeWidth={1.6} className="rotate-180 text-primary" />
-        </span>
-        <span className="text-[13px] text-fg">Drop anything here</span>
-        <span className="rounded-full bg-fg px-4 py-1.5 text-[11px] font-medium text-white">Choose files</span>
-      </div>
-    </div>
-  );
-}
-
-/** The extension: the toolbar button and the right-click menu. */
-function ExtensionArt() {
-  return (
-    <div className="relative w-full">
-      <div className="overflow-hidden rounded-xl bg-white shadow-[0_30px_60px_-30px_rgb(16_12_40/0.35),0_0_0_1px_rgb(0_0_0/0.06)]">
-        <div className="flex items-center gap-2 border-b border-black/[0.06] px-4 py-3">
-          <span className="flex-1 rounded-md bg-[#f1f1f4] px-3 py-1 text-[11px] text-muted">youtube.com/watch</span>
-          <span className="grid h-7 w-7 place-items-center rounded-lg bg-primary/10 ring-1 ring-primary/30">
-            <Mark size={16} />
-          </span>
-        </div>
-        <div className="h-[150px] bg-[#f7f7f9]" />
-      </div>
-      <div className="absolute bottom-5 left-6 w-[62%] rounded-lg bg-white p-1.5 text-[12px] shadow-[0_20px_40px_-14px_rgb(16_12_40/0.35),0_0_0_1px_rgb(0_0_0/0.06)]">
-        <div className="rounded-md px-2.5 py-1.5 text-muted">Copy link</div>
-        <div className="flex items-center gap-2 rounded-md bg-primary/10 px-2.5 py-1.5 font-medium text-primary">
-          <MousePointerClick size={13} /> Send to Work laptop
-        </div>
-        <div className="rounded-md px-2.5 py-1.5 text-muted">Inspect</div>
-      </div>
-    </div>
-  );
-}
-
-function Product({ title, text, points, art, action, delay }: { title: string; text: string; points: string[]; art: ReactNode; action: ReactNode; delay: number }) {
-  return (
-    <Reveal delay={delay} className="flex flex-col rounded-[28px] bg-white p-3 shadow-[inset_0_0_0_1px_rgb(0_0_0/0.06)]">
-      <div className="grid place-items-center rounded-[20px] bg-[#f1f1f4] px-8 py-10 sm:px-12">{art}</div>
-      <div className="flex flex-1 flex-col px-5 pb-6 pt-8 sm:px-7">
-        <h3 className="text-[clamp(1.6rem,2.4vw,2.1rem)] font-normal tracking-[-0.04em] text-fg">{title}</h3>
-        <p className="mt-2 text-[1rem] leading-relaxed text-muted">{text}</p>
+    <Reveal delay={delay} className="flex flex-col rounded-[28px] bg-white shadow-[inset_0_0_0_1px_rgb(0_0_0/0.06)]">
+      <div className="flex flex-1 flex-col px-6 pb-7 pt-8 sm:px-10 sm:pb-10 sm:pt-11">
+        <h3 className="text-[clamp(1.6rem,2.4vw,2.1rem)] font-semibold tracking-[-0.04em] text-fg">{title}</h3>
+        <p className="mt-2 text-[1.05rem] leading-relaxed text-fg/75">{text}</p>
         <ol className="mt-6 border-t border-black/10">
           {points.map((p, i) => (
-            <li key={p} className="flex items-center gap-3.5 border-b border-black/10 py-3 text-[0.94rem] text-fg/80">
+            <li key={p} className="flex items-center gap-3.5 border-b border-black/10 py-3 text-[1.02rem] text-fg/85">
               <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full border border-black/15 text-[0.72rem] text-fg">{i + 1}</span>
               {p}
             </li>
@@ -211,8 +165,8 @@ export function DownloadSection() {
     <section id="download" className="relative">
       <div className="wrap py-24 sm:py-32">
         <div className="flex flex-wrap items-end justify-between gap-6">
-          <h2 className="text-[clamp(2.3rem,4.4vw,3.8rem)] font-normal leading-[1.02] tracking-[-0.05em] text-fg">Get DropKiwi</h2>
-          <p className="max-w-[40ch] text-[1rem] leading-relaxed text-muted">Free, with no account. Use the website anywhere, and add the extension on your computer.</p>
+          <h2 className="text-[clamp(2.3rem,4.4vw,3.8rem)] font-semibold leading-[1.02] tracking-[-0.05em] text-fg">Get DropKiwi</h2>
+          <p className="max-w-[40ch] text-[1.05rem] leading-relaxed text-fg/75">Free, with no account. Use the website anywhere, and add the extension on your computer.</p>
         </div>
 
         <div className="mt-12 grid gap-5 md:grid-cols-2">
@@ -221,7 +175,6 @@ export function DownloadSection() {
             title="Website"
             text="Works on phones, tablets, computers and TVs. Nothing to install."
             points={['Add it to your home screen to open it like an app', 'Appears in the Android share menu', 'Keep the page open while files move']}
-            art={<BrowserArt />}
             action={
               <a href="/app" onClick={go} className={`btn btn-primary btn-lg group ${FOCUS}`}>
                 Open DropKiwi <ArrowRight size={17} className="transition-transform duration-200 group-hover:translate-x-0.5" />
@@ -233,7 +186,6 @@ export function DownloadSection() {
             title="Chrome and Edge extension"
             text="For your computer. Receives in the background, even with no DropKiwi tab open."
             points={['Send any page, link or image from the right-click menu', 'Files save straight to Downloads', 'Notifications when something arrives']}
-            art={<ExtensionArt />}
             action={
               <a href={EXTENSION_ZIP} download className={`btn btn-ink btn-lg ${FOCUS}`}>
                 <DownloadIcon size={17} /> Download extension
@@ -244,7 +196,7 @@ export function DownloadSection() {
 
         {/* Works everywhere: every device together in one scene. */}
         <Reveal className="mt-28">
-          <h3 className="text-[clamp(2rem,3.8vw,3.2rem)] font-normal leading-[1.04] tracking-[-0.045em] text-fg">
+          <h3 className="text-[clamp(2rem,3.8vw,3.2rem)] font-semibold leading-[1.04] tracking-[-0.045em] text-fg">
             Works on every
             <br />
             device you own

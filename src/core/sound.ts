@@ -72,7 +72,7 @@ export function unlockSound() {
 
 /** Which sound an engine event plays (null: none). */
 export function soundFor(type: string): SoundName | null {
-  return type === 'received' ? 'received' : type === 'request' ? 'request' : type === 'sent' ? 'sent' : type === 'failed' ? 'failed' : type === 'pair' ? 'connected' : null;
+  return type === 'received' ? 'received' : type === 'request' || type === 'pair' ? 'request' : type === 'sent' ? 'sent' : type === 'failed' ? 'failed' : null;
 }
 
 export function playSound(name: SoundName) {

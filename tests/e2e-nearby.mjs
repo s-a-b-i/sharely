@@ -57,24 +57,21 @@ try {
 
   await until('phone sees laptop and Office PC nearby', async () => {
     const t = await text(phone);
-    return /Nearby on your network/.test(t) && /Laptop/.test(t) && /Office PC/.test(t);
+    return /Laptop/.test(t) && /Office PC/.test(t);
   });
   log('website (Phone) sees the website (Laptop) and the extension (Office PC) without codes');
   await until('extension sees both websites nearby', async () => {
     const t = await text(ext);
-    return /Nearby/.test(t) && /Phone/.test(t) && /Laptop/.test(t);
+    return /Phone/.test(t) && /Laptop/.test(t);
   });
   log('extension sees both websites');
 
   // One tap on the phone: connect to the extension.
-  await phone.$$eval('li', (lis) => {
-    const li = lis.find((l) => /Office PC/.test(l.textContent) && /Connect/.test(l.textContent));
-    [...(li?.querySelectorAll('button') ?? [])].find((b) => b.textContent.trim() === 'Connect')?.click();
-  });
+  await phone.$eval('[aria-label="Connect to Office PC"]', (b) => b.click());
   await until('request on the extension', async () => /Wants to connect/i.test(await text(ext)));
-  await ext.$$eval('button', (bs) => [...bs].find((b) => b.textContent.trim() === 'Add')?.click());
+  await ext.$$eval('button', (bs) => [...bs].find((b) => b.textContent.trim() === 'Accept')?.click());
   await until('paired both ways', () =>
-    phone.evaluate(() => [...document.querySelectorAll('li')].some((l) => /Office PC/.test(l.textContent) && /Online/.test(l.textContent) && !/Connect/.test(l.textContent))),
+    phone.evaluate(() => !!document.querySelector('[aria-label="Send to Office PC, connected"]')),
   );
   log('one tap on Connect, accepted on the extension: paired and online');
   log('PASS');

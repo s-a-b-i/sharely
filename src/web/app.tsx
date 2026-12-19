@@ -95,6 +95,7 @@ engine.onState((s) => {
 let hiddenAt = 0;
 const isPhone = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent));
 document.addEventListener('visibilitychange', () => {
+  engine.setAway(document.visibilityState === 'hidden');
   if (document.visibilityState === 'hidden') {
     hiddenAt = Date.now();
     return;
@@ -102,6 +103,7 @@ document.addEventListener('visibilitychange', () => {
   wake = null; // the browser released it while hidden
   const busy = engine.getState().transfers.some((t) => t.status === 'active' || t.status === 'offered');
   if (isPhone && mode === 'ready' && hiddenAt && Date.now() - hiddenAt > 15000 && !busy) engine.reconnect();
+  else if (mode === 'ready') engine.refresh();
 });
 
 // Automated tests drive the engine directly (only with ?e2e in the address).
@@ -143,7 +145,7 @@ let booted = false;
 async function boot() {
   if (!booted) {
     booted = true;
-    await navigator.storage?.persist?.().catch(() => false);
+    void navigator.storage?.persist?.().catch(() => false); // some browsers ask, and nothing waits for the answer
     // Keep stored files that history still points to.
     const raw = localStorage.getItem('hopdrop:history');
     const keep = new Set<string>();
@@ -181,6 +183,11 @@ tabs?.addEventListener('message', (e) => {
 // Disconnect cleanly when the page goes away, so the code is free at once (a reload reconnects immediately).
 window.addEventListener('pagehide', () => {
   if (mode === 'ready') engine.stop();
+});
+
+// Back through the browser's history: the page was kept, but has said goodbye.
+window.addEventListener('pageshow', (e) => {
+  if (e.persisted && mode === 'ready') engine.resume();
 });
 
 function TabNotice({ moved }: { moved: boolean }) {

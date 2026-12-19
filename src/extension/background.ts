@@ -103,7 +103,7 @@ async function onEvent(e: EngineEvent, enabled: boolean) {
     notify(`fail:${e.transfer.id}`, 'Transfer failed', e.transfer.error || 'Something went wrong');
   } else if (e.type === 'pair') {
     await remember(`pair:${e.device.code}`, { code: e.device.code, name: e.device.name });
-    notify(`pair:${e.device.code}`, `${e.device.name} added you`, 'Add it back to send files both ways.', [{ title: 'Add device' }]);
+    notify(`pair:${e.device.code}`, `${e.device.name} wants to connect`, 'You are connected once you accept.', [{ title: 'Accept' }, { title: 'Decline' }]);
   }
 }
 
@@ -120,7 +120,7 @@ chrome.notifications.onButtonClicked.addListener((nid, button) => {
       else if (d?.downloadId != null) chrome.downloads.show(d.downloadId);
     } else if (kind === 'pair') {
       const d = await recall<{ code: string; name: string }>(nid);
-      if (d) await toEngine({ target: 'engine', type: 'cmd', cmd: 'addDevice', args: [d.code, d.name] });
+      if (d) await toEngine(button === 0 ? { target: 'engine', type: 'cmd', cmd: 'addDevice', args: [d.code, d.name] } : { target: 'engine', type: 'cmd', cmd: 'removeDevice', args: [d.code] });
     }
   })();
 });

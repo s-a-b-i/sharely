@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Device, EngineState } from '../core/types';
 import { playSound } from '../core/sound';
+import { isAway } from './status';
 import { deviceLabel, useLargeScreen } from './bits';
 import { ISLAND, ISLAND_LARGE, Stage, ThreadScene } from './Thread';
 import { platformName } from '../core/format';
@@ -25,6 +26,9 @@ const SHOW = { first: 3950, on: 3600, off: 2700 };
 
 /** Connected for real: saved on both sides and reachable now. */
 export const isLinked = (d: Device) => d.paired && d.pairedBack && d.online;
+
+/** Asked to connect, and it has not said yes. Nothing goes to it before that. */
+export const isAsked = (d: Device) => d.paired && d.online && !d.pairedBack;
 
 function useConnectionNotes(state: EngineState | null) {
   const [queue, setQueue] = useState<Note[]>([]);
@@ -55,7 +59,8 @@ function useConnectionNotes(state: EngineState | null) {
         k.met = true;
       } else if (!linked && k.linked) {
         k.lostAt = Date.now();
-        if (d.paired) {
+        // A phone that only switched to another app is not gone.
+        if (d.paired && !isAway(d)) {
           k.timer = setTimeout(() => {
             if (k.linked) return;
             k.shown = false;

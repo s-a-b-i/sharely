@@ -32,23 +32,41 @@ const a = await puppeteer.launch({ headless: true, userDataDir: join(work, 'a') 
 let b = await puppeteer.launch({ headless: true, userDataDir: join(work, 'b') });
 try {
   const [pa, pb] = await Promise.all([open(a, false), open(b, true, 'dark')]);
-  const [ca, cb] = await Promise.all([me(pa), me(pb)]);
+  const ca = await me(pa);
 
-  // A typed code has to be accepted; nothing is shown until then.
-  await pb.evaluate((c) => window.__hopdrop.addDevice(c, undefined, 'wrongkey1234'), ca);
-  await pa.waitForFunction((c) => window.__hopdrop.getState().devices.some((d) => d.code === c && d.online), {}, cb);
-  await sleep(600);
-  if (await pa.evaluate(() => window.__hopdrop.getState().devices.some((d) => d.paired))) throw new Error('a wrong key was accepted');
+  // The phone scans while the code is open on the computer: it opens the home page address with the code in it (and a
+  // key from an older app, which no longer skips the question). Nothing is connected before somebody accepts.
+  const answer = async (p, yes) => {
+    await p.waitForSelector('[data-asks]', { timeout: 30000 });
+    await p.$$eval('[data-asks] button', (l, t) => l.find((x) => x.textContent.trim() === t).click(), yes ? 'Accept' : 'Decline');
+  };
+  const scan = async () => {
+    await pb.goto('about:blank');
+    await pb.goto(`${SITE}/?e2e#c=${ca}&k=oldkey123456`);
+  };
+  await scan();
+  await pa.waitForSelector('[data-asks]', { timeout: 30000 });
+  await sleep(900);
+  if (shots) await Promise.all([pa.screenshot({ path: join(shots, 'ask-desktop.png') }), pb.screenshot({ path: join(shots, 'ask-phone-waiting.png') })]);
+  if (await pa.evaluate(() => window.__hopdrop.getState().devices.some((d) => d.paired))) throw new Error('connected without asking');
   if (await pa.$('[data-connection]')) throw new Error('shown before the other side accepted');
-  // A scanned QR code carries the key from the screen: accepted without asking, once.
-  const key = await pa.evaluate(() => window.__hopdrop.getState().me.key);
-  // The phone's camera opens the link in the code: the home page address with the code and the key in it.
-  await pb.goto('about:blank');
-  await pb.goto(`${SITE}/?e2e#c=${ca}&k=${key}`);
+  await answer(pa, false);
+  await pb.waitForSelector('[data-declined]', { timeout: 10000 });
+  if (shots) await pb.screenshot({ path: join(shots, 'ask-phone-declined.png') });
+  if (await pb.evaluate(() => window.__hopdrop.getState().devices.some((d) => d.paired))) throw new Error('still saved after a no');
+  if (await pa.$('[data-asks]')) throw new Error('still asking after a no');
+  log('declined, and the phone says so');
+  await pa.$$eval('button', (l) => l.find((x) => /QR code/.test(x.ariaLabel ?? ''))?.click());
+  await scan();
+  if (shots) {
+    await pa.waitForSelector('[data-asks]', { timeout: 30000 });
+    await sleep(700);
+    await pa.screenshot({ path: join(shots, 'ask-desktop-2.png') });
+  }
+  await answer(pa, true);
   if (shots) await Promise.all([pa.waitForSelector('[data-stage]'), pb.waitForSelector('[data-stage]')]);
   await Promise.all([island(pa, 'on'), island(pb, 'on')]);
   log('both sides show Connected');
-  if ((await pa.evaluate(() => window.__hopdrop.getState().me.key)) === key) throw new Error('the key can be used twice');
   if (shots) {
     await sleep(700);
     await Promise.all([pa.screenshot({ path: join(shots, 'conn-desktop-1.png') }), pb.screenshot({ path: join(shots, 'conn-phone-1.png') })]);
@@ -58,12 +76,17 @@ try {
   await pa.waitForSelector('[data-connection]', { hidden: true, timeout: 6000 }); // and it goes away by itself
 
   // The phone's browser dies without a goodbye and comes straight back.
+  // Chrome writes localStorage to disk up to 5 seconds late; killed before that, it forgets the new device.
+  await sleep(12000);
   b.process().kill();
   await sleep(1500);
   b = await puppeteer.launch({ headless: true, userDataDir: join(work, 'b') });
   const from = Date.now();
   const pb2 = await open(b, true);
-  await linked(pb2);
+  await linked(pb2).catch(async (e) => {
+    const list = (p) => p.evaluate(() => JSON.stringify([window.__hopdrop.getState().me.code, window.__hopdrop.getState().me.status, ...window.__hopdrop.getState().devices.map((d) => [d.code, d.paired, d.pairedBack, d.online])]));
+    throw new Error(`not connected again: phone ${await list(pb2)}, computer ${await list(pa)}. ${e.message}`);
+  });
   log(`back after a crash, connected again in ${((Date.now() - from) / 1000).toFixed(1)} s`);
 
   // A clean close shows Disconnected on the other side.

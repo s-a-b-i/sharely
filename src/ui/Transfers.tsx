@@ -2,14 +2,14 @@ import { ArrowDown, ArrowUp, Download, ExternalLink, FolderOpen, RotateCcw, Tras
 import { useState } from 'react';
 import { formatBytes, formatSpeed, isUrl, timeAgo } from '../core/format';
 import type { EngineState, Transfer } from '../core/types';
-import { useClient, useEngineState } from './client';
+import { useClient } from './client';
 import { useDialog } from './Dialog';
 import { CopyButton } from './bits';
-import { Button, FOCUS, Hint, IconButton, Panel, ProgressBar, TextButton } from './components';
+import { Button, FOCUS, IconButton, Panel, ProgressBar, TextButton } from './components';
 
 const ACTIVE = new Set(['queued', 'offered', 'active', 'paused']);
 export const isActive = (t: Transfer) => ACTIVE.has(t.status);
-const count = (t: Transfer) => t.fileCount ?? t.files.length;
+export const count = (t: Transfer) => t.fileCount ?? t.files.length;
 
 export function transferTitle(t: Transfer) {
   if (t.kind === 'text') return isUrl(t.text ?? '') ? (t.text ?? 'Link') : (t.text ?? '').split('\n')[0]?.slice(0, 80) || 'Text';
@@ -61,12 +61,12 @@ export function Requests({ state }: { state: EngineState }) {
 }
 
 /** Which way it went: green and down for what arrived, violet and up for what was sent. */
-function Way({ t, small = false }: { t: Transfer; small?: boolean }) {
+export function Way({ t, small = false, tiny = false }: { t: Transfer; small?: boolean; tiny?: boolean }) {
   const into = t.direction === 'in';
   const Icon = into ? ArrowDown : ArrowUp;
   return (
-    <span className={`grid shrink-0 place-items-center rounded-full text-white ${small ? 'h-7 w-7' : 'h-11 w-11'} ${into ? 'bg-emerald-600' : 'bg-[#6c4cf5]'}`}>
-      <Icon size={small ? 15 : 21} strokeWidth={2.6} aria-hidden="true" />
+    <span className={`grid shrink-0 place-items-center rounded-full text-white ${tiny ? 'h-5 w-5' : small ? 'h-7 w-7' : 'h-11 w-11'} ${into ? 'bg-emerald-600' : 'bg-[#6c4cf5]'}`}>
+      <Icon size={tiny ? 12 : small ? 15 : 21} strokeWidth={2.6} aria-hidden="true" />
     </span>
   );
 }
@@ -75,7 +75,8 @@ function Way({ t, small = false }: { t: Transfer; small?: boolean }) {
 const FANNED = 60;
 
 /** One transfer as a raised card. Several files at once are one stack of cards that opens. */
-export function MiniTransfer({ t, removable = false }: { t: Transfer; removable?: boolean }) {
+/** On top of the pile it has no edges of its own, and opens the full list instead (onOpen). */
+export function MiniTransfer({ t, removable = false, onOpen }: { t: Transfer; removable?: boolean; onOpen?: () => void }) {
   const client = useClient();
   const [open, setOpen] = useState(false);
   const active = isActive(t);
@@ -114,7 +115,7 @@ export function MiniTransfer({ t, removable = false }: { t: Transfer; removable?
         <div className="flex items-center gap-3">
           <Way t={t} />
           {many ? (
-            <button type="button" aria-expanded={open} onClick={() => setOpen((o) => !o)} className={`min-w-0 flex-1 rounded-lg text-left ${FOCUS}`}>
+            <button type="button" aria-expanded={onOpen ? undefined : open} onClick={() => (onOpen ? onOpen() : setOpen((o) => !o))} className={`min-w-0 flex-1 rounded-lg text-left ${FOCUS}`}>
               {head}
             </button>
           ) : (
@@ -169,7 +170,7 @@ export function MiniTransfer({ t, removable = false }: { t: Transfer; removable?
         )}
         {(t.status === 'queued' || t.status === 'offered') && <ProgressBar className="mt-3" value={-1} tone="muted" />}
       </div>
-      {many && !open && (
+      {many && !open && !onOpen && (
         // The cards underneath.
         <button type="button" tabIndex={-1} aria-hidden="true" className="stack-edges" onClick={() => setOpen(true)}>
           <span />
@@ -200,7 +201,7 @@ export function MiniTransfer({ t, removable = false }: { t: Transfer; removable?
 }
 
 /** Empties the list, after asking. Transfers that are still running stay. */
-function useClearAll() {
+export function useClearAll() {
   const client = useClient();
   const dialog = useDialog();
   return () =>
@@ -217,108 +218,4 @@ function useClearAll() {
       .then((yes) => {
         if (yes) void client.call('clearHistory');
       });
-}
-
-/** Everything, as cards (shown in the pop-up behind "View all"). Live: it reads the state itself. */
-export function ActivityList() {
-  const clearAll = useClearAll();
-  const state = useEngineState();
-  if (!state) return null;
-  const list = state.transfers.filter((t) => t.status !== 'requested');
-  if (!list.length) return <Hint>What you send or receive appears here.</Hint>;
-  return (
-    <div className="px-1 pb-2">
-      {list.some((t) => !isActive(t)) && (
-        <div className="mb-3 flex justify-end">
-          <TextButton className="text-muted" onClick={clearAll}>
-            Clear all
-          </TextButton>
-        </div>
-      )}
-      <ul className="grid grid-cols-[minmax(0,1fr)] items-start gap-3 lg:grid-cols-[repeat(2,minmax(0,1fr))]">
-        {list.slice(0, 200).map((t) => (
-          <MiniTransfer key={t.id} t={t} removable />
-        ))}
-      </ul>
-    </div>
-  );
-}
-
-/** Today's numbers, counted from the history. */
-function Today({ transfers }: { transfers: Transfer[] }) {
-  const start = new Date();
-  start.setHours(0, 0, 0, 0);
-  const today = transfers.filter((t) => t.status === 'done' && (t.finishedAt ?? t.createdAt) >= start.getTime());
-  const files = (dir: 'in' | 'out') => today.filter((t) => t.direction === dir).reduce((a, t) => a + (t.kind === 'files' ? count(t) : 1), 0);
-  const bytes = today.reduce((a, t) => a + t.total, 0);
-  if (!today.length) return null;
-  return (
-    <p className="mt-5 border-t border-line pt-4 text-[14px] text-muted">
-      Today: {files('out')} sent, {files('in')} received, {formatBytes(bytes)}
-    </p>
-  );
-}
-
-/** How many transfers Recent shows on a phone before the rest goes behind "View all". */
-const STACK = 3;
-
-/**
- * Third column: what arrived and went lately; "View all" opens the full list. On a wide screen the column scrolls
- * inside. On a phone a long list would push everything else away, so it shows the newest few and a button for the rest.
- */
-export function RecentPanel({ state, className = '', scroll = false }: { state: EngineState; className?: string; scroll?: boolean }) {
-  const dialog = useDialog();
-  const clearAll = useClearAll();
-  const finished = state.transfers.some((t) => !isActive(t) && t.status !== 'requested');
-  // Outgoing files still moving are shown in the Send panel instead.
-  const list = state.transfers.filter((t) => t.status !== 'requested' && !(t.direction === 'out' && t.kind === 'files' && isActive(t)));
-  const stacked = !scroll && list.length > STACK;
-  // Transfers that are running always stay visible, then the newest.
-  const shown = stacked ? [...list.filter(isActive), ...list.filter((t) => !isActive(t))].slice(0, STACK) : list.slice(0, 40);
-  const viewAll = () => void dialog.show({ title: 'Activity', message: 'Everything sent and received on this device.', body: <ActivityList />, wide: true });
-  return (
-    <Panel
-      title="Recent"
-      subtitle="Sent and received"
-      className={className}
-      scroll={scroll}
-      action={
-        state.transfers.length > 0 ? (
-          <div className="flex shrink-0 items-center gap-4">
-            {finished && (
-              <TextButton className="text-muted" onClick={clearAll}>
-                Clear all
-              </TextButton>
-            )}
-            {!stacked && <TextButton onClick={viewAll}>View all</TextButton>}
-          </div>
-        ) : undefined
-      }
-    >
-      {list.length ? (
-        <>
-          <ul className="space-y-3.5">
-            {shown.map((t) => (
-              <MiniTransfer key={t.id} t={t} />
-            ))}
-          </ul>
-          {stacked && (
-            <div data-stack>
-              <Button className="mt-4 w-full" onClick={viewAll}>
-                View all {list.length}
-              </Button>
-            </div>
-          )}
-        </>
-      ) : (
-        <div className="grid place-items-center py-10 text-center">
-          <div className="text-[15px] font-semibold text-fg">Nothing sent or received yet</div>
-          <Hint className="mt-1 max-w-[16rem]">It shows up here when you do.</Hint>
-        </div>
-      )}
-      <div className="mt-auto pb-1">
-        <Today transfers={state.transfers} />
-      </div>
-    </Panel>
-  );
 }

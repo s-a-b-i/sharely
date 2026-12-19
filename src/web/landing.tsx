@@ -82,11 +82,11 @@ function Hero() {
           <motion.span {...rise(0, 10)} className="inline-flex items-center rounded-full border border-black/15 px-3 py-1 text-[0.72rem] font-medium uppercase tracking-[0.08em] text-fg/70">
             Free file sharing
           </motion.span>
-          <motion.h1 {...rise(0.05, 18)} className="mt-6 text-[clamp(2.6rem,6vw,5rem)] font-normal leading-[1.02] tracking-[-0.05em] text-fg">
+          <motion.h1 {...rise(0.05, 18)} className="mt-6 text-balance text-[clamp(2.7rem,6.4vw,5.4rem)] font-semibold leading-[1] tracking-[-0.055em] text-fg">
             Send files between
             <br className="hidden sm:block" /> all your devices
           </motion.h1>
-          <motion.p {...rise(0.1)} className="mt-6 max-w-[52ch] text-[1.06rem] leading-relaxed text-muted">
+          <motion.p {...rise(0.1)} className="mt-6 max-w-[46ch] text-balance text-[clamp(1.12rem,1.5vw,1.3rem)] leading-[1.5] text-fg/80">
             Photos, videos and big files go straight from one device to another. No account, no upload, no size limit.
           </motion.p>
           <motion.div {...rise(0.16, 10)} className="mt-9 flex flex-wrap items-center justify-center gap-3">
@@ -132,7 +132,7 @@ function Footer() {
             <br />
             <span className="text-[#b6a4ff]">It takes under a minute.</span>
           </motion.h2>
-          <motion.p {...reveal(0.08)} className="mt-5 max-w-[50ch] text-[1.05rem] leading-relaxed text-white/60">
+          <motion.p {...reveal(0.08)} className="mt-5 max-w-[50ch] text-[1.08rem] leading-relaxed text-white/80">
             Open DropKiwi on two devices, scan once, and drop your files. No account, no upload, no size limit.
           </motion.p>
           <motion.div {...reveal(0.14)} className="mt-8 flex flex-wrap justify-center gap-3">
@@ -140,11 +140,11 @@ function Footer() {
               Start sending
               <ArrowRight size={17} strokeWidth={2} className="transition-transform duration-200 group-hover:translate-x-0.5" />
             </a>
-            <a href="#download" className={`btn btn-lg !bg-white/[0.07] !text-white ring-1 ring-white/15 hover:!bg-white/[0.12] ${FOCUS}`}>
+            <a href="#download" className={`btn btn-dark btn-lg ${FOCUS}`}>
               Get the extension
             </a>
           </motion.div>
-          <motion.ul {...reveal(0.2)} aria-label="Works on" className="mt-10 flex flex-wrap items-center justify-center gap-x-8 gap-y-4 text-white/45">
+          <motion.ul {...reveal(0.2)} aria-label="Works on" className="mt-10 flex flex-wrap items-center justify-center gap-x-8 gap-y-4 text-white/75">
             {PLATFORMS.map(({ icon, label }) => (
               <li key={label} className="flex items-center gap-2 text-[0.92rem] font-medium transition-colors hover:text-white/80">
                 {icon} {label}
@@ -167,14 +167,14 @@ function Footer() {
               </span>
               dropkiwi
             </span>
-            <p className="mt-4 max-w-[36ch] text-[0.92rem] leading-relaxed text-white/55">
+            <p className="mt-4 max-w-[36ch] text-[0.98rem] leading-relaxed text-white/75">
               Send photos, videos and folders between your phone, laptop and TV. Files go device to device and are never stored on a server.
             </p>
           </div>
           {FOOT.map((col) => (
             <nav key={col.title} aria-label={col.title}>
               <h3 className="text-[0.9rem] font-semibold text-white">{col.title}</h3>
-              <ul className="mt-4 space-y-3 text-[0.92rem] text-white/55">
+              <ul className="mt-4 space-y-3 text-[0.98rem] text-white/75">
                 {col.links.map(([href, label]) => (
                   <li key={label}>
                     <a href={href} onClick={href === '/app' ? go : undefined} className={`rounded transition-colors hover:text-white ${FOCUS}`}>
@@ -186,7 +186,7 @@ function Footer() {
             </nav>
           ))}
         </div>
-        <div className="mt-14 flex flex-wrap items-center justify-between gap-3 border-t border-white/10 py-7 text-[0.85rem] text-white/45">
+        <div className="mt-14 flex flex-wrap items-center justify-between gap-3 border-t border-white/10 py-7 text-[0.92rem] text-white/70">
           <span>© {new Date().getFullYear()} DropKiwi. Free and open source.</span>
           <span className="flex items-center gap-2">
             <span className="h-2 w-2 rounded-full bg-emerald-400" /> Works in any modern browser
