@@ -222,48 +222,6 @@ private fun DrawScope.paper() {
     for ((y, to) in listOf(-7 to 8, 1 to 8, 9 to 2)) drawLine(Violet, Offset(-8.dp.toPx(), y.dp.toPx()), Offset(to.dp.toPx(), y.dp.toPx()), 3.dp.toPx(), StrokeCap.Round)
 }
 
-// ---------- the cord between this phone and a connected device ----------
-
-/**
- * A soft cord that sways a little. While a file is on its way, light glides along it in the direction of travel and a
- * sheet of paper rides on it. [phase] runs from 0 to 1 over and over.
- */
-fun DrawScope.cord(from: Offset, to: Offset, phase: Float, color: Color, moving: Boolean, incoming: Boolean, strong: Boolean = false) {
-    val line = to - from
-    val length = line.getDistance()
-    if (length < 1f) return
-    val side = Offset(-line.y, line.x) / length
-    val turn = 2 * PI.toFloat()
-    val mid = (from + to) / 2f + side * (length * 0.2f * sin(turn * phase) + length * 0.06f)
-    fun at(u: Float) = from * ((1 - u) * (1 - u)) + mid * (2 * u * (1 - u)) + to * (u * u)
-    val path = Path().apply {
-        moveTo(from.x, from.y)
-        quadraticTo(mid.x, mid.y, to.x, to.y)
-    }
-    drawPath(path, color, if (moving) 0.3f else if (strong) 1f else 0.4f, Stroke((if (strong) 5 else 3).dp.toPx(), cap = StrokeCap.Round))
-    if (!moving) return
-    // Light: a long tail that fades out behind a bright head.
-    val steps = 22
-    for (n in 0..1) {
-        val head = ((phase * 3 + n * 0.5f) % 1f) * 1.45f
-        for (i in 0 until steps) {
-            val a = head - i * 0.45f / steps
-            val b = head - (i + 1) * 0.45f / steps
-            if (a > 1f || b < 0f) continue
-            val fade = (1 - i / steps.toFloat()).pow(1.6f)
-            drawLine(color.copy(alpha = fade), at(if (incoming) 1 - a else a), at(if (incoming) 1 - b else b), (2 + 4.5f * fade).dp.toPx(), StrokeCap.Round)
-        }
-    }
-    val u = glide((phase * 1.5f) % 1f)
-    val size = sin(PI.toFloat() * u).coerceAtLeast(0f).pow(0.6f) * 0.62f
-    val p = at(if (incoming) 1 - u else u)
-    withTransform({
-        translate(p.x, p.y)
-        rotate(sin(turn * u) * 12, Offset.Zero)
-        scale(size, size, Offset.Zero)
-    }) { paper() }
-}
-
 // ---------- progress as a liquid ----------
 
 /** A circle that fills up like a glass. The text is light where the liquid covers it and [dry] above. */

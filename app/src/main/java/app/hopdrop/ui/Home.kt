@@ -230,7 +230,7 @@ private fun Home(state: UiState, shared: Shared?, codes: List<String>, onStar: (
             // Only worth saying when it is not so.
             if (state.me.status != Status.Online) Text(text, style = Type.Small, color = color)
         }
-        Orbit(all.take(MAX_STARS), searching = linked == 0 && state.me.status != Status.Error, chosen = codes,
+        Neurons(all.take(MAX_STARS), chosen = codes,
             progress = if (running.isEmpty()) null else running.sumOf { it.done }.toFloat() / running.sumOf { it.total }.coerceAtLeast(1), Modifier.weight(1f), onStar, onCentre)
         if (shared != null) SharedCard(shared, onDropShared)
         else Column(Modifier.padding(horizontal = 28.dp), horizontalAlignment = Alignment.CenterHorizontally) {
