@@ -1,0 +1,377 @@
+package app.hopdrop.ui
+
+import android.app.Activity
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
+import android.os.Build
+import android.widget.Toast
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.core.view.WindowCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.hopdrop.App
+import app.hopdrop.Shared
+import app.hopdrop.core.Codes
+import app.hopdrop.core.Engine
+import app.hopdrop.core.Format
+import app.hopdrop.core.Status
+import app.hopdrop.core.TState
+import app.hopdrop.core.UiState
+
+enum class Screen { Home, Files, Settings }
+
+/** Room the floating bar takes at the bottom of every screen. */
+val BAR_SPACE = 100.dp
+
+/** Icons on the dark bar. */
+private val BarFace = Color(0xFF232327)
+private val Haze = Color(0xFFBDBDC4)
+
+@Composable
+fun Main(app: App) {
+    val state by app.engine.state.collectAsStateWithLifecycle()
+    val shared by app.shared.collectAsStateWithLifecycle()
+    var screen by rememberSaveable { mutableStateOf(Screen.Home) }
+    var sendTo by rememberSaveable { mutableStateOf<String?>(null) }
+    var picking by rememberSaveable { mutableStateOf(false) }
+    var connecting by rememberSaveable { mutableStateOf(false) }
+    var problem by rememberSaveable { mutableStateOf<String?>(null) }
+    val context = LocalContext.current
+    val engine = app.engine
+    val night = C.dark
+
+    BackHandler(screen != Screen.Home) { screen = Screen.Home }
+    LaunchedEffect(shared) { if (shared != null) screen = Screen.Home }
+    val view = LocalView.current
+    SideEffect {
+        (view.context as? Activity)?.window?.let {
+            WindowCompat.getInsetsController(it, view).apply {
+                isAppearanceLightStatusBars = !night
+                isAppearanceLightNavigationBars = !night
+            }
+        }
+    }
+
+    /** A device was chosen: send what another app shared, or ask what to send. */
+    fun choose(code: String) {
+        picking = false
+        val s = shared
+        if (s == null) sendTo = code else {
+            if (s.text != null) engine.sendText(code, s.text) else engine.sendFiles(code, s.sources)
+            app.shared.value = null
+        }
+    }
+
+    Box(Modifier.fillMaxSize().background(C.page)) {
+        if (!state.ready) Box(Modifier.fillMaxSize().background(C.page))
+        else {
+            AnimatedContent(
+                screen, label = "screen",
+                transitionSpec = {
+                    // Slides a little towards where the button is, and settles softly.
+                    val way = if (targetState.ordinal > initialState.ordinal) 1 else -1
+                    (slideInHorizontally(spring(0.85f, 320f)) { it / 7 * way } + fadeIn(tween(240))) togetherWith (slideOutHorizontally(spring(0.85f, 320f)) { -it / 9 * way } + fadeOut(tween(160)))
+                },
+            ) { s ->
+                when (s) {
+                    Screen.Home -> Home(
+                        state, shared,
+                        onStar = { if (it.nearby) engine.addDevice(it.code) else choose(it.code) },
+                        onCentre = { if (state.moving) screen = Screen.Files else connecting = true },
+                        onQr = { connecting = true },
+                        onDropShared = {
+                            shared?.sources?.forEach { it.release() }
+                            app.shared.value = null
+                        },
+                    )
+                    Screen.Files -> FilesScreen(state, engine)
+                    Screen.Settings -> SettingsScreen(state, engine)
+                }
+            }
+            BottomBar(
+                screen, state.moving && screen != Screen.Files, Modifier.align(Alignment.BottomCenter), { screen = it },
+                onSend = {
+                    when (state.paired.size) {
+                        0 -> connecting = true
+                        1 -> choose(state.paired[0].code)
+                        else -> picking = true
+                    }
+                },
+                onScan = {
+                    scan(context, found = {
+                        problem = join(it, state, engine)
+                        connecting = problem != null
+                    }, failed = {
+                        problem = it
+                        connecting = true
+                    })
+                },
+            )
+        }
+        ConnectNews(state, engine.events)
+    }
+
+    state.devices.find { it.code == sendTo && it.paired }?.let { d -> SendSheet(d, engine) { sendTo = null } }
+    if (picking) PickSheet(state, engine, ::choose) { picking = false }
+    if (connecting) ConnectSheet(state, engine, problem) {
+        connecting = false
+        problem = null
+    }
+    // Once something connects, the sheet with the code has done its job.
+    val linked = state.devices.count { it.linked }
+    LaunchedEffect(linked) { if (linked > 0) connecting = false }
+    Requests(state, engine)
+}
+
+// ---------- Home ----------
+
+@Composable
+private fun Home(state: UiState, shared: Shared?, onStar: (Star) -> Unit, onCentre: () -> Unit, onQr: () -> Unit, onDropShared: () -> Unit) {
+    val active = state.transfers.firstOrNull { it.state == TState.Active }
+    val all = state.paired.map { d -> Star(d.code, d.label, d.platform, d.linked, false, state.transfers.firstOrNull { it.peer == d.code && it.state == TState.Active }) } +
+        state.nearby.map { Star(it.code, it.name, it.platform, linked = false, nearby = true) }
+    val linked = all.count { it.linked }
+    val more = all.size - MAX_STARS
+
+    Column(Modifier.fillMaxSize().background(C.page).statusBarsPadding().navigationBarsPadding(), horizontalAlignment = Alignment.CenterHorizontally) {
+        Row(Modifier.widthIn(max = 620.dp).fillMaxWidth().height(60.dp).padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                buildAnnotatedString {
+                    append("Hopdrop")
+                    withStyle(SpanStyle(color = C.accent)) { append(".") }
+                },
+                Modifier.weight(1f), style = Type.Heading.copy(fontSize = 25.sp, lineHeight = 30.sp), color = C.text,
+            )
+            val (text, color) = when (state.me.status) {
+                Status.Online -> "Online" to C.ok
+                Status.Starting -> "Connecting…" to C.warn
+                else -> "Offline" to C.bad
+            }
+            // Only worth saying when it is not so.
+            if (state.me.status != Status.Online) Text(text, style = Type.Small, color = color)
+        }
+        Orbit(all.take(MAX_STARS), searching = linked == 0 && state.me.status != Status.Error, active, Modifier.weight(1f), onStar, onCentre)
+        if (shared != null) SharedCard(shared, onDropShared)
+        else Column(Modifier.padding(horizontal = 28.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(
+                when {
+                    active != null -> if (active.incoming) "Receiving" else "Sending"
+                    linked > 0 -> "Tap a device to send"
+                    all.any { it.nearby } -> "Tap a device to connect"
+                    all.isNotEmpty() -> "Waiting for your devices"
+                    else -> "Connect a device"
+                },
+                style = Type.Heading, color = C.text, textAlign = TextAlign.Center,
+            )
+            Text(
+                state.me.error ?: when {
+                    active != null -> active.title + Format.eta(active.total - active.done, active.speed).let { if (it.isEmpty()) "" else ", $it" }
+                    more > 0 -> "$more more under the + button"
+                    all.isEmpty() -> "Scan its QR code, or let it scan this one"
+                    linked > 0 -> if (linked == 1) "1 device connected" else "$linked devices connected"
+                    else -> "Open Hopdrop on the other device"
+                },
+                Modifier.padding(top = 2.dp), style = Type.Small, color = C.muted, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis,
+            )
+        }
+        ThisPhone(state, onQr)
+        Spacer(Modifier.height(BAR_SPACE))
+    }
+}
+
+/** This phone's QR code and name on a raised card, always in reach of the other device's camera. */
+@Composable
+private fun ThisPhone(state: UiState, onQr: () -> Unit) {
+    val context = LocalContext.current
+    val code = Codes.format(state.me.code)
+    Row(
+        Modifier.padding(start = 18.dp, end = 18.dp, top = 14.dp).widthIn(max = 480.dp).fillMaxWidth()
+            .raised(C.surface, C.edge, 32.dp, 6.dp, label = "Show it larger", onClick = onQr).padding(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Image(rememberQr(state), "QR code of this phone", Modifier.background(Color.White, RoundedCornerShape(20.dp)).padding(11.dp).size(88.dp), filterQuality = FilterQuality.None)
+        Column(Modifier.weight(1f).padding(start = 15.dp)) {
+            Text(state.me.name, style = Type.Item.copy(fontSize = 18.sp, lineHeight = 24.sp), color = C.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(code, Modifier.padding(top = 3.dp), style = Type.Code, color = C.muted)
+        }
+        RoundButton(Icons.Copy, "Copy code", tint = C.text, back = C.surface, size = 44.dp, edge = C.edge) { context.copy(code) }
+    }
+}
+
+@Composable
+private fun SharedCard(s: Shared, onDrop: () -> Unit) {
+    Row(
+        Modifier.padding(horizontal = 18.dp).widthIn(max = 480.dp).fillMaxWidth().raised(C.surface, C.edge, 32.dp)
+            .padding(start = 20.dp, top = 11.dp, bottom = 11.dp, end = 11.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text("Tap a device to send", style = Type.Item, color = C.text)
+            Text(
+                s.text ?: "${s.sources.singleOrNull()?.name ?: "${s.sources.size} files"}, ${Format.bytes(s.sources.sumOf { it.size })}",
+                style = Type.Small, color = C.muted, maxLines = 1, overflow = TextOverflow.MiddleEllipsis,
+            )
+        }
+        RoundButton(Icons.Close, "Don't send", tint = C.muted, onClick = onDrop)
+    }
+}
+
+// ---------- the floating bar ----------
+
+@Composable
+private fun BottomBar(screen: Screen, busy: Boolean, modifier: Modifier, go: (Screen) -> Unit, onSend: () -> Unit, onScan: () -> Unit) {
+    Row(modifier.navigationBarsPadding().padding(bottom = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+        // The white circle slides to the chosen screen; Send sits between Files and Settings.
+        val slide by animateDpAsState(if (screen == Screen.Settings) 176.dp else 58.dp * screen.ordinal, spring(0.68f, 380f), label = "slide")
+        Row(
+            Modifier.height(66.dp).background(BarFace, CircleShape).padding(horizontal = 7.dp).drawBehind { drawCircle(Color.White, 26.dp.toPx(), Offset(slide.toPx() + 26.dp.toPx(), size.height / 2)) },
+            horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically,
+        ) {
+            BarItem("Home", Icons.House, screen == Screen.Home) { go(Screen.Home) }
+            Box {
+                BarItem("Files", Icons.Folder, screen == Screen.Files) { go(Screen.Files) }
+                if (busy) Box(Modifier.align(Alignment.TopEnd).padding(10.dp)) { Spacer(Modifier.size(9.dp).background(Violet, CircleShape)) }
+            }
+            Box(Modifier.size(54.dp).press(onClick = onSend).background(Violet, CircleShape).semantics { contentDescription = "Send" }, contentAlignment = Alignment.Center) {
+                Icon(Icons.Plus, null, Modifier.size(25.dp), Color.White)
+            }
+            BarItem("Settings", Icons.Sliders, screen == Screen.Settings) { go(Screen.Settings) }
+        }
+        Box(Modifier.size(66.dp).press(onClick = onScan).background(BarFace, CircleShape).semantics { contentDescription = "Scan a QR code" }, contentAlignment = Alignment.Center) {
+            Icon(Icons.ScanQr, null, Modifier.size(27.dp), Color.White)
+        }
+    }
+}
+
+@Composable
+private fun BarItem(text: String, icon: ImageVector, selected: Boolean, onClick: () -> Unit) {
+    val ink by animateColorAsState(if (selected) Violet else Haze, label = "ink")
+    Box(
+        Modifier.size(52.dp).selectable(selected, remember { MutableInteractionSource() }, null, role = Role.Tab, onClick = onClick)
+            .semantics { contentDescription = text },
+        contentAlignment = Alignment.Center,
+    ) { Icon(icon, null, Modifier.size(22.dp), ink) }
+}
+
+// ---------- shared pieces ----------
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun Sheet(onClose: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+    ModalBottomSheet(
+        onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = C.page, contentColor = C.text,
+        shape = RoundedCornerShape(topStart = 36.dp, topEnd = 36.dp),
+    ) { Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 24.dp), content = content) }
+}
+
+fun Context.copy(text: String) {
+    getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Hopdrop", text))
+    if (Build.VERSION.SDK_INT < 33) Toast.makeText(this, "Copied", Toast.LENGTH_SHORT).show()
+}
+
+/** Starts another app's screen, with a message when nothing on the phone can open it. */
+fun Context.launch(i: Intent, missing: String = "No app on this phone can open it") {
+    runCatching { startActivity(i) }.onFailure { Toast.makeText(this, missing, Toast.LENGTH_SHORT).show() }
+}
+
+/** Devices and files waiting for a yes or no, one at a time. */
+@Composable
+private fun Requests(state: UiState, engine: Engine) {
+    var later by remember { mutableStateOf(emptySet<String>()) }
+    val t = state.requests.lastOrNull { it.id !in later }
+    val d = state.asking.firstOrNull { it.code !in later }
+    if (t != null) {
+        val known = state.devices.find { it.code == t.peer }?.paired == true
+        Ask(
+            if (t.text != null) Icons.Text else Icons.Down,
+            "${t.peerName} wants to send you ${if (t.text != null) "a text" else t.title}",
+            if (t.text != null) "It is shown once you accept." else "${Format.bytes(t.total)}, saved in Downloads in the Hopdrop folder.",
+            "Decline", "Accept", { engine.respond(t.id, false) }, { engine.respond(t.id, true) }, { later = later + t.id },
+            extra = if (known) null else "Accept and save this device" to { engine.respond(t.id, true, pair = true) },
+        )
+    } else if (d != null) Ask(
+        deviceIcon(d.platform), "${d.label} wants to connect",
+        "${d.platform}. Add it only if it is yours or someone you know: its files then arrive without asking.",
+        "Ignore", "Add", { engine.removeDevice(d.code) }, { engine.addDevice(d.code) }, { later = later + d.code },
+    )
+}
+
+@Composable
+private fun Ask(
+    icon: ImageVector, title: String, text: String, no: String, yes: String, onNo: () -> Unit, onYes: () -> Unit, close: () -> Unit,
+    extra: Pair<String, () -> Unit>? = null,
+) = Sheet(close) {
+    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+        Badge(icon, 40.dp)
+        Text(title, Modifier.padding(top = 16.dp), style = Type.Heading, color = C.text, textAlign = TextAlign.Center)
+        Text(text, Modifier.padding(top = 6.dp, bottom = 22.dp), style = Type.Body, color = C.muted, textAlign = TextAlign.Center)
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Pill(no, Modifier.weight(1f), look = Look.Soft, onClick = onNo)
+            Pill(yes, Modifier.weight(1f), onClick = onYes)
+        }
+        if (extra != null) LinkText(extra.first, Modifier.padding(top = 6.dp), onClick = extra.second)
+    }
+}
