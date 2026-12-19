@@ -238,7 +238,7 @@ private fun Home(state: UiState, shared: Shared?, codes: List<String>, onStar: (
             if (state.me.status != Status.Online) Text(text, style = Type.Small, color = color)
             else if (!state.settings.location && linked > 0) LinkText("Show distances", onClick = onLocate)
         }
-        Neurons(all.take(MAX_STARS), chosen = codes,
+        CityMap(all.take(MAX_STARS), chosen = codes,
             progress = if (running.isEmpty()) null else running.sumOf { it.done }.toFloat() / running.sumOf { it.total }.coerceAtLeast(1), Modifier.weight(1f), onStar, onCentre)
         if (shared != null) SharedCard(shared, onDropShared)
         else Column(Modifier.padding(horizontal = 28.dp), horizontalAlignment = Alignment.CenterHorizontally) {
