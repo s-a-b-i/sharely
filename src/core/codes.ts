@@ -40,7 +40,7 @@ export function inviteLink(webUrl: string, code: string): string | null {
 
 /**
  * What a QR code holds: the invite link plus a one-time key. Whoever scanned it was in front of the screen, so the
- * device that showed it connects without asking. Without a website address only Hopdrop's own scanners can read it.
+ * device that showed it connects without asking. Without a website address only DropKiwi's own scanners can read it.
  */
 export const qrText = (webUrl: string, code: string, key: string) => `${inviteLink(webUrl, code) ?? `hopdrop:#c=${code}`}&k=${key}`;
 

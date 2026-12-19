@@ -1,26 +1,26 @@
-# Hopdrop protocol (version 1)
+# DropKiwi protocol (version 1)
 
-This is everything a new Hopdrop client (an Android or iOS app, a desktop app, a CLI) needs to find, pair with and transfer files to and from the existing clients: the website, the browser extension, and each other. The reference implementation is `src/core/engine.ts` and `src/core/protocol.ts`; where this document and the code disagree, the code wins and this document has a bug.
+This is everything a new DropKiwi client (an Android or iOS app, a desktop app, a CLI) needs to find, pair with and transfer files to and from the existing clients: the website, the browser extension, and each other. The reference implementation is `src/core/engine.ts` and `src/core/protocol.ts`; where this document and the code disagree, the code wins and this document has a bug.
 
 Three layers:
 
 1. **Nearby discovery** (optional): an HTTPS endpoint that lists devices on the same network.
 2. **Signalling**: a PeerJS server introduces two devices so they can open a WebRTC connection.
-3. **Hopdrop messages** on a WebRTC data channel: pairing hello, offers, file bytes, acknowledgements, resume.
+3. **DropKiwi messages** on a WebRTC data channel: pairing hello, offers, file bytes, acknowledgements, resume.
 
 ## Device identity
 
 - Every device has an 8-character **code** from the alphabet `23456789ABCDEFGHJKMNPQRSTVWXYZ` (no 0, 1, I, L, O, U), generated with a cryptographic random source and stored permanently. It is shown as `XXXX-XXXX`.
 - When reading a typed code, accept lower case, spaces and dashes, map `O` to `0` and `I`/`L` to `1`, then reject anything that is not 8 alphabet characters. An invite link carries the code as `#c=CODE` (`https://<site>/#c=K7QM2XPA`).
 - The **peer id** on the signalling server is `hopdrop-v1-` followed by the code in lower case: `hopdrop-v1-k7qm2xpa`.
-- Each device also has a display **name** (for example `Ali's iPhone`) and a **platform** string (for example `Hopdrop app on Android`, `Chrome on Windows`). Both are at most 60 characters.
+- Each device also has a display **name** (for example `Ali's iPhone`) and a **platform** string (for example `DropKiwi app on Android`, `Chrome on Windows`). Both are at most 60 characters.
 
 ## 1. Nearby discovery
 
 `POST https://<hopdrop website>/api/nearby`, JSON body:
 
 ```json
-{ "code": "K7QM2XPA", "name": "Ali's iPhone", "platform": "Hopdrop app on iOS" }
+{ "code": "K7QM2XPA", "name": "Ali's iPhone", "platform": "DropKiwi app on iOS" }
 ```
 
 Response:
@@ -47,7 +47,7 @@ Clients use a [PeerJS](https://peerjs.com) server. By default this is the public
 - **ICE servers:** `stun:stun.l.google.com:19302`, `stun:stun.cloudflare.com:3478`, `stun:global.stun.twilio.com:3478`, plus any TURN servers the user configured.
 - **Duplicate connections:** if both devices connect to each other at the same time, both keep the connection started by the device whose code sorts first, and close the other one. A second connection from the same side, or one that opens more than 10 seconds after the first, replaces the first: the old one is dead (a phone that slept or lost its network).
 
-## 3. Hopdrop messages
+## 3. DropKiwi messages
 
 The data channel is reliable and ordered. **Text frames** are JSON control messages. **Binary frames** are file bytes. Each JSON message has a type field `t`.
 
@@ -56,10 +56,10 @@ The data channel is reliable and ordered. **Text frames** are JSON control messa
 Right after the channel opens, both sides send:
 
 ```json
-{ "t": "hello", "v": 1, "name": "Ali's iPhone", "platform": "Hopdrop app on iOS", "paired": true, "app": "1.0.0" }
+{ "t": "hello", "v": 1, "name": "Ali's iPhone", "platform": "DropKiwi app on iOS", "paired": true, "app": "1.0.0" }
 ```
 
-An optional `site` (`"https://hopdrop.example"`) is the address of the website, sent by devices that know it. A device without an address takes it from a saved device, for its QR code and nearby discovery.
+An optional `site` (`"https://dropkiwi.example"`) is the address of the website, sent by devices that know it. A device without an address takes it from a saved device, for its QR code and nearby discovery.
 
 An optional `key` connects devices without asking. A QR code holds `https://<site>/#c=CODE&k=KEY` (or `hopdrop:#c=CODE&k=KEY` when the device does not know the website's address); the key is random and only on that screen. The device that scanned it sends it as `key` with `paired: true`. If it matches, the device that showed it saves the other one at once, answers with its own hello, and makes a new key: each works once. A wrong or missing key means the normal request.
 
@@ -96,7 +96,7 @@ Files from saved devices may start without asking (a user setting, on by default
 
 ## Native apps
 
-The Android app (Kotlin, `C:\Persomal\Apps\Hopdrop`) is the second kind below.
+The Android app (Kotlin, `C:\Persomal\Apps\DropKiwi`) is the second kind below.
 
 Two ways to build an app that works with everything above:
 

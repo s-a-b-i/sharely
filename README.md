@@ -1,8 +1,8 @@
 <div align="center">
 
-<img src="docs/images/icon.png" width="96" alt="Hopdrop icon" />
+<img src="docs/images/icon.png" width="96" alt="DropKiwi icon" />
 
-# Hopdrop
+# DropKiwi
 
 **Send files of any size between your devices: computer to computer, computer to phone.**<br />
 Peer to peer over WebRTC, end-to-end encrypted, and never stored on a server.
@@ -13,7 +13,7 @@ Peer to peer over WebRTC, end-to-end encrypted, and never stored on a server.
 ![React 19](https://img.shields.io/badge/React-19-FFD84D?style=flat-square&labelColor=111111)
 ![No size limit](https://img.shields.io/badge/file%20size-no%20limit-FF5A4E?style=flat-square&labelColor=111111)
 
-<img src="docs/images/app.png" alt="The Hopdrop page in the browser extension: device code with QR code, paired device, send area and finished transfers" width="900" />
+<img src="docs/images/app.png" alt="The DropKiwi page in the browser extension: device code with QR code, paired device, send area and finished transfers" width="900" />
 
 </div>
 
@@ -31,7 +31,7 @@ Peer to peer over WebRTC, end-to-end encrypted, and never stored on a server.
 
 ## What it does
 
-Hopdrop comes in two forms that talk to each other: a **browser extension** for Chrome and Edge, and a **web app** for phones and any other browser. Pair two devices once with an 8-character code or a QR code; after that, files, whole folders, links and text go straight from one to the other.
+DropKiwi comes in two forms that talk to each other: a **browser extension** for Chrome and Edge, and a **web app** for phones and any other browser. Pair two devices once with an 8-character code or a QR code; after that, files, whole folders, links and text go straight from one to the other.
 
 | | |
 |---|---|
@@ -39,7 +39,7 @@ Hopdrop comes in two forms that talk to each other: a **browser extension** for 
 | **Nothing on a server** | File bytes travel over an encrypted WebRTC data channel (DTLS) between the two devices. A small connection server only introduces them. |
 | **Resumes after drops** | If the connection breaks, the transfer pauses and continues from the last byte written to disk when the devices reconnect. |
 | **Whole folders** | Subfolders are kept and recreated on the receiving side. |
-| **Receives in the background** | The extension keeps a hidden offscreen page connected while the browser runs, so no Hopdrop tab has to be open. |
+| **Receives in the background** | The extension keeps a hidden offscreen page connected while the browser runs, so no DropKiwi tab has to be open. |
 | **Right-click to send** | Send the current page, a link, an image, a video or selected text from the context menu. |
 | **Links and text** | Paste a link on the laptop, open it on the phone. Received links open with one click. |
 | **Finds nearby devices** | Devices on the same Wi-Fi appear by themselves, on the website and in the extension, with a one-tap Connect. No code to type. |
@@ -77,12 +77,12 @@ npm run build        # extension -> dist/
 3. The other device shows **Wants to connect**. Click **Add** there.
 4. Drop files on the device, or use **Choose files** / **Choose a folder** on the full page (`Alt+Shift+F`).
 
-Received files land in `Downloads/Hopdrop/`. The folder name can be changed in Settings.
+Received files land in `Downloads/DropKiwi/`. The folder name can be changed in Settings.
 
 | Shortcut | Action |
 |---|---|
 | `Alt+Shift+S` | Open the popup |
-| `Alt+Shift+F` | Open the full Hopdrop page |
+| `Alt+Shift+F` | Open the full DropKiwi page |
 
 ## How it works
 
@@ -123,15 +123,15 @@ One React app with clean routes (no `.html` in the address):
 | `/` | Home page: drop area (files picked there open in the app), how it works, features, download, questions |
 | `/app` | The web app. Its code (engine, PeerJS) is a separate chunk, loaded when `/app` opens or in the background once the home page is idle |
 | `_redirects` | Netlify: `/app` and every other route serve `index.html`; old `/app.html` links redirect to `/app` |
-| `hopdrop-extension.zip` | The packaged extension, offered as a download |
+| `dropkiwi-extension.zip` | The packaged extension, offered as a download |
 | `sw.js`, `manifest.webmanifest` | Home-screen install, offline shell, Android share target |
 | `_headers` | Cache rules for Netlify and Cloudflare Pages |
 
 **Light and dark.** The sun/moon button switches themes; the first visit follows the system setting. Colours are CSS variables in `src/web/web.css`.
 
-**One tab at a time.** All tabs of the site share one device code, so one tab runs Hopdrop and any other tab offers "Use Hopdrop in this tab". Closing or reloading the page releases the code at once.
+**One tab at a time.** All tabs of the site share one device code, so one tab runs DropKiwi and any other tab offers "Use DropKiwi in this tab". Closing or reloading the page releases the code at once.
 
-**Phones.** On the website, a device's QR code links to the site itself (`https://your-site/#c=CODE`); scanning it opens the app and adds that device. Once installed on Android, Hopdrop is listed in the share menu of every app. During a transfer the page holds a screen wake lock, because mobile browsers pause pages when the screen turns off. The page still has to stay open until the transfer finishes.
+**Phones.** On the website, a device's QR code links to the site itself (`https://your-site/#c=CODE`); scanning it opens the app and adds that device. Once installed on Android, DropKiwi is listed in the share menu of every app. During a transfer the page holds a screen wake lock, because mobile browsers pause pages when the screen turns off. The page still has to stay open until the transfer finishes.
 
 **Hosting.** Any static host with HTTPS works; HTTPS is required for the service worker and for OPFS.
 
@@ -140,13 +140,13 @@ npm run build:site
 npx vercel deploy dist-web --prod        # or upload dist-web/ to Netlify / Cloudflare Pages
 ```
 
-Then enter the site address in the extension under **Settings → Your Hopdrop website**, so the extension's QR codes open it too.
+Then enter the site address in the extension under **Settings → Your DropKiwi website**, so the extension's QR codes open it too.
 
 **Locally:** `npm run preview:web` serves the site at http://localhost:4173. A phone on the same Wi-Fi cannot use the full feature set over `http://<computer-ip>:4173`, because browsers only allow OPFS and service workers over HTTPS or on localhost.
 
 ## Nearby devices
 
-Browsers cannot scan the local network, so nearby discovery works the way Snapdrop and PairDrop do: every open Hopdrop checks in with a small service every 12 seconds, and the service returns the other devices behind the same public address (IPv4 as is, IPv6 by its /64 network). Only a salted hash of the address is stored, and entries expire after 45 seconds.
+Browsers cannot scan the local network, so nearby discovery works the way Snapdrop and PairDrop do: every open DropKiwi checks in with a small service every 12 seconds, and the service returns the other devices behind the same public address (IPv4 as is, IPv6 by its /64 network). Only a salted hash of the address is stored, and entries expire after 45 seconds.
 
 - On Netlify it runs as a function (`netlify/functions/nearby.mjs`, `POST /api/nearby`) with state in Netlify Blobs, so it needs no other server. The extension uses the website's endpoint (`https://s-h-a-r-e-l-y.netlify.app` unless Settings name another site or service).
 - Self-hosted: `npm run nearby` (`server/nearby.mjs`), then set **Settings → Network → Nearby service**.
@@ -171,7 +171,7 @@ Browsers cannot scan the local network, so nearby discovery works the way Snapdr
 | Command | What it does |
 |---|---|
 | `npm run build` | Icons, extension pages and service worker → `dist/` |
-| `npm run build:site` | `hopdrop.zip` + website → `dist-web/` |
+| `npm run build:site` | `dropkiwi.zip` + website → `dist-web/` |
 | `npm run preview:web` | Serve `dist-web/` on http://localhost:4173 |
 | `npm run dev:web` | Website with hot reload |
 | `npm run package` | Build and zip the extension for the Chrome Web Store |
@@ -202,7 +202,7 @@ docs/images/   README images (node scripts/readme-shots.mjs for the extension, n
 ## Testing
 
 - **`npm test`**: unit tests for device codes, safe file names (no `..` path escapes, no Windows reserved names), size formatting and protocol helpers.
-- **`npm run e2e`**: starts two separate Chrome for Testing instances with the built extension. They pair through the UI, B closes its Hopdrop page, A sends a 2.2 GB file, and the copy in B's `Downloads/Hopdrop` is compared with the original by SHA-256. B then sends a link back. `HOPDROP_E2E_MB=200` uses a smaller file; `HOPDROP_E2E_HEADFUL=1` shows the windows.
+- **`npm run e2e`**: starts two separate Chrome for Testing instances with the built extension. They pair through the UI, B closes its DropKiwi page, A sends a 2.2 GB file, and the copy in B's `Downloads/DropKiwi` is compared with the original by SHA-256. B then sends a link back. `HOPDROP_E2E_MB=200` uses a smaller file; `HOPDROP_E2E_HEADFUL=1` shows the windows.
 - **`npm run e2e:mobile`**: opens the app at iPhone width with long file names, a running transfer and activity, in light and dark, and fails if anything sticks out sideways. Needs `npm run preview:web` running.
 - **`npm run e2e:nearby`**: starts the self-hosted nearby service and opens the website in two browsers and the extension in a third. All three must find each other without codes, and one tap on Connect must pair a phone website with the extension. Needs `npm run preview:web` running.
 - **`npm run e2e:tabs`**: two tabs in one browser (the second offers to take over, takeover works, a reload reconnects in about a second) and the home page drop area opening the app with the picked file. Needs `npm run preview:web` running.

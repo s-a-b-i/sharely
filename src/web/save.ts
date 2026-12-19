@@ -138,6 +138,6 @@ export async function save(loaded: { item: Waiting; file: File }[]): Promise<Wai
     download(single.file, single.item.name);
     return [single.item];
   }
-  download(await zip(loaded.map((l) => ({ name: l.item.dir ? `${l.item.dir}/${l.item.name}` : l.item.name, file: l.file }))), `Hopdrop ${loaded.length} files.zip`);
+  download(await zip(loaded.map((l) => ({ name: l.item.dir ? `${l.item.dir}/${l.item.name}` : l.item.name, file: l.file }))), `DropKiwi ${loaded.length} files.zip`);
   return all;
 }

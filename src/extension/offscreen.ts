@@ -1,5 +1,5 @@
 /**
- * The offscreen document: runs the engine for the whole browser, so Hopdrop stays reachable while no Hopdrop page
+ * The offscreen document: runs the engine for the whole browser, so DropKiwi stays reachable while no DropKiwi page
  * is open. Offscreen documents only get chrome.runtime, so settings and history live in this page's localStorage,
  * and downloads/notifications are asked of the service worker.
  */

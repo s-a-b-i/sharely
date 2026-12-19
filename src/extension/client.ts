@@ -31,7 +31,7 @@ export function extensionClient(): Client {
       waiting.set(m.id, { resolve, reject });
       post(m);
       setTimeout(() => {
-        if (waiting.delete(m.id)) reject(new Error('Hopdrop is not responding. Try again.'));
+        if (waiting.delete(m.id)) reject(new Error('DropKiwi is not responding. Try again.'));
       }, 20000);
     });
 

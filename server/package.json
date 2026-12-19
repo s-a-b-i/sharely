@@ -1,8 +1,8 @@
 {
-  "name": "hopdrop-signal",
+  "name": "dropkiwi-signal",
   "private": true,
   "type": "module",
-  "description": "Optional self-hosted connection (signalling) server for Hopdrop. Files never pass through it.",
+  "description": "Optional self-hosted connection (signalling) server for DropKiwi. Files never pass through it.",
   "scripts": { "start": "node signal.mjs" },
   "dependencies": { "peer": "^1.0.2" }
 }

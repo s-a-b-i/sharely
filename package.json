@@ -1,9 +1,9 @@
 {
-  "name": "hopdrop",
+  "name": "dropkiwi",
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "Hopdrop: send files of any size, links and text between your devices, peer to peer.",
+  "description": "DropKiwi: send files of any size, links and text between your devices, peer to peer.",
   "scripts": {
     "icons": "node scripts/make-icons.mjs",
     "build": "npm run icons && vite build && vite build --mode background",
