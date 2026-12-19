@@ -1,13 +1,13 @@
 import { FilePlus2, Link2, Maximize2 } from 'lucide-react';
 import { useState } from 'react';
-import { formatCode } from '../core/codes';
-import type { Device } from '../core/types';
+import { formatCode, qrText } from '../core/codes';
+import type { Device, EngineState } from '../core/types';
 import { Celebration } from './Celebration';
 import { ConnectionIsland } from './Connection';
-import { CopyButton, DeviceIcon, deviceLabel, Loader, Logo, StatusChip } from './bits';
+import { CopyButton, DeviceIcon, deviceLabel, Loader, Logo, Qr, StatusChip } from './bits';
 import { useClient, useEngineState } from './client';
 import { IconButton, Status } from './components';
-import { AddDevice, NearbyList, PairRequests } from './Devices';
+import { AddDevice, NearbyList, PairRequests, siteFor } from './Devices';
 import { itemsFromDrop, textFromDrop } from './files';
 import { MiniTransfer, Requests, isActive } from './Transfers';
 
@@ -48,15 +48,14 @@ function DeviceRow({ d }: { d: Device }) {
           if (t) void client.call('sendText', d.code, t).then(() => flash('Sent'));
         }
       }}
-      className={`card3d flex items-center gap-3 p-3 ${over ? '!border-primary' : ''}`}
+      className={`card3d flex items-center gap-3 py-2.5 pl-4 pr-2.5 ${over ? '!border-primary' : ''}`}
     >
       <span className="shrink-0 text-muted">
         <DeviceIcon platform={d.platform} size={21} />
       </span>
       <div className="min-w-0 flex-1">
         <div className="truncate text-[15px] font-bold text-fg">{deviceLabel(d)}</div>
-        {d.platform && <div className="truncate text-[12.5px] text-muted">{d.platform}</div>}
-        <div className="truncate">
+        <div className="flex min-w-0 items-center gap-2 [&>span:first-child]:shrink-0">
           {note ? (
             <Status tone="ok">{note}</Status>
           ) : over ? (
@@ -66,6 +65,7 @@ function DeviceRow({ d }: { d: Device }) {
               {d.online ? 'Online' : 'Offline'}
             </Status>
           )}
+          {!note && !over && d.platform && <span className="min-w-0 truncate text-[12.5px] text-muted">{d.platform}</span>}
         </div>
       </div>
       <IconButton
@@ -85,6 +85,29 @@ function DeviceRow({ d }: { d: Device }) {
   );
 }
 
+/** This device: its QR code for a phone camera, and the code to type. */
+function ThisDevice({ state }: { state: EngineState }) {
+  const code = formatCode(state.me.code);
+  return (
+    <section className="card3d p-3">
+      <div className="flex items-center gap-3.5">
+        <Qr text={qrText(siteFor(state), state.me.code, state.me.key ?? '')} size={104} />
+        <div className="min-w-0 flex-1">
+          <div className="truncate text-[15px] font-bold text-fg">{state.me.name}</div>
+          <div className="mt-0.5 text-[12.5px] leading-snug text-muted">Scan with a phone camera, or type the code.</div>
+          <div className="mt-1.5 flex items-center justify-between gap-2">
+            <span className="select-all whitespace-nowrap font-mono text-[17px] font-semibold tracking-[0.04em] text-fg" aria-label="Your device code">
+              {code}
+            </span>
+            <CopyButton text={code} label="Copy code" className="!h-9 !w-9" />
+          </div>
+        </div>
+      </div>
+      {state.me.error && <p className="mt-2 text-xs text-red-600 dark:text-red-400">{state.me.error}</p>}
+    </section>
+  );
+}
+
 export function Popup() {
   const client = useClient();
   const state = useEngineState();
@@ -101,7 +124,7 @@ export function Popup() {
 
   return (
     <main className="w-full bg-page">
-      <header className="flex items-center gap-2.5 border-b border-line px-4 py-3">
+      <header className="sticky top-0 z-30 flex items-center gap-2.5 border-b border-line bg-page px-4 py-2.5">
         <Logo />
         <div className="ml-auto flex items-center gap-2">
           <StatusChip me={state.me} />
@@ -111,17 +134,8 @@ export function Popup() {
         </div>
       </header>
 
-      <div className="space-y-5 p-4">
-        <section>
-          <div className="mb-1.5 text-[13px] font-semibold text-muted">Code of this device</div>
-          <div className="flex items-center gap-2">
-            <div className="field flex h-11 flex-1 select-all items-center justify-center !bg-alt font-mono text-lg font-semibold tracking-[0.14em]" aria-label="Your device code">
-              {formatCode(state.me.code)}
-            </div>
-            <CopyButton text={formatCode(state.me.code)} label="Copy code" className="!h-11 !w-11" />
-          </div>
-          {state.me.error && <p className="mt-2 text-xs text-red-600 dark:text-red-400">{state.me.error}</p>}
-        </section>
+      <div className="space-y-4 p-4">
+        <ThisDevice state={state} />
 
         <Requests state={state} />
         <PairRequests state={state} />
@@ -129,7 +143,7 @@ export function Popup() {
         {active.length > 0 && (
           <section>
             <SectionTitle>Moving now</SectionTitle>
-            <ul className="space-y-3">
+            <ul className="space-y-2.5">
               {active.slice(0, 4).map((t) => (
                 <MiniTransfer key={t.id} t={t} />
               ))}
@@ -138,10 +152,10 @@ export function Popup() {
         )}
 
         <section>
-          <SectionTitle>Send to</SectionTitle>
+          <SectionTitle>{devices.length ? 'Send to' : 'Connect a device'}</SectionTitle>
           {devices.length ? (
             <>
-              <ul className="space-y-3">
+              <ul className="space-y-2.5">
                 {devices.map((d) => (
                   <DeviceRow key={d.code} d={d} />
                 ))}
@@ -156,16 +170,10 @@ export function Popup() {
           )}
         </section>
 
-        {state.nearby.length > 0 && (
-          <section>
-            <NearbyList state={state} compact />
-          </section>
-        )}
-
         {recent.length > 0 && (
           <section>
             <SectionTitle>Recent</SectionTitle>
-            <ul className="space-y-3">
+            <ul className="space-y-2.5">
               {recent.map((t) => (
                 <MiniTransfer key={t.id} t={t} />
               ))}
@@ -173,10 +181,19 @@ export function Popup() {
           </section>
         )}
 
-        <button type="button" className="btn btn-primary btn-lg btn-block" onClick={() => client.openApp?.()}>
+
+        {state.nearby.length > 0 && (
+          <section>
+            <NearbyList state={state} compact />
+          </section>
+        )}
+      </div>
+      {/* Always in reach: the popup is at most 600 px high and scrolls. */}
+      <footer className="sticky bottom-0 z-30 border-t border-line bg-page px-4 py-3">
+        <button type="button" className="btn btn-primary btn-block" onClick={() => client.openApp?.()}>
           Open DropKiwi
         </button>
-      </div>
+      </footer>
       <Celebration />
       <ConnectionIsland state={state} />
     </main>

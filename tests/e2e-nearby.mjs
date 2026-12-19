@@ -74,7 +74,7 @@ try {
   await until('request on the extension', async () => /Wants to connect/i.test(await text(ext)));
   await ext.$$eval('button', (bs) => [...bs].find((b) => b.textContent.trim() === 'Add')?.click());
   await until('paired both ways', () =>
-    phone.evaluate(() => [...document.querySelectorAll('li')].some((l) => /Office PC/.test(l.textContent) && /Online/.test(l.textContent) && !/Connect/.test(l.textContent))),
+    phone.evaluate(() => [...document.querySelectorAll('[role="radio"]')].some((l) => /Office PC/.test(l.textContent) && !!l.querySelector('[aria-label="Online"]'))),
   );
   log('one tap on Connect, accepted on the extension: paired and online');
   log('PASS');

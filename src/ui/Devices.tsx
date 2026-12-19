@@ -11,7 +11,7 @@ import { useDialog } from './Dialog';
 import { canScan, Scanner } from './Scanner';
 
 /** The website's address, as far as this device knows it. */
-function siteFor(state: EngineState): string {
+export function siteFor(state: EngineState): string {
   // A website address from Settings wins. Otherwise the website points at itself, and the extension at the DropKiwi site.
   return state.settings.webUrl || (state.host === 'web' ? location.href.replace(/[#?].*$/, '').replace(/[^/]*$/, '') : DEFAULT_SITE);
 }

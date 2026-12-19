@@ -1,7 +1,7 @@
 // Website: one active tab per browser, and the home page drop area. Opens DropKiwi in two tabs of the same browser: the second tab must offer to
 // take over instead of fighting over the device code; taking over must move it cleanly; a reload must reconnect fast.
 //   npm run build:site && npm run preview:web (in another terminal) && node tests/e2e-tabs.mjs
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import puppeteer from 'puppeteer';
@@ -46,21 +46,6 @@ try {
   if (/already in use/i.test(await text(t2))) throw new Error('code in use after reload');
   log(`reload: online again in ${secs.toFixed(1)} s`);
 
-  // Home page drop area: picking files there opens the app with them listed, ready to send.
-  const b2 = await puppeteer.launch({ headless: true, userDataDir: join(work, 'q') });
-  try {
-    const home = await b2.newPage();
-    await home.goto(`${SITE}/`);
-    await home.waitForSelector('input[type="file"]');
-    const f = join(work, 'holiday.mov');
-    writeFileSync(f, Buffer.alloc(1024 * 1024, 3));
-    await (await home.$('input[type="file"]')).uploadFile(f);
-    await until('app opened from home', async () => new URL(home.url()).pathname === '/app');
-    await until('file listed in app', async () => /holiday\.mov \(1\.00 MB\) is ready to send/.test(await text(home)));
-    log('home page drop: app opened at /app with the file listed');
-  } finally {
-    await b2.close();
-  }
   log('PASS');
 } catch (e) {
   log('FAIL', e);

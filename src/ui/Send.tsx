@@ -259,6 +259,7 @@ export function SendPanel({ state, initialTo, initialFiles, className = '', scro
       <label className="field flex min-h-[48px] flex-1 items-center gap-2.5 !px-4">
         <Link2 size={18} strokeWidth={2} className="shrink-0 text-muted" aria-hidden="true" />
         <textarea
+          ref={textRef}
         value={text}
         onChange={(e) => setText(e.target.value)}
         onKeyDown={(e) => {
