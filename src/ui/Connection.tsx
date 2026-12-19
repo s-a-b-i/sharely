@@ -8,7 +8,7 @@ import { platformName } from '../core/format';
 /**
  * Shows the moment a device connects or drops, the same way on the website, in the extension and in the Android app
  * (ui/Connect.kt there). The first time a device connects it fills the screen (Stage); later reconnects and drops are a
- * small island at the top. Both use the thread (Thread.tsx). Neither blocks clicks.
+ * small island in the middle. Both use the thread (Thread.tsx). Neither blocks clicks.
  */
 interface Note {
   key: number;
@@ -95,7 +95,7 @@ export function ConnectionIsland({ state }: { state: EngineState | null }) {
       </div>
     );
   return (
-    <div className="pointer-events-none fixed inset-x-0 top-3 z-[70] flex justify-center px-3" role="status" aria-live="polite" data-connection={note.kind}>
+    <div className="pointer-events-none fixed inset-0 z-[70] grid place-items-center px-3" role="status" aria-live="polite" data-connection={note.kind}>
       <div key={note.key} className={`isl ${on ? 'isl-on' : 'isl-off'}`}>
         <ThreadScene look={large ? ISLAND_LARGE : ISLAND} me={platformName()} other={note.platform} broken={!on} />
         <div className="isl-text">

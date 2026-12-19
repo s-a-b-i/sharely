@@ -162,28 +162,28 @@ body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.6 'Plu
   .stage .stage-text { color: #fff; } .stage .stage-name { color: rgb(255 255 255 / 0.85); }
   .stage-name { margin-top: 8px; max-width: 86vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 18px; font-weight: 600; color: var(--muted); }
   .stage-detail { margin-top: 4px; max-width: 70vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 16px; opacity: 0.65; }
-  .cel-card { pointer-events: none; animation: cel-in 0.7s cubic-bezier(0.16, 1, 0.3, 1) both, cel-out 0.45s ease-in 3.5s forwards; }
+  .cel-card { pointer-events: none; box-shadow: 0 5px 0 var(--border-strong), 0 18px 44px rgb(0 0 0 / 0.22); animation: cel-in 0.7s cubic-bezier(0.16, 1, 0.3, 1) both, cel-out 0.45s ease-in 3.5s forwards; }
   @keyframes stage-in { from { opacity: 0; } }
   @keyframes stage-out { to { opacity: 0; transform: scale(1.03); } }
   @keyframes stage-text { from { opacity: 0; transform: translateY(22px); } }
-  @keyframes cel-in { from { opacity: 0; transform: translateY(-60px) scale(0.94); } }
-  @keyframes cel-out { to { opacity: 0; transform: translateY(-30px) scale(0.97); } }
+  @keyframes cel-in { from { opacity: 0; transform: scale(0.7); } }
+  @keyframes cel-out { to { opacity: 0; transform: scale(0.9); } }
   @media (min-width: 1024px) and (min-height: 620px) { .stage-text { margin-top: 140px; } .stage-title { font-size: 58px; } .stage-name { font-size: 24px; margin-top: 12px; } .stage-detail { font-size: 19px; } }
 
   /* Progress bars: the fill glides. */
   .flow { transition: width 0.8s cubic-bezier(0.22, 1, 0.36, 1); }
 
-  /* Reconnected / disconnected (src/ui/Connection.tsx): a dark island at the top, the same in light and dark. */
+  /* Reconnected / disconnected (src/ui/Connection.tsx): a dark island in the middle, the same in light and dark. */
   .isl { display: flex; align-items: center; gap: 88px; width: max-content; max-width: calc(100vw - 24px); padding: 12px 24px 12px 88px; overflow: hidden;
-    border-radius: 999px; background: #18181b; color: #fff; --surface: #2c2c31; --text: #fff; --border-strong: transparent; --primary: #a594ff; border: 1px solid rgb(255 255 255 / 0.12); box-shadow: 0 10px 26px rgb(0 0 0 / 0.22); transform-origin: 50% 0; }
+    border-radius: 999px; background: #18181b; color: #fff; --surface: #2c2c31; --text: #fff; --border-strong: transparent; --primary: #a594ff; border: 1px solid rgb(255 255 255 / 0.12); box-shadow: 0 10px 26px rgb(0 0 0 / 0.22); }
   .isl-on { animation: isl-open 0.75s cubic-bezier(0.16, 1.2, 0.3, 1) both, isl-close 0.4s cubic-bezier(0.6, 0, 0.8, 0.3) 3.2s forwards; }
   .isl-off { animation: isl-open 0.75s cubic-bezier(0.16, 1.2, 0.3, 1) both, isl-close 0.4s cubic-bezier(0.6, 0, 0.8, 0.3) 2.3s forwards; }
   .isl-text { min-width: 0; line-height: 1.25; }
   .isl-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 16px; font-weight: 700; letter-spacing: -0.01em; }
   .isl-sub { font-size: 14px; font-weight: 600; color: #5ee39a; }
   .isl-off .isl-sub { color: #c5c0d4; }
-  @keyframes isl-open { 0% { opacity: 0; transform: translateY(-40px) scale(0.5); } 40% { opacity: 1; } }
-  @keyframes isl-close { to { opacity: 0; transform: translateY(-36px) scale(0.7); } }
+  @keyframes isl-open { 0% { opacity: 0; transform: scale(0.5); } 40% { opacity: 1; } }
+  @keyframes isl-close { to { opacity: 0; transform: scale(0.7); } }
   @media (min-width: 1024px) and (min-height: 620px) { .isl { gap: 134px; padding: 18px 40px 18px 134px; } .isl-name { font-size: 22px; letter-spacing: -0.02em; } .isl-sub { font-size: 17px; } }
 
   /* The loading screen grows on large screens, so it doesn't look lost in the middle of a big monitor. */
