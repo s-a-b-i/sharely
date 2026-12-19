@@ -261,17 +261,18 @@ export function HeroStage() {
   }, [phase, reduce]);
 
   return (
-    <div className="relative mx-auto w-full max-w-[1080px] select-none pb-[17%]" aria-hidden="true">
+    // Phones: the scene takes the full width and the devices grow, so their screens stay readable.
+    <div className="relative mx-auto w-full max-w-[1080px] select-none pb-[40%] max-sm:-mx-3 max-sm:w-[calc(100%+1.5rem)] sm:pb-[17%]" aria-hidden="true">
       {/* The TV stands behind; the iPad and iPhone sit in front of its lower half. */}
-      <Tv className="mx-auto w-[74%]">
+      <Tv className="mx-auto w-[92%] sm:w-[74%]">
         <TvScreen phase={phase} reduce={reduce} />
       </Tv>
-      <div className="absolute bottom-0 left-0 w-[40%]">
+      <div className="absolute bottom-0 left-0 w-[64%] sm:w-[40%]">
         <Tablet>
           <SendPanel phase={phase} />
         </Tablet>
       </div>
-      <div className="absolute bottom-0 right-[7%] w-[14%]">
+      <div className="absolute bottom-0 right-[3%] w-[25%] sm:right-[7%] sm:w-[14%]">
         <Phone>
           <PhoneScreen phase={phase} />
         </Phone>

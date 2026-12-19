@@ -1,14 +1,13 @@
-import { Info, MonitorSmartphone, Settings as Cog } from 'lucide-react';
+import { MonitorSmartphone, Settings as Cog } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { formatCode, keyOf, normalizeCode } from '../core/codes';
-import { formatBytes } from '../core/format';
 import type { OutItem } from '../core/engine';
 import { useClient, useEngineState } from './client';
 import { Loader, Logo, StatusChip } from './bits';
 import { Celebration } from './Celebration';
 import { ConnectionIsland } from './Connection';
 import { IconButton, Panel, TextButton } from './components';
-import { ConnectFirst, DevicesBody, MyCodeButton, PairRequests } from './Devices';
+import { ConnectPanel, DevicesBody, MyCodeButton, PairRequests } from './Devices';
 import { Sheet } from './Sheet';
 import { SendPanel } from './Send';
 import { SettingsPanel } from './SettingsPanel';
@@ -97,8 +96,9 @@ export function AppPage({ invite, shared, initialFiles, initialTo, home }: { inv
   return (
     <div className="min-h-[100dvh] bg-alt dark:bg-page">
       <SiteHeader home={home}>
-        {state && <MyCodeButton state={state} />}
-        {state && <span className="sm:hidden"><StatusChip me={state.me} /></span>}
+        {/* Before a device is connected, the Connect panel already shows the code and the status. */}
+        {state && paired && <MyCodeButton state={state} />}
+        {state && paired && <span className="sm:hidden"><StatusChip me={state.me} /></span>}
         {state && paired && (
           <button
             type="button"
@@ -110,9 +110,12 @@ export function AppPage({ invite, shared, initialFiles, initialTo, home }: { inv
             <span className="rounded-md bg-alt px-1.5 text-xs tabular-nums text-muted">{online}/{state.devices.filter((d) => d.paired).length}</span>
           </button>
         )}
-        <IconButton label="Settings" onClick={() => setSheet('settings')}>
-          <Cog size={17} strokeWidth={2} />
-        </IconButton>
+        {/* Only the extension has options of its own; on the website everything lives where it is used. */}
+        {client.kind === 'extension' && (
+          <IconButton label="Extension settings" onClick={() => setSheet('settings')}>
+            <Cog size={17} strokeWidth={2} />
+          </IconButton>
+        )}
       </SiteHeader>
 
       <main className={`wrap pb-28 pt-6 sm:pt-8 lg:pb-8 ${fit ? 'flex h-[max(680px,calc(100dvh-61px))] flex-col !py-6' : ''}`}>
@@ -124,13 +127,7 @@ export function AppPage({ invite, shared, initialFiles, initialTo, home }: { inv
           <div className={fit ? 'flex min-h-0 flex-1 flex-col gap-5' : 'space-y-5'}>
             {!paired && (
               <div className="shrink-0 pt-2">
-                <h1 className="text-[clamp(1.7rem,2.6vw,2.3rem)] font-semibold leading-[1.1] tracking-[-0.035em] text-fg">Connect a device</h1>
-                <p className="mt-2 flex items-start gap-2 text-[0.95rem] leading-relaxed text-muted">
-                  <Info size={16} strokeWidth={2} className="mt-[3px] shrink-0" />
-                  {client.kind === 'extension'
-                    ? 'DropKiwi keeps receiving in the background while the browser is open.'
-                    : 'Files go straight between your devices and are never uploaded.'}
-                </p>
+                <h1 className="text-[clamp(1.7rem,2.6vw,2.3rem)] font-semibold leading-[1.1] tracking-[-0.035em] text-fg">Send in two steps</h1>
               </div>
             )}
             {hasAlerts && (
@@ -148,33 +145,23 @@ export function AppPage({ invite, shared, initialFiles, initialTo, home }: { inv
                 <PairRequests state={state} />
               </div>
             )}
-            {paired ? (
-              // Wide screens: Send and Activity side by side, the same height, each scrolling inside.
-              // Smaller screens: one column, Send first.
-              <div className={`grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)] ${fit ? 'min-h-0 flex-1' : ''}`}>
-                <div className="min-h-0 min-w-0">
-                  <SendPanel state={state} initialFiles={initialFiles} initialTo={initialTo} className={fit ? 'h-full' : ''} scroll={fit} onAddDevice={() => setSheet('devices')} />
-                </div>
-                <div className="min-h-0 min-w-0">
-                  <RecentPanel state={state} className={fit ? 'h-full' : ''} scroll={fit} />
-                </div>
+            {/* One layout before and after connecting, so what was added in Send stays put when a device connects.
+                Before: Send (step 1) and Connect (step 2). After: Send and Activity. Phones: one column, Send first. */}
+            <div className={`grid grid-cols-1 gap-5 ${paired ? 'xl:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]' : 'lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)] xl:grid-cols-[minmax(0,1.75fr)_minmax(0,1fr)]'} ${fit ? 'min-h-0 flex-1' : ''}`}>
+              <div className="min-h-0 min-w-0">
+                <SendPanel state={state} initialFiles={initialFiles} initialTo={initialTo} className={fit ? 'h-full' : 'lg:h-full'} scroll={fit} onAddDevice={() => setSheet('devices')} />
               </div>
-            ) : (
-              <>
-                {initialFiles && initialFiles.length > 0 && (
-                  <Panel className="!p-4" tone="attention">
-                    <p className="text-[15px] text-fg">
-                      <span className="font-semibold">
-                        {initialFiles.length === 1 ? initialFiles[0]?.file.name : `${initialFiles.length} files`} ({formatBytes(initialFiles.reduce((a, i) => a + i.file.size, 0))})
-                      </span>{' '}
-                      {initialFiles.length === 1 ? 'is' : 'are'} ready to send. Connect a device below and {initialFiles.length === 1 ? 'it appears' : 'they appear'} in Send.
-                    </p>
-                  </Panel>
+              <div className="min-h-0 min-w-0 space-y-5">
+                {paired ? (
+                  <RecentPanel state={state} className={fit ? 'h-full' : ''} scroll={fit} />
+                ) : (
+                  <>
+                    <ConnectPanel state={state} />
+                    {state.transfers.length > 0 && <RecentPanel state={state} />}
+                  </>
                 )}
-                <ConnectFirst state={state} />
-                {state.transfers.length > 0 && <RecentPanel state={state} />}
-              </>
-            )}
+              </div>
+            </div>
           </div>
         )}
       </main>
@@ -184,7 +171,7 @@ export function AppPage({ invite, shared, initialFiles, initialTo, home }: { inv
           <Sheet open={sheet === 'devices'} onClose={close} title="Devices" subtitle="Your saved devices and this one">
             <DevicesBody state={state} />
           </Sheet>
-          <Sheet open={sheet === 'settings'} onClose={close} title="Settings">
+          <Sheet open={sheet === 'settings'} onClose={close} title="Extension settings">
             <SettingsPanel state={state} />
           </Sheet>
         </>

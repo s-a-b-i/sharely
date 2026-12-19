@@ -1,6 +1,6 @@
 import { ArrowRight, Download as DownloadIcon, MousePointerClick } from 'lucide-react';
 import { motion, useReducedMotion } from 'motion/react';
-import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react';
 import { siAndroid, siApple, siGoogletv, siLinux, type SimpleIcon } from 'simple-icons';
 import { Mark } from '../ui/bits';
 import { FOCUS } from '../ui/components';
@@ -126,27 +126,43 @@ function Screen({ logo, size, on }: { logo: ReactNode; size: string; on: boolean
   );
 }
 
-type Spot = { name: string; style: CSSProperties; z: number; render: (on: boolean) => ReactNode };
+/** `small` places the device in the phone layout; null leaves it out there. */
+type Spot = { name: string; style: CSSProperties; small: CSSProperties | null; z: number; render: (on: boolean) => ReactNode };
 
 /**
  * The scene: every kind of device DropKiwi runs on, standing together on one table. Back row: TV and Windows PC.
  * Front: iPad, MacBook, iPhone, keyboard and mouse, an Android phone and a Linux laptop.
  */
 const SCENE: Spot[] = [
-  { name: 'Google TV and Android TV', z: 1, style: { left: '4%', bottom: '9%', width: '32%' }, render: (on) => <Tv><Screen on={on} size="12%" logo={mark(siGoogletv)} /></Tv> },
-  { name: 'Windows PC', z: 1, style: { left: '46%', bottom: '9%', width: '26%' }, render: (on) => <Monitor><Screen on={on} size="11%" logo={windows} /></Monitor> },
-  { name: 'iPad', z: 3, style: { left: '0%', bottom: '4%', width: '9%' }, render: (on) => <Tablet portrait><Screen on={on} size="30%" logo={mark(siApple, '#1d1d1f')} /></Tablet> },
-  { name: 'MacBook', z: 3, style: { left: '27%', bottom: '4%', width: '22%' }, render: (on) => <Laptop deck><Screen on={on} size="14%" logo={mark(siApple, '#1d1d1f')} /></Laptop> },
-  { name: 'iPhone', z: 4, style: { left: '49.5%', bottom: '2.5%', width: '5%' }, render: (on) => <Phone><Screen on={on} size="38%" logo={mark(siApple, '#1d1d1f')} /></Phone> },
-  { name: 'Keyboard', z: 2, style: { left: '55.5%', bottom: '3.5%', width: '14%' }, render: () => <Keyboard /> },
-  { name: 'Mouse', z: 2, style: { left: '70.5%', bottom: '3.5%', width: '2.4%' }, render: () => <Mouse /> },
-  { name: 'Android phone', z: 4, style: { left: '73.5%', bottom: '2.5%', width: '5%' }, render: (on) => <Phone os="android"><Screen on={on} size="40%" logo={mark(siAndroid)} /></Phone> },
-  { name: 'Linux laptop', z: 3, style: { left: '78%', bottom: '4%', width: '22%' }, render: (on) => <Laptop deck tone="black"><Screen on={on} size="14%" logo={mark(siLinux, '#1d1d1f')} /></Laptop> },
+  { name: 'Google TV and Android TV', z: 1, style: { left: '4%', bottom: '9%', width: '32%' }, small: { left: '1%', bottom: '38%', width: '54%' }, render: (on) => <Tv><Screen on={on} size="12%" logo={mark(siGoogletv)} /></Tv> },
+  { name: 'Windows PC', z: 1, style: { left: '46%', bottom: '9%', width: '26%' }, small: { left: '55%', bottom: '38%', width: '43%' }, render: (on) => <Monitor><Screen on={on} size="11%" logo={windows} /></Monitor> },
+  { name: 'iPad', z: 3, style: { left: '0%', bottom: '4%', width: '9%' }, small: { left: '0%', bottom: '3%', width: '17%' }, render: (on) => <Tablet portrait><Screen on={on} size="30%" logo={mark(siApple, '#1d1d1f')} /></Tablet> },
+  { name: 'MacBook', z: 3, style: { left: '27%', bottom: '4%', width: '22%' }, small: { left: '14%', bottom: '3%', width: '40%' }, render: (on) => <Laptop deck><Screen on={on} size="14%" logo={mark(siApple, '#1d1d1f')} /></Laptop> },
+  { name: 'iPhone', z: 4, style: { left: '49.5%', bottom: '2.5%', width: '5%' }, small: { left: '50%', bottom: '2%', width: '9.5%' }, render: (on) => <Phone><Screen on={on} size="38%" logo={mark(siApple, '#1d1d1f')} /></Phone> },
+  { name: 'Keyboard', z: 2, style: { left: '55.5%', bottom: '3.5%', width: '14%' }, small: null, render: () => <Keyboard /> },
+  { name: 'Mouse', z: 2, style: { left: '70.5%', bottom: '3.5%', width: '2.4%' }, small: null, render: () => <Mouse /> },
+  { name: 'Android phone', z: 4, style: { left: '73.5%', bottom: '2.5%', width: '5%' }, small: { left: '58%', bottom: '2%', width: '9.5%' }, render: (on) => <Phone os="android"><Screen on={on} size="40%" logo={mark(siAndroid)} /></Phone> },
+  { name: 'Linux laptop', z: 3, style: { left: '78%', bottom: '4%', width: '22%' }, small: { left: '64%', bottom: '3%', width: '36%' }, render: (on) => <Laptop deck tone="black"><Screen on={on} size="14%" logo={mark(siLinux, '#1d1d1f')} /></Laptop> },
 ];
 const SCREENS = SCENE.map((d, i) => (d.name === 'Keyboard' || d.name === 'Mouse' ? -1 : i)).filter((i) => i >= 0);
 
+const SMALL = '(max-width: 639px)';
+/** True on phone-width screens; the scene switches to its two-row layout there. */
+function useSmall() {
+  return useSyncExternalStore(
+    (on) => {
+      const m = window.matchMedia(SMALL);
+      m.addEventListener('change', on);
+      return () => m.removeEventListener('change', on);
+    },
+    () => window.matchMedia(SMALL).matches,
+    () => false,
+  );
+}
+
 function DeviceScene() {
   const reduce = useReducedMotion();
+  const small = useSmall();
   const [held, setHeld] = useState(false);
   const [n, setN] = useState(0);
   useEffect(() => {
@@ -157,9 +173,9 @@ function DeviceScene() {
   const active = reduce || held ? -1 : SCREENS[n];
 
   return (
-    <div className="-mx-6 overflow-x-auto px-6 sm:mx-0 sm:overflow-visible sm:px-0">
+    <div>
       <div
-        className="relative aspect-[100/26] min-w-[760px] sm:min-w-0"
+        className={`relative ${small ? 'aspect-[100/62]' : 'aspect-[100/26]'}`}
         onMouseEnter={() => setHeld(true)}
         onMouseLeave={() => setHeld(false)}
         onFocus={() => setHeld(true)}
@@ -168,6 +184,8 @@ function DeviceScene() {
         {/* The table: a soft floor shadow the devices stand on. */}
         <span aria-hidden="true" className="absolute inset-x-[2%] bottom-[1%] h-[10%] rounded-[50%] bg-[radial-gradient(closest-side,rgb(16_12_40/0.14),transparent)]" />
         {SCENE.map((d, i) => {
+          const place = small ? d.small : d.style;
+          if (!place) return null;
           const screen = SCREENS.includes(i);
           return (
             <div
@@ -177,7 +195,7 @@ function DeviceScene() {
               aria-hidden={screen ? undefined : true}
               tabIndex={screen ? 0 : undefined}
               className={`group absolute rounded-lg outline-none ${screen ? `cursor-pointer transition-transform duration-300 ease-out hover:-translate-y-1.5 focus-visible:-translate-y-1.5 motion-reduce:transition-none ${FOCUS}` : ''}`}
-              style={{ ...d.style, zIndex: d.z }}
+              style={{ ...place, zIndex: d.z }}
             >
               {d.render(active === i)}
             </div>
