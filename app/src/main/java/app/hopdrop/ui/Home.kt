@@ -260,7 +260,7 @@ private fun Home(state: UiState, shared: Shared?, codes: List<String>, onStar: (
                     active != null -> active.title + Format.eta(active.total - active.done, active.speed).let { if (it.isEmpty()) "" else ", $it" }
                     chosen.size > 1 -> chosen.joinToString { it.label }
                     chosen.isNotEmpty() && all.count { !it.nearby } == 1 -> "Photos, videos, files or a link"
-                    linked > 0 -> "Tap one or more devices" + if (more > 0) ", $more more under the + button" else ""
+                    linked > 0 -> "Tap one or more devices" + if (more > 0) ", $more more under the + button" else if (all.any { it.nearby }) ". Dashed ones are nearby: tap to connect." else ""
                     asked != null -> "Tap Accept on it, and you are connected"
                     all.isEmpty() -> "Scan its QR code, or let it scan this one"
                     else -> "Open DropKiwi on the other device"
