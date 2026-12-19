@@ -1,6 +1,6 @@
 // End-to-end test: two separate browsers (two profiles = two "computers"), each with the built extension.
 // They pair by code over the real signalling server, then A sends a big file (default 2.2 GB, over the 2 GB mark)
-// to B while B has no Hopdrop page open (the offscreen engine receives), B sends text back, and the received file
+// to B while B has no DropKiwi page open (the offscreen engine receives), B sends text back, and the received file
 // is compared byte for byte (SHA-256) with the original.
 //   npm run build && npm run e2e            HOPDROP_E2E_MB=500 npm run e2e   (smaller file)
 import { createHash, randomBytes } from 'node:crypto';
@@ -116,7 +116,7 @@ try {
   await waitFor(pb, 'B sees A online', (s) => s.devices.some((d) => d.code === sa.me.code && d.online && d.paired && d.pairedBack));
   log('paired both ways');
 
-  // B closes its Hopdrop page: receiving must still work (offscreen engine).
+  // B closes its DropKiwi page: receiving must still work (offscreen engine).
   await pb.close();
   const watch = (await B.browser.pages())[0] ?? (await B.browser.newPage());
   await watch.goto(`chrome-extension://${B.id}/popup.html`);
@@ -151,14 +151,14 @@ try {
   const sbDone = await waitFor(watch, 'B received', (s) => s.transfers.some((t) => t.direction === 'in' && t.status === 'done'));
   log(`B status: ${sbDone.transfers[0].status}`);
 
-  // Wait for Chrome to finish writing it into Downloads/Hopdrop.
-  const outDir = join(B.downloads, 'Hopdrop');
+  // Wait for Chrome to finish writing it into Downloads/DropKiwi.
+  const outDir = join(B.downloads, 'DropKiwi');
   const target = join(outDir, 'big-test-file.bin');
   const end = Date.now() + 10 * 60 * 1000;
   while (Date.now() < end && !(existsSync(target) && statSync(target).size === MB * 1024 * 1024 && !readdirSync(outDir).some((f) => f.endsWith('.crdownload')))) {
     await new Promise((r) => setTimeout(r, 1000));
   }
-  if (!existsSync(target)) throw new Error(`not saved: ${existsSync(outDir) ? readdirSync(outDir) : 'no Hopdrop folder'}`);
+  if (!existsSync(target)) throw new Error(`not saved: ${existsSync(outDir) ? readdirSync(outDir) : 'no DropKiwi folder'}`);
   const gotHash = await sha256(target);
   if (gotHash !== srcHash) throw new Error(`hash mismatch ${gotHash} != ${srcHash}`);
   log(`received file matches (sha256), ${statSync(target).size} bytes`);

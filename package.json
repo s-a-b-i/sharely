@@ -1,9 +1,9 @@
 {
-  "name": "hopdrop",
+  "name": "dropkiwi",
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "Hopdrop: send files of any size, links and text between your devices, peer to peer.",
+  "description": "DropKiwi: send files of any size, links and text between your devices, peer to peer.",
   "scripts": {
     "icons": "node scripts/make-icons.mjs",
     "build": "npm run icons && vite build && vite build --mode background",
@@ -24,14 +24,18 @@
     "signal": "cd server && npm install --silent && node signal.mjs"
   },
   "dependencies": {
+    "@fontsource-variable/geist": "^5.3.1",
+    "@fontsource-variable/geist-mono": "^5.3.1",
     "@fontsource-variable/plus-jakarta-sans": "^5.3.1",
     "@netlify/blobs": "^11.1.13",
     "jsqr": "^1.4.0",
     "lucide-react": "^1.67.0",
+    "motion": "^15.0.3",
     "peerjs": "^1.5.4",
     "qrcode": "^1.5.4",
     "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+    "react-dom": "^19.3.1",
+    "simple-icons": "^16.41.0"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

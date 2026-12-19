@@ -1,4 +1,4 @@
-// Hopdrop service worker: makes the site installable and usable offline (the app shell), and receives
+// DropKiwi service worker: makes the site installable and usable offline (the app shell), and receives
 // files and links from the Android share menu (Web Share Target) and hands them to the app.
 const SHELL = 'hopdrop-shell-v1';
 const SHARED = 'hopdrop-shared';

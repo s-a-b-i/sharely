@@ -109,7 +109,7 @@ if (new URLSearchParams(location.search).has('e2e')) (window as unknown as { __h
 
 // ---------- one active tab per browser ----------
 // Every tab of this site shares the device code (it is kept in localStorage), and the connection server accepts
-// a code only once. So one tab holds a Web Lock and runs Hopdrop; any other tab offers to take over.
+// a code only once. So one tab holds a Web Lock and runs DropKiwi; any other tab offers to take over.
 type Mode = 'starting' | 'ready' | 'elsewhere' | 'moved';
 let mode: Mode = 'starting';
 const modeListeners = new Set<(m: Mode) => void>();
@@ -157,7 +157,7 @@ async function boot() {
   }
 }
 
-/** Ask the tab that runs Hopdrop to let go, then run it here. */
+/** Ask the tab that runs DropKiwi to let go, then run it here. */
 async function takeOver() {
   if (mode === 'moved') {
     // This tab's state is out of date: reload, and take over during start-up.
@@ -187,16 +187,16 @@ function TabNotice({ moved }: { moved: boolean }) {
   return (
     <main className="grid min-h-screen place-items-center bg-alt px-5 dark:bg-page">
       <div className="panel w-full max-w-md p-7 text-center">
-        <h1 className="text-2xl font-extrabold tracking-[-0.03em] text-fg">{moved ? 'Hopdrop moved to another tab' : 'Hopdrop is open in another tab'}</h1>
+        <h1 className="text-2xl font-extrabold tracking-[-0.03em] text-fg">{moved ? 'DropKiwi moved to another tab' : 'DropKiwi is open in another tab'}</h1>
         <p className="mt-3 text-[15px] leading-relaxed text-muted">
-          {moved ? 'You opened Hopdrop in another tab of this browser, so it is running there now.' : 'Hopdrop runs in one tab of this browser at a time, so your device stays reachable under one code.'}
+          {moved ? 'You opened DropKiwi in another tab of this browser, so it is running there now.' : 'DropKiwi runs in one tab of this browser at a time, so your device stays reachable under one code.'}
         </p>
         <button
           type="button"
           onClick={() => void takeOver()}
           className="btn btn-primary btn-lg mt-6"
         >
-          Use Hopdrop in this tab
+          Use DropKiwi in this tab
         </button>
       </div>
     </main>
@@ -223,7 +223,7 @@ window.addEventListener('beforeunload', (e) => {
 });
 
 /**
- * Starts Hopdrop the first time the app is shown. Not at import: the home page pre-loads this module in the
+ * Starts DropKiwi the first time the app is shown. Not at import: the home page pre-loads this module in the
  * background, and it must not connect or take the tab lock there.
  */
 let starting = false;
@@ -232,7 +232,7 @@ function startOnce() {
   starting = true;
   readEntry();
   void (async () => {
-    // Opened from a share or an invite link, or after "Use Hopdrop in this tab": take over straight away.
+    // Opened from a share or an invite link, or after "Use DropKiwi in this tab": take over straight away.
     const takeoverNow = sessionStorage.getItem(TAKEOVER) === '1' || !!invite || new URLSearchParams(location.search).has('shared');
     sessionStorage.removeItem(TAKEOVER);
     if (await lead(false)) await boot();

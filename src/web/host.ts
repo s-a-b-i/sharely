@@ -56,7 +56,7 @@ export function webHost(toast: Toast, soundsOn: () => boolean): Host {
       toast(text);
       if (document.hidden && 'Notification' in window && Notification.permission === 'granted') {
         try {
-          new Notification('Hopdrop', { body: text, icon: 'icons/192.png' });
+          new Notification('DropKiwi', { body: text, icon: 'icons/192.png' });
         } catch {
           /* some mobile browsers only allow notifications from a service worker */
         }

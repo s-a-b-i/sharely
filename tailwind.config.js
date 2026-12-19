@@ -1,5 +1,8 @@
 /** @type {import('tailwindcss').Config} */
-// Same neubrutalist system as Social Float and Social Download: ink outlines, hard offset shadows, mono labels.
+// Theme colours are CSS variables (light/dark in src/ui/theme.css). color-mix keeps Tailwind's opacity modifiers
+// (bg-page/75, border-fg/80) working with them; without a modifier the alpha is 1.
+const mix = (v) => `color-mix(in srgb, var(${v}) calc(<alpha-value> * 100%), transparent)`;
+// DropKiwi design tokens: Geist type, neutral greys, one violet accent (colours live in src/ui/theme.css).
 export default {
   content: ['./src/**/*.{html,tsx,ts}'],
   // Website dark mode: <html data-theme="dark">. The extension never sets it.
@@ -16,14 +19,14 @@ export default {
         violet: '#6C4CF5',
         sky: '#3D8BFF',
         // Website theme tokens (src/web/web.css switches them for dark mode).
-        page: 'var(--bg)',
-        alt: 'var(--bg-alt)',
-        surface: 'var(--surface)',
-        line: 'var(--border)',
-        'line-strong': 'var(--border-strong)',
-        fg: 'var(--text)',
-        muted: 'var(--muted)',
-        primary: 'var(--primary)',
+        page: mix('--bg'),
+        alt: mix('--bg-alt'),
+        surface: mix('--surface'),
+        line: mix('--border'),
+        'line-strong': mix('--border-strong'),
+        fg: mix('--text'),
+        muted: mix('--muted'),
+        primary: mix('--primary'),
         'primary-soft': 'var(--primary-soft)',
       },
       backgroundImage: {
@@ -34,11 +37,12 @@ export default {
         'brut-sm': '2px 2px 0 0 #111111',
       },
       fontFamily: {
-        sans: ['system-ui', '-apple-system', 'BlinkMacSystemFont', 'Segoe UI', 'Roboto', 'sans-serif'],
-        // Website only (the extension keeps the system font).
-        display: ['"Plus Jakarta Sans Variable"', 'ui-sans-serif', 'system-ui', '-apple-system', '"Segoe UI"', 'sans-serif'],
-        mono: ['ui-monospace', 'SFMono-Regular', 'Menlo', 'Consolas', 'monospace'],
+        sans: ['"Geist Variable"', 'ui-sans-serif', 'system-ui', '-apple-system', '"Segoe UI"', 'sans-serif'],
+        display: ['"Geist Variable"', 'ui-sans-serif', 'system-ui', '-apple-system', '"Segoe UI"', 'sans-serif'],
+        mono: ['"Geist Mono Variable"', 'ui-monospace', 'SFMono-Regular', 'Menlo', 'Consolas', 'monospace'],
       },
+      // Geist reads heavy at 700-800: the whole UI's "bold" and "extrabold" sit a step lighter for a calmer, premium feel.
+      fontWeight: { bold: '620', extrabold: '660' },
       keyframes: {
         slide: { '0%': { transform: 'translateX(-100%)' }, '100%': { transform: 'translateX(290%)' } },
       },

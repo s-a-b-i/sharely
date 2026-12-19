@@ -1,9 +1,8 @@
-// Draws the Hopdrop icon with no dependencies, at every size the extension, the website and the installed app need.
+// Draws the DropKiwi icon with no dependencies, at every size the extension, the website and the installed app need.
 //
-// The idea: "hop" + "drop". A white drop (the file landing on your device) at the end of a hopping trail of dots
-// that grow as they near it (the file jumping across), on a violet tile with a glossy top and a darker bottom
-// edge, like the app's 3D buttons. At 16 px only the drop and the largest dot are drawn, so it stays readable.
-// The in-app logo (src/ui/bits.tsx, Mark) uses the same geometry as SVG. Coordinates are in a 48 x 48 space.
+// A white kiwi bird, facing right with its long beak down, on the violet tile with a glossy top and a darker
+// bottom edge. At 16 px the toes are dropped and the beak and legs are drawn thicker, so it stays readable.
+// The in-app logo (src/ui/bits.tsx, Mark and KiwiWalk) uses the same geometry as SVG. Coordinates are 48 x 48.
 import { deflateSync } from 'node:zlib';
 import { mkdirSync, writeFileSync } from 'node:fs';
 
@@ -28,21 +27,17 @@ const chunk = (type, data) => {
 
 // ---------- geometry (48 x 48) ----------
 export const TILE = { x0: 2, y0: 2, x1: 46, y1: 46, r: 11, edge: 2.6 };
-export const DROP = { ax: 29, ay: 8.5, cx: 29, cy: 29.5, r: 11 }; // apex and round bottom
-// The hop: dots on an arc that rises from the lower left and curves into the tip of the drop.
-export const DOTS = [
-  { x: 8.6, y: 33.5, r: 1.8 },
-  { x: 10.4, y: 23.6, r: 2.3 },
-  { x: 16.2, y: 14.8, r: 2.8 },
+export const BODY = { cx: 20.5, cy: 25.5, rx: 13, ry: 10 };
+export const HEAD = { cx: 32.5, cy: 19.5, r: 5.6 };
+export const EYE = { cx: 34.3, cy: 18.3, r: 1.1 };
+// Beak: a quadratic curve from the face down to the tip.
+export const BEAK = { x0: 37.2, y0: 21.4, cx: 41.6, cy: 24.6, x1: 42.8, y1: 32.4, w0: 1.25, w1: 0.75 };
+export const LEGS = [
+  [17.5, 33, 16.8, 39.4],
+  [24, 33.6, 24.4, 39.8],
 ];
-// The arrow cut into the drop: a file arriving.
-const ARROW = { x: 29, top: 21.5, shaft: 1.55, headTop: 27.2, tip: 34.6, half: 5.4 };
-function inArrow(x, y) {
-  const a = ARROW;
-  if (y >= a.top && y <= a.headTop + 0.6 && Math.abs(x - a.x) <= a.shaft) return true;
-  if (y < a.headTop || y > a.tip) return false;
-  return Math.abs(x - a.x) <= a.half * ((a.tip - y) / (a.tip - a.headTop));
-}
+// Two toes forward and one back, splayed flat on the ground, from each ankle.
+export const TOES = LEGS.flatMap(([, , ax, ay]) => [[ax, ay, ax + 4.4, ay + 1.4], [ax, ay, ax + 2.2, ay + 1.9], [ax, ay, ax - 2.1, ay + 1.4]]);
 
 const inRound = (x, y, x0, y0, x1, y1, r) => {
   if (x < x0 || x > x1 || y < y0 || y > y1) return false;
@@ -50,45 +45,49 @@ const inRound = (x, y, x0, y0, x1, y1, r) => {
   const cy = Math.min(Math.max(y, y0 + r), y1 - r);
   return (x - cx) ** 2 + (y - cy) ** 2 <= r * r;
 };
-
-/** A drop: the circle plus the cone from the apex down to where its sides touch the circle (exact tangents). */
-function inDrop(x, y, d = DROP, grow = 0) {
-  const r = d.r + grow;
-  if ((x - d.cx) ** 2 + (y - d.cy) ** 2 <= r * r) return true;
-  const dist = d.cy - d.ay; // apex straight above the centre
-  const half = Math.asin(Math.min(1, r / dist)); // half-angle of the cone
-  const px = x - d.ax, py = y - (d.ay - grow);
-  if (py <= 0) return false;
-  const along = py; // distance along the downward axis
-  const tangentDepth = dist - r * Math.sin(half); // the cone ends where the tangent points are
-  if (along > tangentDepth + grow) return false;
-  return Math.abs(px) <= along * Math.tan(half);
+/** Distance from a point to a segment. */
+function segDist(x, y, ax, ay, bx, by) {
+  const dx = bx - ax, dy = by - ay;
+  const t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy)));
+  return Math.hypot(x - (ax + t * dx), y - (ay + t * dy));
+}
+// The beak as a polyline of 16 short segments with a tapering width.
+const BEAK_PTS = Array.from({ length: 17 }, (_, i) => {
+  const t = i / 16, b = BEAK, u = 1 - t;
+  return [u * u * b.x0 + 2 * u * t * b.cx + t * t * b.x1, u * u * b.y0 + 2 * u * t * b.cy + t * t * b.y1, b.w0 + (b.w1 - b.w0) * t];
+});
+function inKiwi(x, y, grow) {
+  const b = BODY, h = HEAD;
+  if (((x - b.cx) / (b.rx + grow * 0.5)) ** 2 + ((y - b.cy) / (b.ry + grow * 0.5)) ** 2 <= 1) return true;
+  if ((x - h.cx) ** 2 + (y - h.cy) ** 2 <= (h.r + grow * 0.5) ** 2) return true;
+  for (let i = 0; i < 16; i++) {
+    const [ax, ay, w] = BEAK_PTS[i], [bx, by] = BEAK_PTS[i + 1];
+    if (segDist(x, y, ax, ay, bx, by) <= w + grow) return true;
+  }
+  for (const [ax, ay, bx, by] of LEGS) if (segDist(x, y, ax, ay, bx, by) <= 1.15 + grow) return true;
+  if (grow < 0.3) for (const [ax, ay, bx, by] of TOES) if (segDist(x, y, ax, ay, bx, by) <= 0.85) return true;
+  return false;
 }
 
 const lerp = (a, b, t) => a.map((c, i) => c + (b[i] - c) * t);
-const TOP = [139, 109, 255]; // #8b6dff
-const BOTTOM = [76, 47, 220]; // #4c2fdc
-const EDGE = [58, 31, 174]; // #3a1fae
+const TOP = [123, 92, 247]; // #7b5cf7
+const BOTTOM = [96, 64, 238]; // #6040ee
+const EDGE = [74, 43, 208]; // #4a2bd0
 const WHITE = [255, 255, 255];
 
-/** Colour (rgba 0..255) of one point; layers painted bottom to top. */
+/** Colour (rgb 0..255) of one point; layers painted bottom to top. */
 function colorAt(x, y, size) {
   const t = TILE;
   if (!inRound(x, y, t.x0, t.y0, t.x1, t.y1, t.r)) return null;
-  // 3D edge along the bottom, then the face above it.
   let c = EDGE;
   if (inRound(x, y, t.x0, t.y0, t.x1, t.y1 - t.edge, t.r)) {
     c = lerp(TOP, BOTTOM, Math.min(1, Math.max(0, (x + y - 4) / 84)));
     if (y < 24) c = lerp(c, WHITE, 0.16 * (1 - y / 24)); // gloss on the upper half
   }
-  // Soft shadow under the drop and dots, then the white shapes.
-  const small = size <= 16;
-  const dots = small ? DOTS.slice(2) : size <= 32 ? DOTS.slice(1) : DOTS;
-  const shadow = inDrop(x, y - 1.4) || dots.some((d) => (x - d.x) ** 2 + (y - 1.2 - d.y) ** 2 <= d.r * d.r);
-  if (shadow) c = lerp(c, EDGE, 0.45);
-  const face = c;
-  if (inDrop(x, y) || dots.some((d) => (x - d.x) ** 2 + (y - d.y) ** 2 <= (d.r + (small ? 0.6 : 0)) ** 2)) c = WHITE;
-  if (inDrop(x, y) && inArrow(x, y)) c = lerp(face, BOTTOM, 0.35); // the arrow shows the tile colour through the drop
+  const grow = size <= 16 ? 0.7 : size <= 32 ? 0.3 : 0;
+  if (inKiwi(x, y - 1.4, grow)) c = lerp(c, EDGE, 0.45); // soft shadow under the bird
+  if (inKiwi(x, y, grow)) c = WHITE;
+  if ((x - EYE.cx) ** 2 + (y - EYE.cy) ** 2 <= (EYE.r + grow * 0.6) ** 2) c = BOTTOM;
   return c;
 }
 

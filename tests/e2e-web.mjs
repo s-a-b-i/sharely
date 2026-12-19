@@ -106,7 +106,7 @@ try {
   await (await pw.$('input[type="file"][multiple]')).uploadFile(toExt);
   await pw.waitForFunction(() => [...document.querySelectorAll('button')].some((b) => /^Send \d+ file/.test(b.textContent.trim())));
   await pw.$$eval('button', (bs) => [...bs].find((b) => /^Send \d+ file/.test(b.textContent.trim()))?.click());
-  const target = join(downloads, 'Hopdrop', 'to-extension.bin');
+  const target = join(downloads, 'DropKiwi', 'to-extension.bin');
   await until('extension saved it', async () => existsSync(target) && statSync(target).size === statSync(toExt).size && !existsSync(`${target}.crdownload`), 600000);
   await sleep(500);
   if (sha(readFileSync(target)) !== hashToExt) throw new Error('website -> extension: hash mismatch');

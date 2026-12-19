@@ -84,7 +84,7 @@ try {
   await tapSave(pb);
   await pb.waitForFunction(() => window.__downloads.length > 0);
   const zip = await pb.evaluate(async () => ({ n: window.__downloads.length, name: window.__downloads[0].name, head: Array.from(new Uint8Array(await (await fetch(window.__downloads[0].url)).arrayBuffer()).slice(0, 4)) }));
-  is(zip, { n: 1, name: 'Hopdrop 3 files.zip', head: [80, 75, 3, 4] }, 'fallback');
+  is(zip, { n: 1, name: 'DropKiwi 3 files.zip', head: [80, 75, 3, 4] }, 'fallback');
   log('without sharing: photos as photos, documents as one ZIP');
   // Clear all in Recent: asks once, then the list, the bar and the stored files are gone.
   const press = (text) => pb.evaluate((t) => [...document.querySelectorAll('button')].filter((x) => x.textContent.trim() === t).pop().click(), text);

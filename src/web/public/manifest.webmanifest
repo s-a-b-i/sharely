@@ -1,6 +1,6 @@
 {
-  "name": "Hopdrop",
-  "short_name": "Hopdrop",
+  "name": "DropKiwi",
+  "short_name": "DropKiwi",
   "description": "Send files of any size between your devices.",
   "id": "/app",
   "start_url": "/app",

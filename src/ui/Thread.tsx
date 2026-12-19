@@ -3,7 +3,7 @@ import { useLayoutEffect, useRef } from 'react';
 import { DeviceIcon } from './bits';
 
 /**
- * Hopdrop's one animation: a thread leaves a device, loops and tangles on its way through the air, reaches the other
+ * DropKiwi's one animation: a thread leaves a device, loops and tangles on its way through the air, reaches the other
  * device and is pulled tight like soft elastic, drawing the two together; then a check settles on it, the devices hop
  * and bits of paper fly. On the full-screen version flat violet washes over the whole screen from that check. An arrow
  * leads the thread when devices connect, a sheet of paper when a file was sent. When a device drops, it snaps.
