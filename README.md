@@ -147,10 +147,10 @@ Then enter the site address in the extension under **Settings → Your DropKiwi 
 
 ## Nearby devices
 
-Browsers cannot scan the local network, so nearby discovery works the way Snapdrop and PairDrop do: every open DropKiwi checks in with a small service every 12 seconds, and the service returns the other devices behind the same public address (IPv4 as is, IPv6 by its /64 network). Only a salted hash of the address is stored, and entries expire after 45 seconds.
+Browsers cannot scan the local network, so nearby discovery works the way Snapdrop and PairDrop do: every open DropKiwi checks in with a small service every 12 seconds (36 in the background), and the service returns the other devices behind the same public address (IPv4 as is, IPv6 by its /64 network). Only a salted hash of the address is stored, and entries expire after 45 seconds.
 
 - On Vercel it runs as `api/nearby.js`. The free plan limits writes to the cache (200,000 a month), which is about three devices online around the clock; above that, codes and QR codes still work.
-- On Netlify it runs as a function (`netlify/functions/nearby.mjs`, `POST /api/nearby`) with state in Netlify Blobs, so it needs no other server. The extension uses the website's endpoint (`https://share-ly.netlify.app` unless Settings name another site or service).
+- On Netlify it runs as a function (`netlify/functions/nearby.mjs`, `POST /api/nearby`) with state in Netlify Blobs, so it needs no other server. Each network is one blob: a check-in is one read and, at most every 25 seconds, one write. A daily scheduled function (`netlify/functions/nearby-sweep.mjs`) deletes the networks of earlier days. The extension uses the website's endpoint (`https://share-ly.netlify.app` unless Settings name another site or service).
 - Self-hosted: `npm run nearby` (`server/nearby.mjs`), then set **Settings → Network → Nearby service**.
 - Connecting to a nearby device sends a request; nothing can be sent until the other device accepts. Turn it off with **Settings → Show this device to nearby devices**.
 - Devices on different networks (phone on mobile data, laptop on Wi-Fi) do not see each other; use the code or QR code. Some networks give IPv4 to one device and IPv6 to another, which also hides them from each other.
@@ -161,7 +161,7 @@ Browsers cannot scan the local network, so nearby discovery works the way Snapdr
 
 ## Network and limits
 
-- **Connection server.** Devices find each other through the free public PeerJS server (`0.peerjs.com`) unless you set your own. It only relays connection set-up messages. To run your own: `npm run signal` (see `server/signal.mjs`), put it behind HTTPS, and enter it under **Settings → Network** on every device. All devices must use the same server.
+- **Connection server.** Devices find each other through the free public PeerJS server (`0.peerjs.com`) unless you set your own. It only relays connection set-up messages. To run your own: `npm run signal` (see `server/signal.mjs`), put it behind HTTPS, and enter it under **Settings → Network** on every device. All devices must use the same server. It allows 50 000 devices online at once by default (`MAX_DEVICES`; each takes about 30-50 KB of memory).
 - **TURN.** Most home, office and Wi-Fi networks connect directly. Some strict networks (symmetric NAT, common on mobile data and some corporate networks) need a TURN relay. Add one under **Settings → Network** as `turn:host:3478|user|password`. Without it, those device pairs cannot connect. Through TURN, the bytes pass the relay but stay end-to-end encrypted.
 - **Both devices must be online at the same time.** There is no server copy to pick up later. With the extension, a transfer to an offline device waits and starts when that device comes online, as long as the sender's browser stays open.
 - **Speed** depends on the two networks and the disks. Over the internet the sender's upload speed is usually the limit. The 2.2 GB end-to-end test ran at about 17 MB/s with both browsers on one Windows machine.

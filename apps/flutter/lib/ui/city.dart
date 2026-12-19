@@ -267,6 +267,7 @@ class CityMap extends StatefulWidget {
 class _CityMapState extends State<CityMap> with TickerProviderStateMixin {
   late final Ticker _ticker;
   final _clock = ValueNotifier<Duration>(Duration.zero);
+  Duration _base = Duration.zero;
   late final _grown = AnimationController.unbounded(vsync: this);
   final _on = <String, AnimationController>{};
   final _shots = <_Shot>[];
@@ -281,9 +282,17 @@ class _CityMapState extends State<CityMap> with TickerProviderStateMixin {
   @override
   void initState() {
     super.initState();
-    _ticker = createTicker((t) => _clock.value = t)..start();
+    // A restarted ticker counts from zero again: the clock goes on from where it stopped, so bursts keep their timing.
+    _ticker = createTicker((t) {
+      _clock.value = _base + t;
+      if (!_alive) {
+        _ticker.stop();
+        _base = _clock.value;
+      }
+    });
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
+      _wake();
       if (context.still) {
         _grown.value = 1;
       } else {
@@ -297,6 +306,17 @@ class _CityMapState extends State<CityMap> with TickerProviderStateMixin {
   void didUpdateWidget(CityMap old) {
     super.didUpdateWidget(old);
     _syncOn();
+  }
+
+  /// Something on the map moves: lights on connected, nearby, chosen or busy streets, or a burst. Otherwise the clock
+  /// stops, and the map is not drawn again until something changes.
+  bool get _alive =>
+      mounted &&
+      !context.still &&
+      (_shots.isNotEmpty || widget.stars.any((s) => s.moving != null || s.linked || s.nearby || widget.chosen.contains(s.code)));
+
+  void _wake() {
+    if (_alive && !_ticker.isActive) _ticker.start();
   }
 
   /// Chosen houses fade into colour; a light shoots to each newly chosen one, and bursts where files just arrived.
@@ -325,6 +345,7 @@ class _CityMapState extends State<CityMap> with TickerProviderStateMixin {
     }
     _wasChosen = chosen;
     _wasMoving = moving;
+    if (!first) _wake();
   }
 
   @override
@@ -378,26 +399,29 @@ class _CityMapState extends State<CityMap> with TickerProviderStateMixin {
       _drawBack((w * dpr).round(), (h * dpr).round(), _scaled(town, dpr), c.dark, dpr, '$key|${c.dark}|$dpr');
       final lights = !context.still;
       return Stack(clipBehavior: Clip.none, children: [
-        Positioned.fill(
-          child: RepaintBoundary(
-            child: CustomPaint(
-              painter: _MapPainter(
-                town: town,
-                stars: widget.stars,
-                chosen: widget.chosen,
-                progress: widget.progress,
-                on: [for (final s in widget.stars) _on[s.code]!],
-                grown: _grown,
-                clock: lights ? _clock : null,
-                shots: _shots,
-                back: _back,
-                dpr: dpr,
-                dark: c.dark,
-                repaint: Listenable.merge([_grown, if (lights) _clock, ..._on.values]),
+        for (final layer in _Layer.values)
+          Positioned.fill(
+            child: RepaintBoundary(
+              child: CustomPaint(
+                painter: _MapPainter(
+                  layer: layer,
+                  town: town,
+                  stars: widget.stars,
+                  chosen: widget.chosen,
+                  progress: widget.progress,
+                  on: [for (final s in widget.stars) _on[s.code]!],
+                  grown: _grown,
+                  clock: lights ? _clock : null,
+                  shots: _shots,
+                  back: _back,
+                  dpr: dpr,
+                  dark: c.dark,
+                  // Only the lights follow the clock; the streets and houses repaint when they change.
+                  repaint: Listenable.merge([_grown, if (layer == _Layer.lights && lights) _clock, ..._on.values]),
+                ),
               ),
             ),
           ),
-        ),
         _Place(
           at: town.grid.mid,
           kind: HouseKind.me,
@@ -448,6 +472,8 @@ class _CityMapState extends State<CityMap> with TickerProviderStateMixin {
 /// The plan in device pixels, for the picture behind.
 _Town _scaled(_Town t, double k) => _Town(Grid(t.grid.mid * k, t.grid.a * k, t.grid.b * k), t.houses);
 
+enum _Layer { ground, lights, houses }
+
 class _MapPainter extends CustomPainter {
   _MapPainter({
     required this.town,
@@ -461,8 +487,13 @@ class _MapPainter extends CustomPainter {
     required this.back,
     required this.dpr,
     required this.dark,
+    required this.layer,
     required Listenable repaint,
   }) : super(repaint: repaint);
+
+  /// Which part this painter draws: the streets and the houses only change when something is chosen or moves, the
+  /// lights every frame. Painted separately, a frame of lights does not redraw the whole city.
+  final _Layer layer;
   final _Town town;
   final List<Star> stars;
   final List<String> chosen;
@@ -488,153 +519,162 @@ class _MapPainter extends CustomPainter {
     final busy = dark ? const Color(0xFFD8CFFF) : const Color(0xFF3F22C4);
     final spark = dark ? const Color(0xFFA594FF) : const Color(0xFF6C4CF5);
 
-    // Ground and streets.
-    canvas.saveLayer(Offset.zero & size, Paint()..color = Color.fromRGBO(0, 0, 0, alpha));
-    if (back != null) {
-      canvas.save();
-      canvas.scale(1 / dpr);
-      canvas.drawImage(back!, Offset.zero, Paint()..color = Color.fromRGBO(0, 0, 0, dark ? 0.8 : 0.6));
+    double onOf(int i) => i < on.length ? on[i].value : 0;
+    // An extra layer (a whole screen to draw into) only while the map fades in.
+    void fade() => alpha < 1 ? canvas.saveLayer(Offset.zero & size, Paint()..color = Color.fromRGBO(0, 0, 0, alpha)) : canvas.save();
+
+    if (layer == _Layer.ground) {
+      // Ground and streets.
+      fade();
+      if (back != null) {
+        canvas.save();
+        canvas.scale(1 / dpr);
+        canvas.drawImage(back!, Offset.zero, Paint()..color = Color.fromRGBO(0, 0, 0, dark ? 0.8 : 0.6));
+        canvas.restore();
+      }
+      Path line(List<Offset> pts) {
+        final p = Path()..moveTo(pts[0].dx, pts[0].dy);
+        for (final q in pts.skip(1)) {
+          p.lineTo(q.dx, q.dy);
+        }
+        return p;
+      }
+
+      final edge = Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 7.5
+        ..strokeCap = StrokeCap.round
+        ..strokeJoin = StrokeJoin.round;
+      final top = Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 4.4
+        ..strokeCap = StrokeCap.round
+        ..strokeJoin = StrokeJoin.round;
+      // Connected streets after the others and chosen ones last, so that they lie on top where streets share a stretch.
+      final order = List.generate(town.houses.length, (i) => i)..sort((a, b) => (onOf(a) * 2 + (stars[a].linked ? 1 : 0)).compareTo(onOf(b) * 2 + (stars[b].linked ? 1 : 0)));
+      for (final i in order) {
+        if (i >= stars.length) continue;
+        final s = stars[i];
+        final t = onOf(i);
+        final way = line(town.houses[i].street);
+        canvas.drawPath(way, edge..color = Color.lerp(s.linked ? kerb : (s.nearby ? kerbFar : kerbOff), violetEdge, t)!);
+        final topColor = Color.lerp(road, violet, t)!;
+        if (s.nearby && t < 0.5) {
+          canvas.drawPath(dashPath(way, dashArray: CircularIntervalList([3.5, 7])), top..color = topColor);
+        } else {
+          canvas.drawPath(way, top..color = topColor);
+        }
+        final m = s.moving;
+        if (m == null) continue;
+        final metric = way.computeMetrics().firstOrNull;
+        if (metric == null) continue;
+        final all = metric.length;
+        final len = all * m.progress.clamp(0.03, 1.0);
+        final piece = m.incoming ? metric.extractPath(all - len, all) : metric.extractPath(0, len);
+        canvas.drawPath(piece, top..color = m.incoming ? green : busy);
+      }
       canvas.restore();
     }
-    Path line(List<Offset> pts) {
-      final p = Path()..moveTo(pts[0].dx, pts[0].dy);
-      for (final q in pts.skip(1)) {
-        p.lineTo(q.dx, q.dy);
-      }
-      return p;
-    }
 
-    final edge = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 7.5
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round;
-    final top = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 4.4
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round;
-    double onOf(int i) => i < on.length ? on[i].value : 0;
-    // Connected streets after the others and chosen ones last, so that they lie on top where streets share a stretch.
-    final order = List.generate(town.houses.length, (i) => i)..sort((a, b) => (onOf(a) * 2 + (stars[a].linked ? 1 : 0)).compareTo(onOf(b) * 2 + (stars[b].linked ? 1 : 0)));
-    for (final i in order) {
-      if (i >= stars.length) continue;
-      final s = stars[i];
-      final t = onOf(i);
-      final way = line(town.houses[i].street);
-      canvas.drawPath(way, edge..color = Color.lerp(s.linked ? kerb : (s.nearby ? kerbFar : kerbOff), violetEdge, t)!);
-      final topColor = Color.lerp(road, violet, t)!;
-      if (s.nearby && t < 0.5) {
-        canvas.drawPath(dashPath(way, dashArray: CircularIntervalList([3.5, 7])), top..color = topColor);
-      } else {
-        canvas.drawPath(way, top..color = topColor);
-      }
-      final m = s.moving;
-      if (m == null) continue;
-      final metric = way.computeMetrics().firstOrNull;
-      if (metric == null) continue;
-      final all = metric.length;
-      final len = all * m.progress.clamp(0.03, 1.0);
-      final piece = m.incoming ? metric.extractPath(all - len, all) : metric.extractPath(0, len);
-      canvas.drawPath(piece, top..color = m.incoming ? green : busy);
-    }
-    canvas.restore();
-
-    // The lights on the streets, and the ripples on the ground where they arrive.
-    final ck = clock;
-    if (ck != null && g >= 0.9) {
-      final now = (ck.value.inMicroseconds / 1e6) % 60;
-      Offset spot(List<Offset> l, double u) {
-        final f = u.clamp(0.0, 1.0) * (l.length - 1);
-        final a = l[f.toInt()];
-        return a + (l[math.min(f.toInt() + 1, l.length - 1)] - a) * (f % 1);
-      }
-
-      void light(List<Offset> l, double p, double size, int tail, Color color) {
-        if (p <= 0 || p >= 1) return;
-        for (var i = 0; i < tail; i++) {
-          final u = p - i * 0.024;
-          if (u < 0) break;
-          final a = (1 - i / tail) * math.min(1, p * 8) * math.min(1, (1 - p) * 8);
-          canvas.drawCircle(spot(l, u), size * math.max(0.25, 1 - i * 0.09), Paint()..color = color.withValues(alpha: a.clamp(0.0, 1.0)));
+    if (layer == _Layer.lights) {
+      // The lights on the streets, and the ripples on the ground where they arrive.
+      final ck = clock;
+      if (ck != null && g >= 0.9) {
+        final now = (ck.value.inMicroseconds / 1e6) % 60;
+        Offset spot(List<Offset> l, double u) {
+          final f = u.clamp(0.0, 1.0) * (l.length - 1);
+          final a = l[f.toInt()];
+          return a + (l[math.min(f.toInt() + 1, l.length - 1)] - a) * (f % 1);
         }
-      }
 
-      void ripple(Offset at, double t, double reach, double strength, Color color) {
-        if (t <= 0 || t >= 1) return;
-        final r = 27 + reach * (1 - math.pow(1 - t, 3));
-        canvas.drawOval(
-          Rect.fromLTWH(at.dx - r, at.dy - r / 2, r * 2, r),
-          Paint()
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = 2.6 - 1.6 * t
-            ..color = color.withValues(alpha: (strength * math.pow(1 - t, 1.5)).clamp(0.0, 1.0)),
-        );
-      }
-
-      for (var i = 0; i < stars.length && i < town.houses.length; i++) {
-        final s = stars[i];
-        final h = town.houses[i];
-        final t = s.moving;
-        if (t != null) {
-          for (var k = 0; k <= 2; k++) {
-            final age = ((now / 1.5 + k / 3) % 1) * 1.5;
-            light(t.incoming ? h.back : h.street, age / 1.05, 3.1, 7, t.incoming ? green : busy);
-            if (!t.incoming) ripple(h.at, (age - 1.05) / 0.45, 10, 0.5, violet);
+        void light(List<Offset> l, double p, double size, int tail, Color color) {
+          if (p <= 0 || p >= 1) return;
+          for (var i = 0; i < tail; i++) {
+            final u = p - i * 0.024;
+            if (u < 0) break;
+            final a = (1 - i / tail) * math.min(1, p * 8) * math.min(1, (1 - p) * 8);
+            canvas.drawCircle(spot(l, u), size * math.max(0.25, 1 - i * 0.09), Paint()..color = color.withValues(alpha: a.clamp(0.0, 1.0)));
           }
-        } else if (chosen.contains(s.code)) {
-          final age = ((now / 2 + i * 0.31) % 1) * 2;
-          light(h.street, age / 1.2, 1.9, 7, Colors.white);
-          ripple(h.at, (age - 1.2) / 0.75, 12, 0.5, violet);
-        } else if (s.linked || s.nearby) {
-          final age = ((now / 3.75 + i * 0.37) % 1) * 3.75;
-          light(i % 2 == 1 || s.nearby ? h.back : h.street, age / 1.7, 2.5, 6, spark);
         }
-      }
-      shots.removeWhere((s) => (ck.value - s.start).inMilliseconds > 1400);
-      for (final sh in shots) {
-        final i = stars.indexWhere((s) => s.code == sh.code);
-        if (i < 0 || i >= town.houses.length) continue;
-        final h = town.houses[i];
-        final t = (ck.value - sh.start).inMicroseconds / 1e6;
-        if (!sh.done) {
-          light(h.street, t / 0.42, 4, 10, violet);
-          ripple(h.at, (t - 0.38) / 0.75, 24, 0.9, violet);
-        } else {
-          final at = sh.incoming ? grid.mid : h.at;
-          for (final late in const [0.0, 0.16, 0.32]) {
-            ripple(at, t - late, 34, 0.9, green);
+
+        void ripple(Offset at, double t, double reach, double strength, Color color) {
+          if (t <= 0 || t >= 1) return;
+          final r = 27 + reach * (1 - math.pow(1 - t, 3));
+          canvas.drawOval(
+            Rect.fromLTWH(at.dx - r, at.dy - r / 2, r * 2, r),
+            Paint()
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = 2.6 - 1.6 * t
+              ..color = color.withValues(alpha: (strength * math.pow(1 - t, 1.5)).clamp(0.0, 1.0)),
+          );
+        }
+
+        for (var i = 0; i < stars.length && i < town.houses.length; i++) {
+          final s = stars[i];
+          final h = town.houses[i];
+          final t = s.moving;
+          if (t != null) {
+            for (var k = 0; k <= 2; k++) {
+              final age = ((now / 1.5 + k / 3) % 1) * 1.5;
+              light(t.incoming ? h.back : h.street, age / 1.05, 3.1, 7, t.incoming ? green : busy);
+              if (!t.incoming) ripple(h.at, (age - 1.05) / 0.45, 10, 0.5, violet);
+            }
+          } else if (chosen.contains(s.code)) {
+            final age = ((now / 2 + i * 0.31) % 1) * 2;
+            light(h.street, age / 1.2, 1.9, 7, Colors.white);
+            ripple(h.at, (age - 1.2) / 0.75, 12, 0.5, violet);
+          } else if (s.linked || s.nearby) {
+            final age = ((now / 3.75 + i * 0.37) % 1) * 3.75;
+            light(i % 2 == 1 || s.nearby ? h.back : h.street, age / 1.7, 2.5, 6, spark);
           }
-          final p = (t / 0.9).clamp(0.0, 1.0);
-          if (p < 1) {
-            for (var k = 0; k < 12; k++) {
-              final a = k / 12 * _turn + 0.2;
-              final r = (30 + 40 * (1 - math.pow(1 - p, 3)) * (0.75 + k % 3 * 0.2));
-              canvas.drawCircle(at + Offset(math.cos(a) * r, math.sin(a) * r / 2 - 14 * math.sin(p * math.pi)), 3 * (1 - p * 0.6), Paint()..color = green.withValues(alpha: 1 - p));
+        }
+        shots.removeWhere((s) => (ck.value - s.start).inMilliseconds > 1400);
+        for (final sh in shots) {
+          final i = stars.indexWhere((s) => s.code == sh.code);
+          if (i < 0 || i >= town.houses.length) continue;
+          final h = town.houses[i];
+          final t = (ck.value - sh.start).inMicroseconds / 1e6;
+          if (!sh.done) {
+            light(h.street, t / 0.42, 4, 10, violet);
+            ripple(h.at, (t - 0.38) / 0.75, 24, 0.9, violet);
+          } else {
+            final at = sh.incoming ? grid.mid : h.at;
+            for (final late in const [0.0, 0.16, 0.32]) {
+              ripple(at, t - late, 34, 0.9, green);
+            }
+            final p = (t / 0.9).clamp(0.0, 1.0);
+            if (p < 1) {
+              for (var k = 0; k < 12; k++) {
+                final a = k / 12 * _turn + 0.2;
+                final r = (30 + 40 * (1 - math.pow(1 - p, 3)) * (0.75 + k % 3 * 0.2));
+                canvas.drawCircle(at + Offset(math.cos(a) * r, math.sin(a) * r / 2 - 14 * math.sin(p * math.pi)), 3 * (1 - p * 0.6), Paint()..color = green.withValues(alpha: 1 - p));
+              }
             }
           }
         }
       }
     }
 
-    // The houses, the ones further back first. They rise when the map appears.
-    canvas.save();
-    canvas.translate(0, grid.mid.dy);
-    canvas.scale(1, 0.8 + 0.2 * g);
-    canvas.translate(0, -grid.mid.dy);
-    canvas.saveLayer(Offset.zero & size, Paint()..color = Color.fromRGBO(0, 0, 0, alpha));
-    final houseOrder = List.generate(town.houses.length + 1, (k) => k - 1)..sort((a, b) => (a < 0 ? grid.mid.dy : town.houses[a].at.dy).compareTo(b < 0 ? grid.mid.dy : town.houses[b].at.dy));
-    for (final i in houseOrder) {
-      if (i < 0) {
-        _house(canvas, grid, grid.mid, HouseKind.me, 1, progress, false, dark);
-        continue;
+    if (layer == _Layer.houses) {
+      // The houses, the ones further back first. They rise when the map appears.
+      canvas.save();
+      canvas.translate(0, grid.mid.dy);
+      canvas.scale(1, 0.8 + 0.2 * g);
+      canvas.translate(0, -grid.mid.dy);
+      fade();
+      final houseOrder = List.generate(town.houses.length + 1, (k) => k - 1)..sort((a, b) => (a < 0 ? grid.mid.dy : town.houses[a].at.dy).compareTo(b < 0 ? grid.mid.dy : town.houses[b].at.dy));
+      for (final i in houseOrder) {
+        if (i < 0) {
+          _house(canvas, grid, grid.mid, HouseKind.me, 1, progress, false, dark);
+          continue;
+        }
+        if (i >= stars.length) continue;
+        final s = stars[i];
+        _house(canvas, grid, town.houses[i].at, _kindOf(s), onOf(i), s.moving?.progress, s.moving?.incoming ?? false, dark);
       }
-      if (i >= stars.length) continue;
-      final s = stars[i];
-      _house(canvas, grid, town.houses[i].at, _kindOf(s), onOf(i), s.moving?.progress, s.moving?.incoming ?? false, dark);
+      canvas.restore();
+      canvas.restore();
     }
-    canvas.restore();
-    canvas.restore();
   }
 
   @override

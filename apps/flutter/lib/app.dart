@@ -56,6 +56,7 @@ class Hop with WidgetsBindingObserver {
     final visible = state == AppLifecycleState.resumed;
     if (visible == _visible) return;
     _visible = visible;
+    engine.background = !visible;
     if (visible) {
       _rest?.cancel();
       unawaited(Native.clearNotes());

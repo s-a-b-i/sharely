@@ -122,6 +122,14 @@ export class Engine {
   private lastTick = Date.now();
   private nearby: NearbyDevice[] = [];
   private nearbyBusy = false;
+  private nearbyRound = 0;
+  /**
+   * Saved devices that did not answer, and when to call them again. A device that comes online calls every saved
+   * device itself, so calling an absent one less often loses nothing; it only spares the connection server and this
+   * device a call (and a WebRTC setup) every 15 seconds per absent device.
+   */
+  private misses = new Map<string, { n: number; next: number }>();
+  private historyDirty = false;
 
   constructor(private host: Host) {}
 
@@ -148,7 +156,10 @@ export class Engine {
     }
     setInterval(() => this.tick(), 1000);
     setInterval(() => this.dialAll(), 15000);
-    setInterval(() => void this.checkNearby(), 12000);
+    setInterval(() => {
+      // In the background every third round (36 s) is enough to stay listed: entries expire after 45 s.
+      if (!this.away || ++this.nearbyRound % 3 === 0) void this.checkNearby();
+    }, 12000);
     if (typeof window !== 'undefined') {
       window.addEventListener('online', () => this.reconnect());
     }
@@ -210,7 +221,9 @@ export class Engine {
       config: { iceServers },
       token: this.token,
       debug: 0,
-      pingInterval: 5000,
+      // The server drops a device after 60 s without a sign of life; every 15 s keeps it well inside that with a
+      // third of the traffic of the default 5 s, which matters on a server with many devices.
+      pingInterval: 15000,
     });
     this.peer = peer;
     this.me = { ...this.me, status: 'starting', error: undefined };
@@ -222,6 +235,7 @@ export class Engine {
       this.idTaken = 0;
       this.me = { ...this.me, status: 'online', error: undefined };
       this.emit();
+      this.misses.clear();
       this.dialAll();
       void this.checkNearby();
     });
@@ -229,6 +243,7 @@ export class Engine {
       if (this.peer !== peer) return;
       const code = codeFromPeerId(conn.peer);
       if (!code) return conn.close();
+      this.misses.delete(code);
       this.attach(conn, code, code);
     });
     peer.on('disconnected', () => {
@@ -244,7 +259,10 @@ export class Engine {
       if (type === 'peer-unavailable') {
         const m = /hopdrop-v1-[a-z0-9]+/i.exec(err.message);
         const code = m ? codeFromPeerId(m[0].toLowerCase()) : null;
-        if (code) this.dropDial(code);
+        if (code) {
+          this.missed(code);
+          this.dropDial(code);
+        }
         return;
       }
       if (type === 'unavailable-id') {
@@ -282,6 +300,7 @@ export class Engine {
   refresh() {
     if (this.stopped || !this.started) return;
     this.retryDelay = 1000;
+    this.misses.clear();
     if (this.me.status === 'online') return this.dialAll();
     if (this.retryTimer) clearTimeout(this.retryTimer);
     this.retryTimer = null;
@@ -370,10 +389,20 @@ export class Engine {
   private dialAll() {
     if (this.stopped || !this.peer || this.me.status !== 'online') return;
     const now = Date.now();
-    for (const [code, d] of this.dialing) if (now - d.at > 20000) this.dropDial(code, !!d.conn.peerConnection?.remoteDescription);
-    for (const d of this.devices.values()) if (d.paired) this.dial(d.code);
+    for (const [code, d] of this.dialing)
+      if (now - d.at > 20000) {
+        this.missed(code);
+        this.dropDial(code, !!d.conn.peerConnection?.remoteDescription);
+      }
+    for (const d of this.devices.values()) if (d.paired && (this.misses.get(d.code)?.next ?? 0) <= now) this.dial(d.code);
     // Devices with queued transfers that are not paired (sent to once) are dialled too.
     for (const t of this.transfers.values()) if (t.direction === 'out' && (t.status === 'queued' || t.status === 'paused')) this.dial(t.peer);
+  }
+
+  /** Called again after 30 s, 1, 2 and 4 minutes, then every 5 minutes. */
+  private missed(code: string) {
+    const n = (this.misses.get(code)?.n ?? 0) + 1;
+    this.misses.set(code, { n, next: Date.now() + Math.min(15000 * 2 ** n, 300000) });
   }
 
   private dial(code: string) {
@@ -419,6 +448,7 @@ export class Engine {
   private attach(conn: DataConnection, code: string, initiator: string) {
     const link: Link = { code, conn, initiator, open: false, openedAt: 0, wake: () => undefined };
     conn.on('open', () => {
+      this.misses.delete(code);
       if (this.dialing.get(code)?.conn === conn) this.dialing.delete(code);
       const existing = this.links.get(code);
       if (existing?.open && existing.conn !== conn) {
@@ -490,7 +520,7 @@ export class Engine {
       d.online = online;
       d.lastSeen = Date.now();
       if (!online && !d.paired) this.devices.delete(code);
-      this.saveSoon();
+      this.saveSoon(false);
       this.emit();
     }
   }
@@ -548,7 +578,7 @@ export class Engine {
         this.tellPlace(link);
         if (d.paired) {
           this.learnSite(m.site);
-          this.saveSoon();
+          this.saveSoon(false);
         }
         this.emit();
         return;
@@ -624,7 +654,7 @@ export class Engine {
       case 'away': {
         const d = this.devices.get(link.code);
         if (d) d.awayAt = m.on ? Date.now() : undefined;
-        this.saveSoon();
+        this.saveSoon(false);
         return;
       }
       case 'leave': {
@@ -644,7 +674,7 @@ export class Engine {
         d.pairedBack = false;
         d.alias = undefined;
         if (!d.online) this.devices.delete(link.code);
-        this.saveSoon();
+        this.saveSoon(false);
         this.emit();
         return;
       }
@@ -1124,7 +1154,7 @@ export class Engine {
       this.learnSite(link.site);
     }
     else this.dial(c);
-    this.saveSoon();
+    this.saveSoon(false);
     this.emit();
     return { ...d };
   }
@@ -1139,7 +1169,7 @@ export class Engine {
     d.declined = undefined;
     d.alias = undefined;
     if (!d.online) this.devices.delete(code);
-    this.saveSoon();
+    this.saveSoon(false);
     this.emit();
   }
 
@@ -1147,7 +1177,7 @@ export class Engine {
     const d = this.devices.get(code);
     if (!d) return;
     d.alias = name.trim().slice(0, 60) || undefined;
-    this.saveSoon();
+    this.saveSoon(false);
     this.emit();
   }
 
@@ -1227,8 +1257,23 @@ export class Engine {
     this.speedSamples.delete(t.id);
     // Keep outgoing file handles only while a retry could still use them.
     if (status === 'done' || status === 'declined') this.out.delete(t.id);
+    this.prune();
     this.saveSoon();
     this.emit();
+  }
+
+  /**
+   * Only the newest MAX_HISTORY transfers are kept: older ones would never come back after a reload anyway, but
+   * would stay in memory, be copied into every state update, and keep their received files in storage for good.
+   */
+  private prune() {
+    if (this.transfers.size <= MAX_HISTORY + 20) return;
+    const old = [...this.transfers.values()].filter(isFinished).sort((a, b) => a.createdAt - b.createdAt);
+    for (const x of old.slice(0, this.transfers.size - MAX_HISTORY)) {
+      this.transfers.delete(x.id);
+      this.out.delete(x.id);
+      this.host.forget(x);
+    }
   }
 
   private tick() {
@@ -1284,15 +1329,44 @@ export class Engine {
     }, 120);
   }
 
-  private saveSoon() {
+  /** `history`: false when only devices changed. The history can be large (every file of every folder sent). */
+  private saveSoon(history = true) {
+    if (history) this.historyDirty = true;
     if (this.saveTimer) return;
     this.saveTimer = setTimeout(() => {
       this.saveTimer = null;
-      const devices = [...this.devices.values()].filter((d) => d.paired).map(({ code, name, alias, platform, lastSeen }) => ({ code, name, alias, platform, lastSeen }));
-      const history = [...this.transfers.values()].sort((a, b) => b.createdAt - a.createdAt).slice(0, MAX_HISTORY).map((t) => ({ ...t, speed: 0 }));
-      void this.host.save(DEVICES, devices);
-      void this.host.save(HISTORY, history);
+      void this.persist();
     }, 400);
+  }
+
+  private async persist() {
+    const devices = [...this.devices.values()].filter((d) => d.paired).map(({ code, name, alias, platform, lastSeen }) => ({ code, name, alias, platform, lastSeen }));
+    if (this.historyDirty) {
+      this.historyDirty = false;
+      await this.saveHistory(false);
+    }
+    try {
+      await this.host.save(DEVICES, devices);
+    } catch {
+      // The storage is full (localStorage holds about 5 MB): the history makes room for the saved devices.
+      await this.saveHistory(true);
+      await this.host.save(DEVICES, devices).catch(() => undefined);
+    }
+  }
+
+  /** Saves the newest history that fits: a full storage loses the oldest entries, not every later save. */
+  private async saveHistory(shrink: boolean) {
+    let list = [...this.transfers.values()].sort((a, b) => b.createdAt - a.createdAt).slice(0, MAX_HISTORY).map((t) => ({ ...t, speed: 0 }));
+    if (shrink) list = list.slice(0, Math.floor(list.length / 2));
+    for (;;) {
+      try {
+        await this.host.save(HISTORY, list);
+        return;
+      } catch {
+        if (!list.length) return;
+        list = list.slice(0, Math.floor(list.length / 2));
+      }
+    }
   }
 
   /** Text pasted into the send box: a link stays a link. */

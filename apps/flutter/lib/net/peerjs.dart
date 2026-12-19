@@ -78,7 +78,9 @@ class PeerJsNetwork implements Network {
       final ws = WebSocketChannel.connect(_url(_id!));
       _ws = ws;
       _wsSub = ws.stream.listen(_onServer, onDone: () => _lost(ws), onError: (_) => _lost(ws));
-      _heartbeat = Timer.periodic(const Duration(seconds: 5), (_) => _sendServer({'type': 'HEARTBEAT'}));
+      // The server drops a device after 60 s without a sign of life: every 15 s keeps it well inside that, with a third
+      // of the traffic (and of the phone's radio wake-ups) of every 5 s.
+      _heartbeat = Timer.periodic(const Duration(seconds: 15), (_) => _sendServer({'type': 'HEARTBEAT'}));
     } catch (_) {
       _lost(null);
     }

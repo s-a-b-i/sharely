@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math';
 import 'dart:typed_data';
 
 import 'codes.dart';
@@ -82,6 +83,19 @@ class Engine {
   Timer? _emitTimer, _saveTimer, _nearbyTimer, _tickTimer, _dialTimer;
   bool _stopped = false;
   bool _nearbyBusy = false;
+  int _nearbyRound = 0;
+  bool _historyDirty = false;
+
+  /// How many transfers are kept (in memory and on disk).
+  static const maxHistory = 200;
+
+  /// Saved devices that did not answer: (misses, when to call again). A device that comes online calls every saved
+  /// device itself, so calling an absent one less often loses nothing; it spares the connection server and this phone a
+  /// call and a WebRTC setup every 20 s per absent device.
+  final _misses = <String, (int, int)>{};
+
+  /// The app is not on the screen: nearby check-ins slow down (36 s, still inside the service's expiry).
+  bool background = false;
 
   /// Fires (at most every 50 ms) whenever anything the screens show has changed.
   Stream<void> get changes => _changes.stream;
@@ -125,15 +139,21 @@ class Engine {
     _subs.add(network.incoming.listen((e) {
       final code = codeFromPeerId(e.$1);
       if (code == null) return e.$2.close();
+      _misses.remove(code);
       _attach(e.$2, code, code);
     }));
     _subs.add(network.unavailable.listen((id) {
       final code = codeFromPeerId(id);
-      if (code != null) _dropDial(code);
+      if (code != null) {
+        _missed(code);
+        _dropDial(code);
+      }
     }));
     _tickTimer = Timer.periodic(const Duration(seconds: 1), (_) => _tick());
     _dialTimer = Timer.periodic(const Duration(seconds: 20), (_) => _dialAll());
-    _nearbyTimer = Timer.periodic(const Duration(seconds: 12), (_) => _checkNearby());
+    _nearbyTimer = Timer.periodic(const Duration(seconds: 12), (_) {
+      if (!background || ++_nearbyRound % 3 == 0) unawaited(_checkNearby());
+    });
     await network.start(peerId(code));
     _emit();
   }
@@ -250,6 +270,7 @@ class Engine {
     switch (e.status) {
       case NetStatus.online:
         me = me.copyWith(status: MeStatus.online, clearError: true);
+        _misses.clear();
         _dialAll();
         unawaited(_checkNearby());
       case NetStatus.starting:
@@ -266,14 +287,26 @@ class Engine {
     if (_stopped || me.status != MeStatus.online) return;
     final t0 = now();
     for (final e in _dialing.entries.toList()) {
-      if (t0 - e.value.$2 > 20000) _dropDial(e.key);
+      if (t0 - e.value.$2 > 20000) {
+        _missed(e.key);
+        _dropDial(e.key);
+      }
     }
     for (final d in devices.values) {
-      if (d.paired) _dial(d.code);
+      if (d.paired && (_misses[d.code]?.$2 ?? 0) <= t0) _dial(d.code);
     }
     for (final t in transfers.values) {
       if (t.direction == Direction.outgoing && (t.status == Status.queued || t.status == Status.paused)) _dial(t.peer);
     }
+  }
+
+  /// One round of calling the saved devices that are not connected, as every 20 s (tests call it directly).
+  void dialRound() => _dialAll();
+
+  /// Called again after 40 s, 80 s, 160 s, then every 5 minutes.
+  void _missed(String code) {
+    final n = (_misses[code]?.$1 ?? 0) + 1;
+    _misses[code] = (n, now() + min(20000 * (1 << min(n, 5)), 300000));
   }
 
   void _dial(String code) {
@@ -292,7 +325,11 @@ class Engine {
 
   void _attach(Pipe pipe, String code, String initiator) {
     final link = _Link(code, pipe, initiator);
+    StreamSubscription<Object>? messages;
     void closed() {
+      // Each attempt has its own listener: let it go with the pipe, or every failed call stays in memory.
+      unawaited(messages?.cancel());
+      messages = null;
       if (_dialing[code]?.$1 == pipe) _dialing.remove(code);
       if (_links[code] != link) return;
       _links.remove(code);
@@ -320,6 +357,7 @@ class Engine {
         _onLinkLost(existing);
         existing.pipe.close();
       }
+      _misses.remove(code);
       link.open = true;
       link.openedAt = now();
       _links[code] = link;
@@ -328,7 +366,7 @@ class Engine {
       _setOnline(code, true);
       _pump(link);
     }, onError: (_) => closed());
-    _subs.add(pipe.messages.listen((data) {
+    messages = pipe.messages.listen((data) {
       if (_links[code] != link) return;
       if (data is String) {
         final m = parseMsg(data);
@@ -336,7 +374,7 @@ class Engine {
       } else if (data is Uint8List) {
         _onBytes(link, data);
       }
-    }));
+    });
     pipe.closed.then((_) => closed());
   }
 
@@ -346,7 +384,7 @@ class Engine {
     d.online = online;
     d.lastSeen = now();
     if (!online && !d.paired) devices.remove(code);
-    _saveSoon();
+    _saveSoon(history: false);
     _emit();
   }
 
@@ -417,7 +455,7 @@ class Engine {
         _tellPlace(link);
         if (d.paired) {
           _learnSite(link.site);
-          _saveSoon();
+          _saveSoon(history: false);
         } else if (!askedBefore && d.pairedBack) {
           // Nobody is connected without a yes on this device, however the other one got the code.
           _events.add(EngineEvent('asks', device: d));
@@ -504,7 +542,7 @@ class Engine {
             devices.remove(link.code);
           }
         }
-        _saveSoon();
+        _saveSoon(history: false);
         _emit();
     }
   }
@@ -977,7 +1015,7 @@ class Engine {
     } else {
       _dial(c);
     }
-    _saveSoon();
+    _saveSoon(history: false);
     _emit();
     return d;
   }
@@ -996,7 +1034,7 @@ class Engine {
     } else {
       devices.remove(code);
     }
-    _saveSoon();
+    _saveSoon(history: false);
     _emit();
   }
 
@@ -1006,7 +1044,7 @@ class Engine {
     if (d == null) return;
     final n = name.trim();
     d.alias = n.isEmpty || n == d.name ? null : (n.length > 60 ? n.substring(0, 60) : n);
-    _saveSoon();
+    _saveSoon(history: false);
     _emit();
   }
 
@@ -1098,6 +1136,7 @@ class Engine {
     t.finishedAt = now();
     t.speed = 0;
     _speed.remove(t.id);
+    _prune();
     _saveSoon();
     _emit();
   }
@@ -1126,15 +1165,31 @@ class Engine {
     });
   }
 
-  void _saveSoon() {
+  /// [history]: false when only devices changed. The history can be large (every file of every folder sent), and
+  /// encoding it runs on the UI thread.
+  void _saveSoon({bool history = true}) {
+    if (history) _historyDirty = true;
     _saveTimer?.cancel();
     _saveTimer = Timer(const Duration(milliseconds: 300), _save);
   }
 
   Future<void> _save() async {
     await store.set('devices', jsonEncode([for (final d in devices.values) if (d.paired) d.toJson()]));
+    if (!_historyDirty) return;
+    _historyDirty = false;
     final history = transfers.values.toList()..sort((a, b) => b.createdAt.compareTo(a.createdAt));
-    await store.set('history', jsonEncode([for (final t in history.take(200)) t.toJson()]));
+    await store.set('history', jsonEncode([for (final t in history.take(maxHistory)) t.toJson()]));
+  }
+
+  /// Only the newest [maxHistory] transfers are kept, as after a restart: older ones would stay in memory and be
+  /// sorted on every screen update. Received files stay where they were saved.
+  void _prune() {
+    if (transfers.length <= maxHistory + 20) return;
+    final old = transfers.values.where((t) => t.finished).toList()..sort((a, b) => a.createdAt.compareTo(b.createdAt));
+    for (final t in old.take(transfers.length - maxHistory)) {
+      transfers.remove(t.id);
+      _out.remove(t.id);
+    }
   }
 
   // ---------- what the screens read ----------

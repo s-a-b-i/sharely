@@ -1,9 +1,9 @@
 // Nearby discovery: devices behind the same public internet address (the same Wi-Fi, home or office network)
-// see each other without typing codes. Shared by the Netlify Function, the self-hosted server and the tests.
+// see each other without typing codes. Shared by the Netlify and Vercel functions, the self-hosted server and the tests.
 //
-// Each device checks in every ~12 s with { code, name, platform }. The room is a hash of the public address
-// (IPv4 as is, IPv6 by its /64 network prefix), so the raw address is never stored. Entries expire after TTL.
-// Finding a device only offers a "Connect": the other device still has to accept, as with a typed code.
+// Each device checks in every ~12 s (~36 s in the background) with { code, name, platform }. The room is a hash of the
+// public address (IPv4 as is, IPv6 by its /64 network prefix), so the raw address is never stored. Entries expire
+// after TTL. Finding a device only offers a "Connect": the other device still has to accept, as with a typed code.
 import { createHash } from 'node:crypto';
 
 export const TTL = 45_000;
@@ -27,44 +27,80 @@ export function roomOf(ip, salt = 'hopdrop-nearby') {
 
 const clean = (s, n) => String(s ?? '').replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, n);
 
+/** A device that only checks in again is written at most this often: writes are what a store charges for. */
+export const REFRESH = 25_000;
+/** At most this many devices are kept per room (a campus behind one address), the most recent ones. */
+export const MAX_STORED = 200;
+
 /**
- * store: { set(key, value), get(key) -> value | null, list(prefix) -> keys[], delete(key) }
+ * One check-in against a whole room, kept as one object `{ [code]: { code, name, platform, at } }`: a store reads
+ * one value per check-in instead of one per device, and writes only when something changed or the entry is getting
+ * old. Changes `entries` in place.
  * body: { code, name, platform } to check in, or { code, leave: true } to leave.
- * Returns { devices: [{ code, name, platform }] } (everyone else in the room) or { error }.
+ * Returns { result: { devices: [{ code, name, platform }] } (everyone else in the room) or { error }, changed }.
  */
-export async function handle(store, room, body, now = Date.now(), ttl = TTL) {
+export function checkIn(entries, body, now = Date.now(), ttl = TTL, refresh = REFRESH) {
   const code = String(body?.code ?? '').toUpperCase();
-  if (!CODE.test(code)) return { error: 'bad code' };
-  const key = `${room}/${code}`;
+  if (!CODE.test(code)) return { result: { error: 'bad code' }, changed: false };
+  let changed = false;
+  for (const [k, d] of Object.entries(entries)) {
+    if (!d || typeof d.at !== 'number' || now - d.at > ttl) {
+      delete entries[k];
+      changed = true;
+    }
+  }
   if (body.leave) {
-    await store.delete(key);
-    return { devices: [] };
+    if (code in entries) {
+      delete entries[code];
+      changed = true;
+    }
+    return { result: { devices: [] }, changed };
   }
   const me = { code, name: clean(body.name, 60) || 'Device', platform: clean(body.platform, 60), at: now };
-  const keys = (await store.list(`${room}/`)).filter((k) => k !== key);
-  const devices = [];
-  for (const k of keys) {
-    const d = await store.get(k);
-    if (!d || now - d.at > ttl) {
-      await store.delete(k);
-      continue;
-    }
-    if (devices.length < MAX_ROOM) devices.push({ code: d.code, name: d.name, platform: d.platform });
+  const old = entries[code];
+  if (!old || now - old.at >= refresh || old.name !== me.name || old.platform !== me.platform) {
+    entries[code] = me;
+    changed = true;
   }
-  await store.set(key, me);
-  return { devices };
+  const others = Object.values(entries)
+    .filter((d) => d.code !== code)
+    .sort((a, b) => b.at - a.at);
+  for (const d of others.slice(MAX_STORED - 1)) {
+    delete entries[d.code];
+    changed = true;
+  }
+  return { result: { devices: others.slice(0, MAX_ROOM).map((d) => ({ code: d.code, name: d.name, platform: d.platform })) }, changed };
 }
 
-/** In-memory store (self-hosted server and tests). */
+/**
+ * store: { load(room) -> entries | null, save(room, entries) } (see memoryStore).
+ * Returns { devices } or { error }, as checkIn.
+ */
+export async function handle(store, room, body, now = Date.now(), ttl = TTL, refresh = REFRESH) {
+  const entries = (await store.load(room)) ?? {};
+  const { result, changed } = checkIn(entries, body, now, ttl, refresh);
+  if (changed) await store.save(room, entries);
+  return result;
+}
+
+/** In-memory rooms (self-hosted server and tests). `sweep(now, ttl)` forgets rooms nobody checked in to lately. */
 export function memoryStore() {
-  const m = new Map();
+  const rooms = new Map();
   return {
-    set: async (k, v) => void m.set(k, v),
-    get: async (k) => m.get(k) ?? null,
-    list: async (p) => [...m.keys()].filter((k) => k.startsWith(p)),
-    delete: async (k) => void m.delete(k),
+    load: async (room) => rooms.get(room) ?? null,
+    save: async (room, entries) => void (Object.keys(entries).length ? rooms.set(room, entries) : rooms.delete(room)),
+    sweep(now = Date.now(), ttl = TTL) {
+      for (const [room, entries] of rooms) if (Object.values(entries).every((d) => now - d.at > ttl)) rooms.delete(room);
+    },
+    get size() {
+      return rooms.size;
+    },
   };
 }
+
+/** Netlify: the blob store of the rooms, and the day (UTC) a room is filed under, so old days can be deleted unread. */
+export const ROOMS_STORE = 'nearby-rooms';
+export const dayOf = (now) => new Date(now).toISOString().slice(0, 10);
 
 export const CORS = {
   'access-control-allow-origin': '*',

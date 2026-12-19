@@ -214,7 +214,25 @@ function Impulses({ w, h, large, runs, shots }: { w: number; h: number; large: b
     };
     let id = 0;
     let last = 0;
+    // Off screen (the visitor scrolled on): no frames until it is back in view.
+    let seen = true;
+    const view = new IntersectionObserver(([e]) => {
+      const was = seen;
+      seen = !!e?.isIntersecting;
+      if (seen && !was) {
+        cancelAnimationFrame(id);
+        id = requestAnimationFrame(draw);
+      }
+    });
+    view.observe(el);
     const draw = (now: number) => {
+      if (!seen) return;
+      // Nothing runs and nothing bursts: stop until something changes (choosing a device or a transfer ending
+      // starts this again), instead of clearing an empty canvas 60 times a second.
+      if (!runs.length && !shots.current.length) {
+        g.clearRect(0, 0, el.width, el.height);
+        return;
+      }
       id = requestAnimationFrame(draw);
       if (now - last < 14) return;
       last = now;
@@ -254,7 +272,10 @@ function Impulses({ w, h, large, runs, shots }: { w: number; h: number; large: b
       g.globalAlpha = 1;
     };
     id = requestAnimationFrame(draw);
-    return () => cancelAnimationFrame(id);
+    return () => {
+      cancelAnimationFrame(id);
+      view.disconnect();
+    };
   }, [w, h, large, runs, shots]);
   return <canvas ref={ref} className="net-layer" style={{ width: w, height: h }} aria-hidden="true" />;
 }

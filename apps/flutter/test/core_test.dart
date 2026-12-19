@@ -22,10 +22,10 @@ Future<void> until(bool Function() ok, {Duration timeout = const Duration(second
 }
 
 class Dev {
-  Dev(this.hub, String code, String name) {
+  Dev(this.hub, String code, String name, {int Function()? now}) {
     store.map['code'] = code;
     store.map['name'] = name;
-    engine = Engine(network: net, store: store, files: files, platform: 'test');
+    engine = now == null ? Engine(network: net, store: store, files: files, platform: 'test') : Engine(network: net, store: store, files: files, platform: 'test', now: now);
   }
   final MemHub hub;
   late final net = MemNetwork(hub);
@@ -429,6 +429,33 @@ void main() {
       final id = a.engine.sendText('ZZZZ9999', 'hi');
       await Future<void>.delayed(const Duration(milliseconds: 100));
       expect(a.engine.transfers[id]!.status, Status.queued);
+    });
+
+    test('a saved device that does not answer is called less and less often, and at once when it calls', () async {
+      var t = 1000000;
+      final c = Dev(hub, 'CCCC4444', 'Phone C', now: () => t);
+      await c.start();
+      int calls() => c.net.peerOf.values.where((p) => p == peerId('DDDD5555')).length;
+      c.engine.addDevice('DDDD5555'); // saved, but not online: the call goes nowhere
+      await until(() => calls() == 1 && !c.engine.devices['DDDD5555']!.online);
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      t += 30000;
+      c.engine.dialRound();
+      expect(calls(), 1, reason: 'not again before 40 s');
+      t += 11000;
+      c.engine.dialRound();
+      await until(() => calls() == 2);
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      t += 60000;
+      c.engine.dialRound();
+      expect(calls(), 2, reason: 'the second wait is longer (80 s)');
+      // The device comes online and calls: connected at once, and called normally again from then on.
+      final d = Dev(hub, 'DDDD5555', 'Laptop D');
+      await d.start();
+      d.engine.addDevice('CCCC4444');
+      await until(() => c.engine.devices['DDDD5555']!.linked);
+      await d.engine.stop();
+      await c.engine.stop();
     });
 
     test('going offline drops every device and pauses transfers; back online they continue', () async {
