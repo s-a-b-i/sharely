@@ -384,7 +384,7 @@ export function SendPanel({ state, initialTo, initialFiles, className = '', scro
 
       {IOS && !staged.length && !picking && (
         <div className="mt-4 rounded-xl bg-alt p-4 text-sm leading-relaxed text-muted">
-          <span className="font-semibold text-fg">Sending videos from an iPhone.</span> When you pick from Photos, iOS prepares every video before Hopdrop receives it, which can take a few minutes for long or iCloud videos. For the fastest start and the original quality, save the videos to the Files app, then tap Choose files and pick Choose File (or Browse).
+          <span className="font-semibold text-fg">Sending videos from an iPhone.</span> When you pick from Photos, iOS prepares every video before DropKiwi receives it, which can take a few minutes for long or iCloud videos. For the fastest start and the original quality, save the videos to the Files app, then tap Choose files and pick Choose File (or Browse).
         </div>
       )}
 

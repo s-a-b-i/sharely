@@ -12,7 +12,7 @@ import { canScan, Scanner } from './Scanner';
 
 /** The website's address, as far as this device knows it. */
 function siteFor(state: EngineState): string {
-  // A website address from Settings wins. Otherwise the website points at itself, and the extension at the Hopdrop site.
+  // A website address from Settings wins. Otherwise the website points at itself, and the extension at the DropKiwi site.
   return state.settings.webUrl || (state.host === 'web' ? location.href.replace(/[#?].*$/, '').replace(/[^/]*$/, '') : DEFAULT_SITE);
 }
 
@@ -57,7 +57,7 @@ export function AddDevice({ onAdded, autoFocus = false }: { onAdded?: (d: Device
           className="font-mono uppercase placeholder:font-display placeholder:normal-case"
           maxLength={200}
         />
-        <Button tone="violet" type="submit" className="shrink-0">
+        <Button tone="violet" type="submit" className="!h-11 shrink-0 !px-5">
           Add
         </Button>
       </div>
@@ -88,7 +88,7 @@ function CodeBlock({ state, qrOpen = false }: { state: EngineState; qrOpen?: boo
   const showQr = () =>
     void dialog.show({
       title: 'Scan to connect',
-      message: link ? 'Point a phone camera at this code. It opens Hopdrop there and connects to this device.' : 'Scan it from Hopdrop on the other device.',
+      message: link ? 'Point a phone camera at this code. It opens DropKiwi there and connects to this device.' : 'Scan it from DropKiwi on the other device.',
       body: (
         <div className="flex flex-col items-center gap-4 py-2">
           <Qr text={qr} size={220} />
@@ -110,7 +110,7 @@ function CodeBlock({ state, qrOpen = false }: { state: EngineState; qrOpen?: boo
       {qrOpen && (
         <div className="mt-4 flex items-center gap-4">
           <Qr text={qr} size={128} />
-          <Hint className="text-xs">{link ? 'Point a phone camera at this to open Hopdrop there and connect to this device.' : 'Scan it from Hopdrop on the other device.'}</Hint>
+          <Hint className="text-xs">{link ? 'Point a phone camera at this to open DropKiwi there and connect to this device.' : 'Scan it from DropKiwi on the other device.'}</Hint>
         </div>
       )}
     </div>
@@ -155,31 +155,81 @@ export function NearbyList({ state, compact = false }: { state: EngineState; com
   );
 }
 
+/** Header pill with this device's code: one tap opens the QR code and the copy actions in a pop-up. */
+export function MyCodeButton({ state }: { state: EngineState }) {
+  const dialog = useDialog();
+  const code = formatCode(state.me.code);
+  const status = { online: 'Online', starting: 'Connecting', offline: 'Offline', error: 'Not connected' }[state.me.status];
+  const dot = state.me.status === 'online' ? 'bg-emerald-500' : state.me.status === 'starting' ? 'bg-amber-400' : 'bg-red-500';
+  return (
+    <button
+      type="button"
+      onClick={() =>
+        void dialog.show({
+          title: 'This device',
+          message: 'Scan with a phone camera, or type the code on your other device.',
+          body: <ShareCode state={state} />,
+        })
+      }
+      className="hidden h-9 items-center gap-2 rounded-[9px] border border-line bg-surface pl-3 pr-3.5 text-sm transition-colors hover:border-line-strong hover:bg-alt focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary sm:inline-flex"
+      aria-label={`This device's code ${code}, ${status}. Show QR code`}
+      title={state.me.error || status}
+    >
+      <span className={`h-2 w-2 rounded-full ${dot}`} aria-hidden="true" />
+      <span className="text-muted">Your code</span>
+      <span className="font-mono font-medium tracking-[0.08em] text-fg">{code}</span>
+    </button>
+  );
+}
+
+/** Big QR, the code, and copy: the body of the "This device" pop-up and the first-run card. */
+function ShareCode({ state, size = 208 }: { state: EngineState; size?: number }) {
+  const link = inviteLink(siteFor(state), state.me.code);
+  const qr = qrText(siteFor(state), state.me.code, state.me.key ?? '');
+  const code = formatCode(state.me.code);
+  return (
+    <div className="flex flex-col items-center gap-4">
+      <Qr text={qr} size={size} />
+      <div className="flex w-full max-w-[300px] items-center gap-2">
+        <div className="field flex h-11 min-w-0 flex-1 select-all items-center justify-center !bg-alt font-mono text-lg font-medium tracking-[0.14em]" aria-label="Your device code">
+          {code}
+        </div>
+        <CopyButton text={link ?? code} label={link ? 'Copy invite link' : 'Copy code'} className="!h-11 !w-11" />
+      </div>
+    </div>
+  );
+}
+
 /** First run: nothing is paired yet, so connecting is the whole screen. */
 export function ConnectFirst({ state }: { state: EngineState }) {
   return (
-    <Panel className="xl:col-span-12" title="Connect your first device" subtitle="Open Hopdrop on your other computer or phone. Devices on the same Wi-Fi show up below; anywhere else, use the code. You only do this once.">
+    <section className="panel overflow-hidden">
       {state.nearby.length > 0 && (
-        <div className="mb-5">
-          <NearbyList state={state} />
+        <div className="border-b border-line bg-primary-soft px-5 py-4 sm:px-8">
+          <NearbyList state={state} compact />
         </div>
       )}
-      <div className="grid gap-8 md:grid-cols-2">
-        <div>
-          <div className="mb-3 flex items-center justify-between gap-2 text-sm font-semibold text-fg">
-            Code of this device
-            <MeStatus state={state} />
+      <div className="grid md:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
+        <div className="flex flex-col items-center border-b border-line bg-alt/60 px-6 py-8 text-center md:border-b-0 md:border-r sm:px-8 sm:py-10">
+          <div className="mb-1 flex items-center gap-2 text-[15px] font-semibold text-fg">
+            Scan to connect <MeStatus state={state} />
           </div>
-          <CodeBlock state={state} qrOpen />
-          {state.me.error && <p className="mt-2 text-xs text-red-600 dark:text-red-400">{state.me.error}</p>}
+          <p className="mb-6 max-w-[30ch] text-sm text-muted">Point your phone's camera here. DropKiwi opens there and connects.</p>
+          <ShareCode state={state} size={176} />
+          {state.me.error && <p className="mt-3 text-xs text-red-600 dark:text-red-400">{state.me.error}</p>}
         </div>
-        <div>
-          <div className="mb-3 text-sm font-semibold text-fg">Code of the other device</div>
+        <div className="flex flex-col justify-center px-6 py-8 sm:px-10 sm:py-10">
+          <h2 className="text-xl font-semibold tracking-[-0.02em] text-fg">Or enter the other device's code</h2>
+          <p className="mb-5 mt-1.5 text-sm text-muted">Open DropKiwi on your other phone or computer and type the code it shows.</p>
           <AddDevice />
-          <Hint className="mt-3 text-xs">The other device then shows a request; once it is accepted, both remember each other.</Hint>
+          <ol className="mt-8 space-y-3 border-t border-line pt-6 text-sm text-muted">
+            <li className="flex gap-3"><span className="grid h-5 w-5 shrink-0 place-items-center rounded-full bg-primary-soft text-xs font-semibold text-primary">1</span>The other device shows a request.</li>
+            <li className="flex gap-3"><span className="grid h-5 w-5 shrink-0 place-items-center rounded-full bg-primary-soft text-xs font-semibold text-primary">2</span>Accept it, and both devices remember each other.</li>
+            <li className="flex gap-3"><span className="grid h-5 w-5 shrink-0 place-items-center rounded-full bg-primary-soft text-xs font-semibold text-primary">3</span>From then on, just drop files and send.</li>
+          </ol>
         </div>
       </div>
-    </Panel>
+    </section>
   );
 }
 
@@ -367,5 +417,22 @@ export function DevicesPanel({ state, className = '', scroll = false }: { state:
         <ThisDeviceBody state={state} />
       </div>
     </Panel>
+  );
+}
+
+/** Devices sheet: your saved devices (rename, remove, add), nearby ones, and this device's code. */
+export function DevicesBody({ state }: { state: EngineState }) {
+  return (
+    <div>
+      <h3 className="mb-3 text-sm font-semibold text-fg">My devices</h3>
+      <DeviceListBody state={state} />
+      <div className="mt-8 border-t border-line pt-6">
+        <div className="mb-3 flex items-center justify-between gap-2">
+          <h3 className="text-sm font-semibold text-fg">This device</h3>
+          <NewCodeButton />
+        </div>
+        <ThisDeviceBody state={state} />
+      </div>
+    </div>
   );
 }

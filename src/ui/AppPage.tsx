@@ -42,7 +42,7 @@ export function SiteHeader({ children, home }: { children?: React.ReactNode; hom
             e.preventDefault();
             home();
           }}
-          aria-label="Hopdrop home"
+          aria-label="DropKiwi home"
           className="rounded-lg"
         >
           <Logo size="lg" />
@@ -85,7 +85,7 @@ export function AppPage({ invite, shared, initialFiles, initialTo, home }: { inv
   useEffect(() => {
     const pending = state?.transfers.filter((t) => t.status === 'requested').length ?? 0;
     const active = state?.transfers.find((t) => t.status === 'active');
-    document.title = pending ? `(${pending}) Hopdrop` : active && active.total ? `${Math.floor((active.done / active.total) * 100)}% Hopdrop` : 'Hopdrop';
+    document.title = pending ? `(${pending}) DropKiwi` : active && active.total ? `${Math.floor((active.done / active.total) * 100)}% DropKiwi` : 'DropKiwi';
   }, [state]);
 
   const paired = !!state?.devices.some((d) => d.paired);
@@ -128,7 +128,7 @@ export function AppPage({ invite, shared, initialFiles, initialTo, home }: { inv
                 <p className="mt-2 flex items-start gap-2 text-[0.95rem] leading-relaxed text-muted">
                   <Info size={16} strokeWidth={2} className="mt-[3px] shrink-0" />
                   {client.kind === 'extension'
-                    ? 'Hopdrop keeps receiving in the background while the browser is open.'
+                    ? 'DropKiwi keeps receiving in the background while the browser is open.'
                     : 'Files go straight between your devices and are never uploaded.'}
                 </p>
               </div>

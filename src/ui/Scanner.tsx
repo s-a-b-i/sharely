@@ -29,11 +29,11 @@ async function reader(): Promise<(v: HTMLVideoElement) => Promise<string | null>
   };
 }
 
-/** Full-screen camera that reads the QR code of another Hopdrop device. */
+/** Full-screen camera that reads the QR code of another DropKiwi device. */
 export function Scanner({ onFound, onClose }: { onFound: (text: string) => void; onClose: () => void }) {
   const video = useRef<HTMLVideoElement>(null);
   const found = useRef(onFound);
-  const [note, setNote] = useState('Point the camera at the QR code in Hopdrop on the other device.');
+  const [note, setNote] = useState('Point the camera at the QR code in DropKiwi on the other device.');
   useEffect(() => {
     found.current = onFound;
   }, [onFound]);
@@ -56,7 +56,7 @@ export function Scanner({ onFound, onClose }: { onFound: (text: string) => void;
         const text = await read(v).catch(() => null);
         if (!alive) return;
         if (text && normalizeCode(text)) return found.current(text);
-        if (text) setNote('That is not a Hopdrop code.');
+        if (text) setNote('That is not a DropKiwi code.');
         await new Promise((r) => setTimeout(r, 160));
       }
     })();

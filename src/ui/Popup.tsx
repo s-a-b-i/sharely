@@ -105,7 +105,7 @@ export function Popup() {
         <Logo />
         <div className="ml-auto flex items-center gap-2">
           <StatusChip me={state.me} />
-          <IconButton label="Open Hopdrop" onClick={() => client.openApp?.()}>
+          <IconButton label="Open DropKiwi" onClick={() => client.openApp?.()}>
             <Maximize2 size={16} strokeWidth={2} />
           </IconButton>
         </div>
@@ -150,7 +150,7 @@ export function Popup() {
             </>
           ) : (
             <div>
-              <p className="mb-3 text-sm text-muted">Open Hopdrop on your other computer or phone and type its code here.</p>
+              <p className="mb-3 text-sm text-muted">Open DropKiwi on your other computer or phone and type its code here.</p>
               <AddDevice autoFocus />
             </div>
           )}
@@ -174,7 +174,7 @@ export function Popup() {
         )}
 
         <button type="button" className="btn btn-primary btn-lg btn-block" onClick={() => client.openApp?.()}>
-          Open Hopdrop
+          Open DropKiwi
         </button>
       </div>
       <Celebration />

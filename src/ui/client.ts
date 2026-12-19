@@ -12,7 +12,7 @@ export interface Client {
   openFile(t: Transfer, index: number, show: boolean): void;
   /** Website only: save every file of a received transfer. */
   saveAll?(t: Transfer): void;
-  /** Extension only: open the full Hopdrop tab, optionally to send to a device. */
+  /** Extension only: open the full DropKiwi tab, optionally to send to a device. */
   openApp?(to?: string): void;
   /** Extension only: the URL and title of the tab the popup was opened on. */
   currentTab?(): Promise<{ url: string; title: string } | null>;
