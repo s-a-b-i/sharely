@@ -39,7 +39,7 @@ export default defineConfig(({ mode }) => {
       publicDir: resolve(root, 'src/web/public'),
       plugins: [react()],
       // Nearby devices also work while developing: the live site answers for them.
-      server: { port: 5199, proxy: { '/api': { target: 'https://share-ly.netlify.app', changeOrigin: true } } },
+      server: { port: 5199, proxy: { '/api': { target: 'https://dropkiwi.vercel.app', changeOrigin: true } } },
       build: {
         outDir: resolve(root, 'dist-web'),
         emptyOutDir: true,
