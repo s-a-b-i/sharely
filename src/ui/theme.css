@@ -122,7 +122,7 @@ body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.55 'Ge
   .one-screen { display: flex; flex-direction: column; min-height: calc(100dvh - 61px); padding: 6px 0 max(14px, env(safe-area-inset-bottom)); }
   .share { display: flex; flex: 1 1 auto; flex-direction: column; gap: 10px; }
   .share-words { min-width: 0; }
-  .stage-devices { flex: 1 1 182px; min-height: 182px; max-height: 330px; }
+  .stage-devices { flex: 1 1 170px; min-height: 170px; max-height: 420px; }
   .files { width: 100%; max-width: 440px; margin: 10px auto 0; }
   /* The devices as a network of nerve cells (src/ui/DeviceMap.tsx; the shapes are in neurons.ts). */
   .net { position: relative; width: 100%; height: 100%; }
@@ -156,9 +156,10 @@ body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.55 'Ge
   .net-locate { position: absolute; z-index: 2; right: 0; top: 0; display: inline-flex; align-items: center; gap: 5px; border: 0; border-radius: 99px; padding: 5px 10px; background: #fff; box-shadow: inset 0 0 0 1px #e2dcf7, 0 3px 0 #d8d1ee; font-size: 12px; font-weight: 600; color: #5b3be6; cursor: pointer; } .net-locate:active { transform: translateY(2px); box-shadow: inset 0 0 0 1px #e2dcf7, 0 1px 0 #d8d1ee; }
  
   /* In the app the city lies quietly behind what you do. */
-  .glass-page .city { opacity: 0.55; }
+  .glass-page .city { opacity: 0.55; } @media (max-width: 1023px) { .glass-page .city { opacity: 0.45; } }
   .net-cell { z-index: 1; animation: net-grow 0.5s cubic-bezier(0.2, 1.4, 0.35, 1) both; }
   @keyframes net-grow { from { transform: scale(0); } }
+  [data-star='saved'] .net-story { color: var(--muted); }
   [data-star='nearby'] .net-soma { box-shadow: none; outline: 1.5px dashed #a594ff; outline-offset: 0; } [data-star='saved'] .net-soma { color: #a19db2; box-shadow: 0 0 0 1.5px #d6d2e2, 0 4px 0 #dcd8e8; }
   .star-on .net-soma { background: #6c4cf5; color: #fff; box-shadow: 0 4px 0 #5136cb; scale: 1.08; }
   .net-cell:hover .net-soma { scale: 1.08; } .star-on:hover .net-soma { scale: 1.14; } .net-cell:active .net-soma, .net-me:active .net-soma { scale: 0.94; } .net-over .net-soma { scale: 1.35; }
@@ -193,7 +194,6 @@ body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.55 'Ge
   @media (max-height: 800px) { .pile-under:nth-child(n + 5) { display: none; } }
   @media (max-height: 740px) { .pile-under:nth-child(n + 4) { display: none; } }
   @media (max-height: 780px) and (max-width: 1023px), (max-height: 660px) { .pile-under:nth-child(n + 3) { display: none; } }
-  @media (max-height: 695px) and (max-width: 1023px) { .pile-under { display: none; } .share:has(.files) .share-title h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
 
   /* Choosing who gets it, in the send panel and the extension's popup. */
   .who { display: inline-flex; align-items: center; gap: 9px; max-width: 100%; height: 46px; padding: 0 17px 0 8px; border: 0; border-radius: 99px; color: var(--text); font-size: 15px; font-weight: 650; transition: background-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease, transform 0.16s cubic-bezier(0.2, 1.6, 0.35, 1); }
@@ -211,6 +211,8 @@ body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.55 'Ge
 
   /* Files waiting to be sent (src/ui/Preview.tsx). */
   /* This device's code and the saved devices (Quick in src/ui/Devices.tsx). */
+  .share:has(.actions) .stage-devices { flex-basis: 244px; min-height: 244px; }
+  .actions { display: flex; gap: 10px; width: 100%; max-width: 440px; margin: 10px auto 0; } @media (min-width: 1024px) { .actions { gap: 12px; max-width: none; margin: 24px 0 0; } }
   .quick { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; width: 100%; max-width: 440px; margin: 8px auto 0; }
   .quick-stack { display: flex; flex-shrink: 0; }
   .quick-stack > * { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: #fff; color: var(--muted); box-shadow: 0 0 0 1.5px #e3dff2; }

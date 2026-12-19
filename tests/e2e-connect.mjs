@@ -77,7 +77,7 @@ try {
 
   // The phone's browser dies without a goodbye and comes straight back.
   // Chrome writes localStorage to disk up to 5 seconds late; killed before that, it forgets the new device.
-  await sleep(6000);
+  await sleep(12000);
   b.process().kill();
   await sleep(1500);
   b = await puppeteer.launch({ headless: true, userDataDir: join(work, 'b') });

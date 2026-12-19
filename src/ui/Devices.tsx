@@ -2,14 +2,14 @@ import { MapPin, Pencil, Plus, QrCode, ScanLine, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { formatCode, inviteLink, normalizeCode, qrText } from '../core/codes';
 import { DEFAULT_SITE } from '../core/site';
-import { platformName, timeAgo } from '../core/format';
+import { platformName } from '../core/format';
 import type { Device, EngineState } from '../core/types';
 import { useClient } from './client';
 import { CopyButton, DeviceIcon, deviceLabel, Qr } from './bits';
 import { Button, Hint, IconButton, Panel, Status, TextButton, TextInput, FOCUS } from './components';
 import { useDialog } from './Dialog';
 import { turnOnLocation } from './location';
-import { farText, way } from '../core/place';
+import { stateOf } from './status';
 import { Rise } from './Rise';
 import { canScan, Scanner } from './Scanner';
 
@@ -342,6 +342,7 @@ export const wantsPlace = (state: EngineState) => (state.settings.location ? und
 function DeviceRow({ d, state }: { d: Device; state: EngineState }) {
   const client = useClient();
   const dialog = useDialog();
+  const now = stateOf(d, state.me);
   return (
     <li className="card3d flex items-center gap-3.5 py-3 pl-4 pr-3">
       <span className="shrink-0 text-muted">
@@ -349,17 +350,10 @@ function DeviceRow({ d, state }: { d: Device; state: EngineState }) {
       </span>
       <div className="min-w-0 flex-1">
         <div className="truncate text-base font-bold text-fg">{deviceLabel(d)}</div>
-        <div className="flex min-w-0 items-center gap-2 [&>span:first-child]:shrink-0">
-          {d.online ? (
-            <Status tone="ok">
-              {!d.pairedBack ? 'Waiting for it to accept' : state.me.place && d.place ? farText(way(state.me.place, d.place).km) : 'Online'}
-            </Status>
-          ) : (
-            <Status tone="muted">
-              {d.lastSeen ? `Seen ${timeAgo(d.lastSeen)}` : 'Not seen yet'}
-            </Status>
-          )}
-          {d.platform && <span className="min-w-0 truncate text-[13.5px] text-muted">{d.platform}</span>}
+        <div className="min-w-0">
+          <Status tone={now.state === 'connected' ? 'ok' : now.state === 'asked' || now.state === 'blocked' ? 'warn' : 'muted'}>
+            <span className="whitespace-normal">{now.long}</span>
+          </Status>
         </div>
       </div>
       <div className="flex shrink-0 gap-2">
@@ -394,35 +388,48 @@ function DeviceRow({ d, state }: { d: Device; state: EngineState }) {
 
 /** Saved devices, nearby devices and "Add a device". */
 function DeviceListBody({ state }: { state: EngineState }) {
+  const client = useClient();
+  const dialog = useDialog();
   const [adding, setAdding] = useState(false);
-  const paired = state.devices.filter((d) => d.paired);
+  const paired = state.devices.filter((d) => d.paired).sort((a, b) => Number(b.online) - Number(a.online));
+  const gone = paired.filter((d) => stateOf(d).state === 'offline');
   return (
     <>
+      {adding ? (
+        <div className="card3d mb-5 p-4">
+          <div className="mb-2 text-sm font-semibold text-fg">Code of the other device</div>
+          <AddDevice autoFocus onAdded={() => setAdding(false)} />
+          <TextButton className="mt-3 text-muted" onClick={() => setAdding(false)}>
+            Cancel
+          </TextButton>
+        </div>
+      ) : (
+        <Button tone="violet" className="mb-5 w-full !h-12" onClick={() => setAdding(true)}>
+          <Plus size={18} strokeWidth={2.4} /> Add a device
+        </Button>
+      )}
       <ul className="space-y-3.5">
         {paired.map((d) => (
           <DeviceRow key={d.code} d={d} state={state} />
         ))}
       </ul>
+      {gone.length > 1 && (
+        <TextButton
+          className="mt-4 text-muted"
+          onClick={() =>
+            void dialog
+              .confirm({ title: `Remove ${gone.length} offline devices?`, message: 'They disappear from your list. You can add them again later.', confirmLabel: 'Remove', danger: true })
+              .then((yes) => yes && gone.forEach((d) => void client.call('removeDevice', d.code)))
+          }
+        >
+          Remove all {gone.length} offline devices
+        </TextButton>
+      )}
       {state.nearby.length > 0 && (
-        <div className="mt-4 border-t border-line pt-4">
+        <div className="mt-6 border-t border-line pt-5">
           <NearbyList state={state} compact />
         </div>
       )}
-      <div className="mt-3">
-        {adding ? (
-          <>
-            <div className="mb-2 text-sm font-semibold text-fg">Code of the other device</div>
-            <AddDevice autoFocus onAdded={() => setAdding(false)} />
-            <TextButton className="mt-3 text-muted" onClick={() => setAdding(false)}>
-              Cancel
-            </TextButton>
-          </>
-        ) : (
-          <TextButton className="inline-flex items-center gap-1.5" onClick={() => setAdding(true)}>
-            <Plus size={15} strokeWidth={2.2} /> Add a device
-          </TextButton>
-        )}
-      </div>
     </>
   );
 }

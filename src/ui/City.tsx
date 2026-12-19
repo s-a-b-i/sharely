@@ -22,7 +22,7 @@ export const City = memo(function City({ w, h, large, mid, lots, streets }: { w:
     el.height = h * scale;
     g.setTransform(scale, 0, 0, scale, 0, 0);
     const lot = LOT[large ? 'large' : 'small'];
-    const unit = large ? 1 : 0.55;
+    const unit = large ? 1 : 0.68;
     const outline = (p: Point[]) => {
       p.forEach((q, i) => (i ? g.lineTo(q[0], q[1]) : g.moveTo(q[0], q[1])));
       g.closePath();
@@ -69,6 +69,8 @@ export const City = memo(function City({ w, h, large, mid, lots, streets }: { w:
       if (taken.has(l.join())) continue;
       const kind = rnd();
       const low = open.has(l.join());
+      // Phones get a calmer city: more open lots.
+      if (!large && kind > 0.62) continue;
       if (low ? kind < 0.5 : kind < 0.2) {
         // A park: a few trees.
         for (let t = 0; t < 1 + rnd() * 3; t++) {
@@ -121,7 +123,7 @@ export const City = memo(function City({ w, h, large, mid, lots, streets }: { w:
 });
 
 /** How tall the houses of the devices are. */
-export const tall = (kind: 'me' | 'linked' | 'saved' | 'nearby', large: boolean) => ({ me: 74, linked: 54, saved: 40, nearby: 44 })[kind] * (large ? 1 : 0.4);
+export const tall = (kind: 'me' | 'linked' | 'saved' | 'nearby', large: boolean) => ({ me: 74, linked: 54, saved: 40, nearby: 44 })[kind] * (large ? 1 : 0.46);
 
 /** Written out, because the style sheet only keeps names it can find in the code. */
 const KIND = { me: 'house-me', linked: 'house-linked', saved: 'house-saved', nearby: 'house-nearby' };

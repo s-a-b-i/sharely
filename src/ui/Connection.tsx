@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Device, EngineState } from '../core/types';
 import { playSound } from '../core/sound';
+import { isAway } from './status';
 import { deviceLabel, useLargeScreen } from './bits';
 import { ISLAND, ISLAND_LARGE, Stage, ThreadScene } from './Thread';
 import { platformName } from '../core/format';
@@ -58,7 +59,8 @@ function useConnectionNotes(state: EngineState | null) {
         k.met = true;
       } else if (!linked && k.linked) {
         k.lostAt = Date.now();
-        if (d.paired) {
+        // A phone that only switched to another app is not gone.
+        if (d.paired && !isAway(d)) {
           k.timer = setTimeout(() => {
             if (k.linked) return;
             k.shown = false;

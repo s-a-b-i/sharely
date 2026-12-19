@@ -1,4 +1,4 @@
-import { Check, FilePlus2, Link2, Maximize2 } from 'lucide-react';
+import { Check, FilePlus2, Link2, Maximize2, MonitorSmartphone } from 'lucide-react';
 import { useState } from 'react';
 import { Celebration } from './Celebration';
 import { ConnectionIsland, isAsked, isLinked } from './Connection';
@@ -136,6 +136,12 @@ export function Popup() {
           </section>
         )}
 
+        {devices.length > 0 && (
+          <button type="button" className={`card3d card3d-tap flex w-full items-center gap-3 px-4 py-3 text-left ${FOCUS}`} onClick={() => client.openApp?.('devices')}>
+            <MonitorSmartphone size={20} strokeWidth={2} className="shrink-0 text-primary" />
+            <span className="flex-1 text-[15px] font-semibold text-fg">Add or remove devices</span>
+          </button>
+        )}
         {devices.length > 0 && <MyCard state={state} />}
       </div>
       {/* Always in reach: the popup is at most 600 px high and scrolls. */}

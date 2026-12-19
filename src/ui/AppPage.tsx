@@ -68,7 +68,9 @@ export function AppPage({ invite, shared, initialFiles, initialTo, home }: { inv
   const client = useClient();
   const state = useEngineState();
   const dialog = useDialog();
-  const [sheet, setSheet] = useState<'devices' | 'settings' | null>(null);
+  const [sheet, setSheet] = useState<'devices' | 'settings' | null>(() => (initialTo === 'devices' ? 'devices' : null));
+  /** The extension's popup opened this page to add or remove devices. */
+  const manage = initialTo === 'devices';
   const [banner, setBanner] = useState('');
   const [dialed, setDialed] = useState('');
   const [dismissed, setDismissed] = useState<typeof shared>(null);
@@ -122,9 +124,12 @@ export function AppPage({ invite, shared, initialFiles, initialTo, home }: { inv
     <div className="glass-page min-h-[100dvh] overflow-clip">
       <SiteHeader home={home}>
         {state && state.me.status !== 'online' && <StatusChip me={state.me} />}
-        <IconButton label="Settings" onClick={() => setSheet('settings')}>
-          <Cog size={17} strokeWidth={2} />
-        </IconButton>
+        {/* With devices, Settings is beside "Add a device". */}
+        {!paired && (
+          <IconButton label="Settings" onClick={() => setSheet('settings')}>
+            <Cog size={17} strokeWidth={2} />
+          </IconButton>
+        )}
       </SiteHeader>
 
       {/* Questions lie over the page, so they never push it around. */}
@@ -160,8 +165,9 @@ export function AppPage({ invite, shared, initialFiles, initialTo, home }: { inv
             initial={initialFiles}
             shared={tray}
             onShared={() => setDismissed(shared)}
-            initialTo={initialTo}
+            initialTo={manage ? undefined : initialTo}
             onDevices={() => setSheet('devices')}
+            onSettings={() => setSheet('settings')}
             onCode={showCode}
             card={
               !paired && (

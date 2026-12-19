@@ -32,7 +32,7 @@ const clean = (s, n) => String(s ?? '').replace(/[\u0000-\u001f\u007f]/g, '').tr
  * body: { code, name, platform } to check in, or { code, leave: true } to leave.
  * Returns { devices: [{ code, name, platform }] } (everyone else in the room) or { error }.
  */
-export async function handle(store, room, body, now = Date.now()) {
+export async function handle(store, room, body, now = Date.now(), ttl = TTL) {
   const code = String(body?.code ?? '').toUpperCase();
   if (!CODE.test(code)) return { error: 'bad code' };
   const key = `${room}/${code}`;
@@ -45,7 +45,7 @@ export async function handle(store, room, body, now = Date.now()) {
   const devices = [];
   for (const k of keys) {
     const d = await store.get(k);
-    if (!d || now - d.at > TTL) {
+    if (!d || now - d.at > ttl) {
       await store.delete(k);
       continue;
     }

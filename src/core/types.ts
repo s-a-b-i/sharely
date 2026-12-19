@@ -24,6 +24,14 @@ export interface Device {
   paired: boolean;
   /** They also have you saved (from their hello). */
   pairedBack: boolean;
+  /** It has accepted at least once. */
+  met?: boolean;
+  /** When you asked it to connect, until it answers. */
+  askedAt?: number;
+  /** When its page went to the background. Phones stop such a page after a while; it is not gone, and comes back. */
+  awayAt?: number;
+  /** It answers, but no direct connection can be made: the two networks block it. */
+  blocked?: boolean;
   /** It said no to your request; shown until you close it or it goes away. */
   declined?: boolean;
   online: boolean;

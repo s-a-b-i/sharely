@@ -7,7 +7,7 @@ export type Point = [number, number];
 export type Lot = [number, number];
 
 /** Half the width and half the height of a lot on the screen. */
-export const LOT = { large: [42, 21], small: [23, 11.5] } as const;
+export const LOT = { large: [42, 21], small: [29, 14.5] } as const;
 
 /** A small random generator with a seed. */
 export function seeded(text: string) {

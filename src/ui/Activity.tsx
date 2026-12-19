@@ -149,6 +149,24 @@ function AllFiles({ from }: { from: Which }) {
   );
 }
 
+/** On phones: the newest transfer in one row, which opens all of them. */
+function OneRow({ t, count, onOpen }: { t: Transfer; count: number; onOpen: () => void }) {
+  const part = t.total ? Math.floor((t.done / t.total) * 100) : 0;
+  return (
+    <button type="button" data-files-row onClick={onOpen} className={`card3d card3d-tap relative flex w-full items-center gap-3 overflow-hidden px-3.5 py-2.5 text-left sm:hidden ${FOCUS}`}>
+      <Way t={t} tiny />
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-[15px] font-semibold text-fg">{transferTitle(t)}</span>
+        <span className="block truncate text-[12.5px] text-muted">
+          {t.status === 'active' ? `${t.direction === 'in' ? 'Receiving from' : 'Sending to'} ${t.peerName}, ${part}%` : isActive(t) ? `Waiting for ${t.peerName}` : `${t.direction === 'in' ? 'From' : 'To'} ${t.peerName}, ${t.status === 'done' ? timeAgo(t.finishedAt ?? t.createdAt) : 'not sent'}`}
+        </span>
+      </span>
+      <span className="shrink-0 text-[13.5px] font-semibold text-primary">{count > 1 ? `All ${count}` : 'Open'}</span>
+      {t.status === 'active' && <span className="absolute inset-x-0 bottom-[5px] h-[3px] origin-left bg-primary transition-transform duration-500" style={{ transform: `scaleX(${part / 100})` }} />}
+    </button>
+  );
+}
+
 /** How many cards the pile shows. */
 const PILE = 5;
 
@@ -164,6 +182,8 @@ export function Activity({ state }: { state: EngineState }) {
   const viewAll = () => void dialog.show({ title: 'Your files', body: <AllFiles from={which} />, wide: true });
   return (
     <section aria-label="Your files" className="files">
+      {top && <OneRow t={top} count={list.length} onOpen={viewAll} />}
+      <div className={top ? 'max-sm:hidden' : ''}>
       <div className="mb-3 flex items-center justify-between gap-3">
         <h2 className="text-[1.1rem] font-bold tracking-[-0.02em] text-fg sm:hidden">Your files</h2>
         <div className="hidden sm:block">
@@ -207,6 +227,7 @@ export function Activity({ state }: { state: EngineState }) {
           <Hint>{which === 'out' ? 'Files you send show up here.' : which === 'in' ? 'Files you receive show up here.' : 'Files you send and receive show up here.'}</Hint>
         </div>
       )}
+      </div>
     </section>
   );
 }

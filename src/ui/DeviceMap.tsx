@@ -8,6 +8,7 @@ import { FOCUS } from './components';
 import { isLinked } from './Connection';
 import { City, House, tall } from './City';
 import { LOT, route, seeded, smooth, toLot, toScreen, way as line, type Lot, type Point } from './lots';
+import { stateOf } from './status';
 import { transferTitle } from './Transfers';
 
 /** A device files can go to: a saved one, or a new one found on the same network. */
@@ -18,6 +19,8 @@ export interface Star {
   kind: 'linked' | 'saved' | 'nearby';
   /** Saved here, but the other side has not accepted yet. */
   waiting: boolean;
+  /** What is going on with it, in a few words. */
+  text?: string;
   moving?: Transfer;
   /** How far away it is and in which direction, when both sides share their location. */
   far?: { km: number; deg: number };
@@ -36,6 +39,7 @@ export function starsOf(state: EngineState): Star[] {
         platform: d.platform,
         kind: isLinked(d) ? 'linked' : 'saved',
         waiting: d.online && !d.pairedBack,
+        text: stateOf(d, state.me).short,
         moving: state.transfers.find((t) => t.peer === d.code && t.status === 'active'),
         far: state.me.place && d.place ? way(state.me.place, d.place) : undefined,
       }))
@@ -45,14 +49,14 @@ export function starsOf(state: EngineState): Star[] {
 }
 
 const describe = (s: Star) =>
-  s.kind === 'nearby' ? `Connect to ${s.name}` : `Send to ${s.name}, ${s.kind === 'linked' ? 'connected' : s.waiting ? 'waiting for it to accept' : 'not connected'}`;
+  s.kind === 'nearby' ? `Connect to ${s.name}` : `Send to ${s.name}, ${s.kind === 'linked' ? 'connected' : (s.text ?? 'not connected').toLowerCase()}`;
 
 /** What is going on with a device, in words. */
 function story(s: Star) {
   if (s.moving) return `${s.moving.direction === 'in' ? 'Receiving' : 'Sending'} ${transferTitle(s.moving)}`;
   if (s.kind === 'linked') return s.far ? farText(s.far.km) : 'Connected';
   if (s.kind === 'nearby') return 'Tap to connect';
-  return s.waiting ? 'Waiting for it to accept' : 'Offline';
+  return s.text ?? 'Offline';
 }
 
 /** Room for the houses and names at the edges, and how far out the devices lie: connected ones close by. */
@@ -89,7 +93,7 @@ type Box = [x0: number, y0: number, x1: number, y1: number];
 const covers = ([x, y]: Point, kind: Star['kind'] | 'me', large: boolean, far: boolean): Box[] =>
   large
     ? [[x - 36, y - tall(kind, true) - 68, x + 36, y + 14], [x - 72, y + 12, x + 72, y + (kind === 'me' ? 40 : 66)]]
-    : [[x - 19, y - tall(kind, false) - 38, x + 19, y + 8], [x - 38, y + 6, x + 38, y + (far ? 42 : 29)]];
+    : [[x - 19, y - tall(kind, false) - 38, x + 19, y + 8], [x - (far ? 50 : 38), y + 6, x + (far ? 50 : 38), y + (far ? 42 : 29)]];
 const shared = (a: Box[], b: Box[]) =>
   a.reduce((sum, p) => sum + b.reduce((s, q) => s + Math.max(0, Math.min(p[2], q[2]) - Math.max(p[0], q[0])) * Math.max(0, Math.min(p[3], q[3]) - Math.max(p[1], q[1])), 0), 0);
 
@@ -131,11 +135,11 @@ function grow(key: string, w: number, h: number, large: boolean, corners: string
       for (let j = cj - 6; j <= cj + 6; j++) {
         const p = toScreen(mid, lot, [i, j]);
         if (used.has(`${i},${j}`) || p[0] < z.side - 14 || p[0] > w - z.side + 14 || p[1] < z.top - 6 || p[1] > h - z.under + 8) continue;
-        const cost = Math.hypot(p[0] - wish[0], p[1] - wish[1]) + shared(covers(p, kindOf(k), large, !!km), full) * (large ? 0.12 : 0.3);
+        const cost = Math.hypot(p[0] - wish[0], p[1] - wish[1]) + shared(covers(p, kindOf(k), large, !!km || kindOf(k) === 'saved'), full) * (large ? 0.12 : 0.3);
         if (cost < best) [best, spot] = [cost, [i, j]];
       }
     used.add(spot.join());
-    full.push(...covers(toScreen(mid, lot, spot), kindOf(k), large, !!km));
+    full.push(...covers(toScreen(mid, lot, spot), kindOf(k), large, !!km || kindOf(k) === 'saved'));
     const turns = route(spot);
     const street = smooth(turns.map((t) => toScreen(mid, lot, t)));
     return { at: toScreen(mid, lot, spot), lot: spot, turns, line: street, back: [...street].reverse() };
@@ -387,7 +391,7 @@ export function DeviceMap({ stars, chosen, onTap, onMe, onAll, onDropOn, onLocat
                   <span className="truncate">{s.name}</span>
                   {s.moving && <b>{Math.floor((s.moving.total ? s.moving.done / s.moving.total : 0) * 100)}%</b>}
                 </span>
-                {(large || s.far) && <span className="net-story">{large ? story(s) : s.far && farText(s.far.km)}</span>}
+                {(large || s.far || s.kind === 'saved') && <span className="net-story">{story(s)}</span>}
               </button>
             );
           })}

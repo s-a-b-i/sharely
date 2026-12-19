@@ -81,6 +81,7 @@ const HISTORY = 'history';
 const DEVICES = 'devices';
 const SETTINGS = 'settings';
 const CODE = 'code';
+const TOKEN = 'token';
 const MAX_HISTORY = 300;
 const STATE_FILES = 60;
 
@@ -114,6 +115,11 @@ export class Engine {
   private stopped = false;
   /** Consecutive "code already in use" answers from the server. */
   private idTaken = 0;
+  /** Proves to the connection server that a reload is the same device, so its code is never refused. */
+  private token = '';
+  /** This page is in the background. */
+  private away = false;
+  private lastTick = Date.now();
   private nearby: NearbyDevice[] = [];
   private nearbyBusy = false;
 
@@ -130,9 +136,11 @@ export class Engine {
       code = newCode();
       await this.host.save(CODE, code);
     }
+    this.token = (await this.host.load<string>(TOKEN)) ?? '';
+    if (!this.token) await this.host.save(TOKEN, (this.token = uid()));
     this.me = { code, name: '', status: 'starting' };
     this.me.name = this.deviceName(); // needs the code first (the default name comes from it)
-    for (const d of (await this.host.load<Device[]>(DEVICES)) ?? []) this.devices.set(d.code, { ...d, paired: true, online: false, pairedBack: false, place: undefined });
+    for (const d of (await this.host.load<Device[]>(DEVICES)) ?? []) this.devices.set(d.code, { ...d, paired: true, online: false, pairedBack: false, place: undefined, blocked: undefined, declined: undefined, met: d.met ?? !!d.lastSeen, name: d.name === 'New device' ? friendlyName(d.code) : d.name });
     for (const t of (await this.host.load<Transfer[]>(HISTORY)) ?? []) {
       // Anything unfinished from a previous run cannot continue: the sender's files are gone.
       if (!isFinished(t)) Object.assign(t, { status: 'failed', error: 'Interrupted (the browser was closed)', speed: 0 });
@@ -164,7 +172,10 @@ export class Engine {
     this.retryTimer = null;
     const peer = this.peer;
     this.peer = null;
-    for (const l of this.links.values()) this.onLinkLost(l);
+    for (const l of this.links.values()) {
+      this.send(l, { t: 'leave' });
+      this.onLinkLost(l);
+    }
     this.links.clear();
     this.dialing.clear();
     peer?.destroy();
@@ -185,7 +196,11 @@ export class Engine {
     if (this.retryTimer) clearTimeout(this.retryTimer);
     this.retryTimer = null;
     this.peer?.destroy();
-    this.links.clear();
+    for (const l of [...this.links.values()]) {
+      this.links.delete(l.code);
+      this.onLinkLost(l);
+      this.setOnline(l.code, false);
+    }
     this.dialing.clear();
     const s = this.settings;
     const iceServers = [...DEFAULT_ICE, ...parseIce(s.iceServers)];
@@ -193,6 +208,7 @@ export class Engine {
     const peer = new Peer(peerId(this.me.code), {
       ...(custom ? { host: custom, port: s.signalPort || (s.signalSecure ? 443 : 80), path: s.signalPath || '/', secure: s.signalSecure, key: s.signalKey || 'peerjs' } : {}),
       config: { iceServers },
+      token: this.token,
       debug: 0,
       pingInterval: 5000,
     });
@@ -220,9 +236,7 @@ export class Engine {
       // Lost the signalling server. Open data channels keep working; new connections need it back.
       this.me = { ...this.me, status: 'offline' };
       this.emit();
-      this.scheduleRetry(() => {
-        if (this.peer === peer && !peer.destroyed) peer.reconnect();
-      });
+      this.scheduleRetry(() => this.resignal());
     });
     peer.on('error', (err: PeerError<string>) => {
       if (this.peer !== peer) return;
@@ -242,7 +256,7 @@ export class Engine {
           ? { ...this.me, status: 'error', error: 'This device code is still in use somewhere else: DropKiwi may be open in another browser window or on another computer with the same profile. Close it there, or make a new code. Retrying…' }
           : { ...this.me, status: 'starting', error: undefined };
         this.emit();
-        this.scheduleRetry(() => this.connectPeer(), lasting ? 10000 : 3000);
+        this.scheduleRetry(() => this.resignal(), lasting ? 10000 : 3000);
         return;
       }
       if (type === 'invalid-id' || type === 'invalid-key' || type === 'ssl-unavailable' || type === 'browser-incompatible') {
@@ -253,8 +267,32 @@ export class Engine {
       // network, server-error, socket-error, socket-closed, webrtc …
       this.me = { ...this.me, status: 'offline', error: navigator.onLine === false ? 'No internet connection' : 'Cannot reach the connection server. Retrying…' };
       this.emit();
-      this.scheduleRetry(() => this.connectPeer());
+      this.scheduleRetry(() => this.resignal());
     });
+  }
+
+  /** Reaches the connection server again. The devices that are connected stay connected: they do not need it. */
+  private resignal() {
+    const peer = this.peer;
+    if (!peer || peer.destroyed) return this.connectPeer();
+    if (peer.disconnected) peer.reconnect();
+  }
+
+  /** Somebody is looking again: do not wait for the next attempt. */
+  refresh() {
+    if (this.stopped || !this.started) return;
+    this.retryDelay = 1000;
+    if (this.me.status === 'online') return this.dialAll();
+    if (this.retryTimer) clearTimeout(this.retryTimer);
+    this.retryTimer = null;
+    this.resignal();
+  }
+
+  /** The page went to the background, or came back. Connected devices then know why this one may fall silent. */
+  setAway(on: boolean) {
+    if (this.away === on) return;
+    this.away = on;
+    for (const l of this.links.values()) this.send(l, { t: 'away', on });
   }
 
   private scheduleRetry(fn: () => void, delay?: number) {
@@ -332,7 +370,7 @@ export class Engine {
   private dialAll() {
     if (this.stopped || !this.peer || this.me.status !== 'online') return;
     const now = Date.now();
-    for (const [code, d] of this.dialing) if (now - d.at > 20000) this.dropDial(code);
+    for (const [code, d] of this.dialing) if (now - d.at > 20000) this.dropDial(code, !!d.conn.peerConnection?.remoteDescription);
     for (const d of this.devices.values()) if (d.paired) this.dial(d.code);
     // Devices with queued transfers that are not paired (sent to once) are dialled too.
     for (const t of this.transfers.values()) if (t.direction === 'out' && (t.status === 'queued' || t.status === 'paused')) this.dial(t.peer);
@@ -347,7 +385,16 @@ export class Engine {
     this.attach(conn, code, this.me.code);
   }
 
-  private dropDial(code: string) {
+  /** Tries again soon after a connection broke, not only at the next round. */
+  private redial(code: string) {
+    for (const ms of [700, 3000, 8000])
+      setTimeout(() => {
+        if (!this.stopped && this.devices.get(code)?.paired) this.dial(code);
+      }, ms);
+  }
+
+  /** `blocked`: it answered, but the two found no way to each other. */
+  private dropDial(code: string, blocked = false) {
     const d = this.dialing.get(code);
     if (!d) return;
     this.dialing.delete(code);
@@ -356,7 +403,17 @@ export class Engine {
     } catch {
       /* already gone */
     }
-    this.setOnline(code, false);
+    // The call went nowhere, but the other device may have called in the meantime.
+    const open = !!this.links.get(code)?.open;
+    this.setBlocked(code, blocked && !open);
+    this.setOnline(code, open);
+  }
+
+  private setBlocked(code: string, blocked: boolean) {
+    const d = this.devices.get(code);
+    if (!d || !!d.blocked === blocked) return;
+    d.blocked = blocked || undefined;
+    this.emit();
   }
 
   private attach(conn: DataConnection, code: string, initiator: string) {
@@ -389,6 +446,8 @@ export class Engine {
         dc.addEventListener('bufferedamountlow', () => link.wake());
       }
       this.hello(link);
+      if (this.away) this.send(link, { t: 'away', on: true });
+      this.setBlocked(code, false);
       this.setOnline(code, true);
       this.pump(link);
     });
@@ -406,12 +465,14 @@ export class Engine {
     });
     const closed = () => {
       if (this.dialing.get(code)?.conn === conn) this.dialing.delete(code);
+      if (!link.openedAt && conn.peerConnection?.remoteDescription && conn.peerConnection.iceConnectionState === 'failed' && !this.links.get(code)?.open) this.setBlocked(code, true);
       if (this.links.get(code) !== link) return;
       this.links.delete(code);
       link.open = false;
       link.wake();
       this.onLinkLost(link);
       this.setOnline(code, false);
+      this.redial(code);
     };
     conn.on('close', closed);
     conn.on('error', closed);
@@ -474,6 +535,11 @@ export class Engine {
         d.name = String(m.name || 'Device').slice(0, 60);
         d.platform = String(m.platform || '').slice(0, 60);
         d.pairedBack = !!m.paired;
+        d.awayAt = undefined;
+        if (d.paired && d.pairedBack) {
+          d.met = true;
+          d.askedAt = undefined;
+        }
         d.online = true;
         d.lastSeen = Date.now();
         // Nobody is connected without a yes on this device, however the other one got the code.
@@ -553,6 +619,19 @@ export class Engine {
         if (!d?.paired) return;
         d.place = placeOf(m);
         this.emit();
+        return;
+      }
+      case 'away': {
+        const d = this.devices.get(link.code);
+        if (d) d.awayAt = m.on ? Date.now() : undefined;
+        this.saveSoon();
+        return;
+      }
+      case 'leave': {
+        // Closed for real: not in the background, and no need to wait until the connection times out.
+        const d = this.devices.get(link.code);
+        if (d) d.awayAt = undefined;
+        link.conn.close();
         return;
       }
       case 'bye': {
@@ -1031,11 +1110,13 @@ export class Engine {
     if (c === this.me.code) throw new Error('That is this device’s own code.');
     let d = this.devices.get(c);
     if (!d) {
-      d = { code: c, name: name?.trim() || 'New device', platform: '', paired: true, pairedBack: false, online: false };
+      d = { code: c, name: name?.trim() || friendlyName(c), platform: '', paired: true, pairedBack: false, online: false };
       this.devices.set(c, d);
     }
     d.paired = true;
     d.declined = undefined;
+    if (d.pairedBack) d.met = true;
+    else if (!d.met) d.askedAt = Date.now();
     const link = this.linkFor(c);
     if (link) {
       this.hello(link);
@@ -1152,6 +1233,9 @@ export class Engine {
 
   private tick() {
     const now = Date.now();
+    // The computer was asleep: the server has given up on this device, without the browser noticing.
+    if (now - this.lastTick > 90_000 && this.peer?.open) this.peer.disconnect();
+    this.lastTick = now;
     let changed = false;
     for (const t of this.transfers.values()) {
       if (t.status !== 'active') continue;

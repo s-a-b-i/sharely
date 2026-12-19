@@ -10,8 +10,11 @@ import { resolve } from 'node:path';
 const root = import.meta.dirname;
 const version = JSON.parse(readFileSync(resolve(root, 'package.json'), 'utf8')).version as string;
 
+/** SITE_URL wins; on Vercel it is the project's own address, so that the extension built there points to it. */
+const site = process.env.SITE_URL || (process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : '');
+
 export default defineConfig(({ mode }) => {
-  const define = { __WEB__: JSON.stringify(mode === 'web'), __VERSION__: JSON.stringify(version) };
+  const define = { __WEB__: JSON.stringify(mode === 'web'), __VERSION__: JSON.stringify(version), __SITE__: JSON.stringify(site.replace(/\/+$/, '')) };
 
   if (mode === 'background') {
     return {

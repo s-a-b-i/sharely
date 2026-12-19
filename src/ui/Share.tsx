@@ -1,4 +1,4 @@
-import { Check, File as FileIcon, FolderUp, Image as ImageIcon, Link2, Loader2, Plus, Send as SendIcon, Settings2, X } from 'lucide-react';
+import { Check, File as FileIcon, FolderUp, Image as ImageIcon, Link2, Loader2, Plus, Send as SendIcon, Settings as Cog, Settings2, X } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { OutItem } from '../core/engine';
 import { formatBytes, formatEta } from '../core/format';
@@ -7,7 +7,7 @@ import { DeviceIcon, deviceLabel, useLargeScreen } from './bits';
 import { useClient } from './client';
 import { Button, FOCUS, Hint, IconButton, PrimaryButton, TextButton } from './components';
 import { isAsked, isLinked } from './Connection';
-import { farText, way } from '../core/place';
+import { stateOf } from './status';
 import { turnOnLocation } from './location';
 import { DeviceMap, maxStars, starsOf } from './DeviceMap';
 import { AddDevice } from './Devices';
@@ -35,12 +35,12 @@ function Who({ paired, codes, toggle }: { paired: Device[]; codes: string[]; tog
             <button key={d.code} type="button" aria-pressed={on} disabled={isAsked(d)} onClick={() => toggle(d.code)} className={`who ${on ? 'who-on' : ''} ${FOCUS}`}>
               <span className="who-icon">{on ? <Check size={15} strokeWidth={3.4} /> : <DeviceIcon platform={d.platform} size={17} />}</span>
               <span className="min-w-0 truncate">{deviceLabel(d)}</span>
-              {!isLinked(d) && <span className="text-[12.5px] font-medium opacity-70">{d.online ? 'Waiting' : 'Offline'}</span>}
+              {!isLinked(d) && <span className="text-[12.5px] font-medium opacity-70">{stateOf(d).short}</span>}
             </button>
           );
         })}
       </div>
-      {paired.some((d) => codes.includes(d.code) && !isLinked(d)) && <Hint className="mt-2.5 text-[13px]">Offline devices get it as soon as they are back, while this page is open.</Hint>}
+      {paired.some((d) => codes.includes(d.code) && !isLinked(d)) && <Hint className="mt-2.5 text-[13px]">Devices that are not connected get it as soon as they are back, while this page stays open.</Hint>}
       {!codes.length && <Hint className="mt-3">Tap one or more devices.</Hint>}
     </div>
   );
@@ -50,7 +50,7 @@ function Who({ paired, codes, toggle }: { paired: Device[]; codes: string[]; tog
  * Sending, the same way as on the Android app's home screen: tap the devices that should get it (one that is alone is
  * chosen already), press Send, say what. Or drop files on a device. Files that arrive first wait in a pile.
  */
-export function Share({ state, initial, shared, onShared, initialTo, onDevices, onCode, card, quick, files: list }: { state: EngineState; initial?: OutItem[]; shared: Held | null; onShared: () => void; initialTo?: string; onDevices: () => void; onCode: () => void; card: ReactNode; quick: ReactNode; files: ReactNode }) {
+export function Share({ state, initial, shared, onShared, initialTo, onDevices, onSettings, onCode, card, quick, files: list }: { state: EngineState; initial?: OutItem[]; shared: Held | null; onShared: () => void; initialTo?: string; onDevices: () => void; onSettings: () => void; onCode: () => void; card: ReactNode; quick: ReactNode; files: ReactNode }) {
   const client = useClient();
   const large = useLargeScreen();
   const [mine, setMine] = useState<Held | null>(() => (initial?.length ? { items: initial, text: '' } : null));
@@ -168,7 +168,8 @@ export function Share({ state, initial, shared, onShared, initialTo, onDevices, 
   const eta = first ? formatEta(total - done, running.reduce((a, t) => a + t.speed, 0)) : '';
   // How far away the one chosen device is, or why that is not known.
   const one = chosen.length === 1 && chosen[0] && isLinked(chosen[0]) ? chosen[0] : undefined;
-  const apart = !one || !state.me.place ? '' : one.place ? `, ${farText(way(state.me.place, one.place).km).replace('Within', 'within')}` : '. It has not shared its location yet.';
+  const apart = !one || !state.me.place ? '' : one.place ? `, ${stateOf(one, state.me).short.replace('Within', 'within')}` : '. It has not shared its location yet.';
+  const askedDevice = paired.find((d) => d.code === asked?.code);
   const line =
     state.me.error ||
     (first
@@ -177,14 +178,16 @@ export function Share({ state, initial, shared, onShared, initialTo, onDevices, 
         ? `${chosen.length > 1 ? `${chosen.length} selected` : 'Selected'}: ${who(chosen)}${apart}`
         : linked.length
         ? nearby && more <= 0
-          ? 'Tap who gets them. Dashed ones are nearby.'
-          : `Tap the devices that should get them${more > 0 ? `, ${more} more under Send` : ''}`
+          ? 'Tap who gets them'
+          : `Tap who gets them${more > 0 ? `, ${more} more under Send` : ''}`
         : asked
-          ? 'Tap Accept on it, and you are connected.'
+          ? `${stateOf(askedDevice ?? (paired[0] as Device)).long}. Tap Accept on it.`
           : nearby
             ? 'Tap a device nearby. It has to accept you first.'
-            : stars.length
-          ? 'Open DropKiwi on the other device'
+            : paired.length
+          ? paired.length === 1 && paired[0]
+            ? `${stateOf(paired[0]).long}. Open DropKiwi on it.`
+            : 'None of your devices is connected. Open DropKiwi on one of them.'
           : 'Open DropKiwi on your other phone or computer. On the same Wi-Fi it shows up here.');
 
   const choices = [
@@ -265,13 +268,17 @@ export function Share({ state, initial, shared, onShared, initialTo, onDevices, 
       )}
 
       {paired.length > 0 && (
-        <div className="mt-4 flex flex-wrap justify-center gap-3 lg:mt-6 lg:justify-start">
-          <Button tone="violet" className="!h-11 !px-5 lg:!h-12 lg:!px-6 !text-[0.95rem]" onClick={go} data-send>
+        <div className="actions">
+          <Button tone="violet" className="!h-12 !px-5 !text-[0.95rem] max-lg:flex-1 lg:!px-6" onClick={go} data-send>
             <SendIcon size={17} strokeWidth={2.1} /> {chosen.length > 1 ? `Send to ${chosen.length} devices` : 'Send files'}
           </Button>
-          <Button aria-label="Add a device" className="!h-11 max-sm:!w-11 max-sm:!px-0 sm:!px-5 lg:!h-12 lg:!px-6 !text-[0.95rem]" onClick={() => setOpen('add')}>
-            <Plus size={18} strokeWidth={2.3} /> <span className="max-sm:hidden">Add a device</span>
+          <Button aria-label="Add a device" className="!h-12 !px-4 !text-[0.95rem] lg:!px-6" onClick={() => setOpen('add')}>
+            <Plus size={18} strokeWidth={2.3} /> <span className="lg:hidden">Add</span>
+            <span className="max-lg:hidden">Add a device</span>
           </Button>
+          <IconButton label="Settings" className="!h-12 !w-12" onClick={onSettings}>
+            <Cog size={19} strokeWidth={2} />
+          </IconButton>
         </div>
       )}
 

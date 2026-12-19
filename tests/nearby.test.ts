@@ -32,3 +32,16 @@ test('entries expire, leave removes at once, bad codes are refused', async () =>
   assert.ok((await handle(s, room, { code: 'bad' })).error);
   assert.ok((await handle(s, room, { code: 'K7QM2XPU' })).error);
 });
+
+test('the Vercel function: same answers, and it writes only now and then', async () => {
+  // @ts-expect-error plain JS module
+  const { POST, OPTIONS } = await import('../api/nearby.js');
+  const ask = async (ip: string, body: unknown) => (await POST(new Request('https://x.test/api/nearby', { method: 'POST', headers: { 'x-real-ip': ip, 'content-type': 'application/json' }, body: JSON.stringify(body) }))).json();
+  assert.equal(OPTIONS().status, 204);
+  assert.deepEqual(await ask('203.0.113.9', { code: 'K7QM2XPA', name: 'Laptop', platform: 'Chrome on Windows' }), { devices: [] });
+  assert.deepEqual(await ask('198.51.100.9', { code: 'ZZZZ2222', name: 'Stranger' }), { devices: [] });
+  assert.deepEqual(await ask('203.0.113.9', { code: 'N3JW8BJ8', name: 'iPhone' }), { devices: [{ code: 'K7QM2XPA', name: 'Laptop', platform: 'Chrome on Windows' }] });
+  await ask('203.0.113.9', { code: 'K7QM2XPA', leave: true });
+  assert.deepEqual(await ask('203.0.113.9', { code: 'N3JW8BJ8', name: 'iPhone' }), { devices: [] });
+  assert.ok((await ask('203.0.113.9', { code: 'bad' })).error);
+});

@@ -106,3 +106,8 @@ Two ways to build an app that works with everything above:
 2. **Fully native (Kotlin, Swift, Flutter, React Native).** Use a WebRTC library (Google's libwebrtc, `flutter_webrtc`, `react-native-webrtc`), speak the PeerJS signalling described in section 2, and implement the messages in section 3. Test against the website: pair by code, send a large file both ways, interrupt Wi-Fi halfway to check resume, and compare checksums (`tests/e2e-web.mjs` does this for the website and the extension).
 
 Apps should use the same codes, peer ids, signalling server and nearby endpoint. That way they appear next to the website and the extension, and a user can send between any two of them.
+
+### Coming and going
+- `{ "t": "away", "on": true }`: the sender's page went to the background (`false`: it is back). Phones pause such a page after a while. If the connection then breaks, show the device as "in the background", not as offline.
+- `{ "t": "leave" }`: the sender closes for real. Show it as offline at once.
+- A device that answers a call but cannot be reached directly is online behind a network that blocks it; say so instead of "offline".
