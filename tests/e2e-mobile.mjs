@@ -67,6 +67,27 @@ try {
   await pa.evaluate((c) => window.__hopdrop.addDevice(c), mb.code);
   await pb.evaluate((c) => window.__hopdrop.addDevice(c), ma.code);
   while (!(await pa.evaluate(() => window.__hopdrop.getState().devices.some((d) => d.online && d.pairedBack)))) await sleep(300);
+  // The + button: the sheet rises, Files opens the picker with the page behind it usable again, Text focuses the box.
+  await pa.waitForFunction(() => !document.querySelector('[data-stage]'));
+  const pick = async (text) => {
+    await pa.click('.fab');
+    await pa.waitForSelector('dialog.sheet[open]');
+    await sleep(800);
+    const r = await overflowing(pa);
+    if (r.scroll > r.width + 1) throw new Error('the sheet makes the page scroll sideways');
+    const h = await pa.evaluateHandle((t) => [...document.querySelectorAll('.sheet button')].find((x) => x.textContent.trim() === t), text);
+    return h.asElement();
+  };
+  const note = join(work, 'sheet.txt');
+  writeFileSync(note, 'from the sheet');
+  const files1 = await pick('Files');
+  const [chooser] = await Promise.all([pa.waitForFileChooser({ timeout: 5000 }), files1.click()]);
+  await chooser.accept([note]);
+  await pa.waitForFunction(() => !document.querySelector('.sheet') && document.querySelector('[aria-label="Remove sheet.txt"]'), { timeout: 5000 });
+  await pa.click('[aria-label="Remove sheet.txt"]');
+  await (await pick('Text or link')).click();
+  await pa.waitForFunction(() => document.activeElement?.tagName === 'TEXTAREA' && !document.querySelector('.sheet'), { timeout: 5000 });
+  log('send sheet: files and text OK');
   // Several devices with long names: the device buttons in Send must wrap instead of pushing the page sideways
   // (the bug from the iPhone screenshot: "Jolly Lynx" next to "Chrome on Windows").
   await pa.evaluate(() => {

@@ -7,6 +7,7 @@ import type { EngineState, Transfer } from '../core/types';
 import { useClient } from './client';
 import { itemsFromDrop, itemsFromInput, textFromDrop } from './files';
 import { DeviceIcon, deviceLabel } from './bits';
+import { SendSheet } from './SendSheet';
 import { Button, FOCUS, Hint, IconButton, Panel, PrimaryButton, ProgressBar, TextButton } from './components';
 
 // iPhones and iPads cannot pick folders from a web page.
@@ -43,7 +44,7 @@ function Preview({ file, name, type }: { file?: File; name: string; type: string
 function Tile({ file, name, size, type, progress, state, onRemove }: { file?: File; name: string; size: number; type: string; progress?: number; state?: 'next' | 'moving' | 'done' | 'stopped'; onRemove?: () => void }) {
   return (
     <li className="min-w-0">
-      <div className="relative aspect-square overflow-hidden rounded-xl border border-line">
+      <div className="card3d relative aspect-square overflow-hidden !rounded-[18px]">
         <Preview file={file} name={name} type={type} />
         {state === 'done' && (
           <span className="absolute right-1.5 top-1.5 grid h-6 w-6 place-items-center rounded-full bg-emerald-500 text-white" aria-label="Sent">
@@ -98,7 +99,7 @@ function Outgoing({ t, files }: { t: Transfer; files?: OutItem[] }) {
               ? 'Paused until the connection is back'
               : t.error || 'Not sent';
   return (
-    <div className="rounded-xl border border-line p-4">
+    <div className="card3d p-4">
       <div className="flex items-center gap-3">
         {finished ? (
           t.status === 'done' ? <Check size={18} strokeWidth={2.5} className="shrink-0 text-emerald-600 dark:text-emerald-400" /> : <X size={18} strokeWidth={2.5} className="shrink-0 text-red-600 dark:text-red-400" />
@@ -148,6 +149,9 @@ export function SendPanel({ state, initialTo, initialFiles, className = '', scro
   const [sent, setSent] = useState<Record<string, OutItem[]>>({});
   const fileRef = useRef<HTMLInputElement>(null);
   const dirRef = useRef<HTMLInputElement>(null);
+  const mediaRef = useRef<HTMLInputElement>(null);
+  const textRef = useRef<HTMLTextAreaElement>(null);
+  const dropRef = useRef<HTMLDivElement>(null);
   const pickTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Default target: the first online device, else the first saved one.
@@ -176,8 +180,13 @@ export function SendPanel({ state, initialTo, initialFiles, className = '', scro
     pickTimer.current = setTimeout(() => setPicking(false), 10 * 60 * 1000);
     input.click();
   };
+  // What was picked shows up in the drop area, which may be scrolled away.
+  const pickFromSheet = (input: HTMLInputElement | null) => {
+    openPicker(input);
+    dropRef.current?.scrollIntoView({ block: 'center' });
+  };
   useEffect(() => {
-    const inputs = [fileRef.current, dirRef.current];
+    const inputs = [fileRef.current, dirRef.current, mediaRef.current];
     const cancel = () => setPicking(false);
     for (const i of inputs) i?.addEventListener('cancel', cancel);
     return () => {
@@ -272,6 +281,7 @@ export function SendPanel({ state, initialTo, initialFiles, className = '', scro
   return (
     <Panel title="Send" subtitle="Files, folders or a link" action={devicePicker} className={className} scroll={scroll} footer={footer}>
       <div
+        ref={dropRef}
         onDragOver={(e) => {
           e.preventDefault();
           setOver(true);
@@ -371,6 +381,17 @@ export function SendPanel({ state, initialTo, initialFiles, className = '', scro
           }}
         />
         <input
+          ref={mediaRef}
+          type="file"
+          accept="image/*,video/*"
+          multiple
+          hidden
+          onChange={(e) => {
+            stage(itemsFromInput(e.target.files));
+            e.target.value = '';
+          }}
+        />
+        <input
           ref={dirRef}
           type="file"
           hidden
@@ -404,6 +425,15 @@ export function SendPanel({ state, initialTo, initialFiles, className = '', scro
         </div>
       )}
 
+      {target && (
+        <SendSheet
+          devices={devicePicker}
+          onMedia={() => pickFromSheet(mediaRef.current)}
+          onFiles={() => pickFromSheet(fileRef.current)}
+          onFolder={IOS ? undefined : () => pickFromSheet(dirRef.current)}
+          onText={() => textRef.current?.focus()}
+        />
+      )}
     </Panel>
   );
 }

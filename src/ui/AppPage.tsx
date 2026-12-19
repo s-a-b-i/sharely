@@ -115,7 +115,7 @@ export function AppPage({ invite, shared, initialFiles, initialTo, home }: { inv
         </IconButton>
       </SiteHeader>
 
-      <main className={`wrap py-6 sm:py-8 ${fit ? 'flex h-[max(680px,calc(100dvh-61px))] flex-col !py-6' : ''}`}>
+      <main className={`wrap pb-28 pt-6 sm:pt-8 lg:pb-8 ${fit ? 'flex h-[max(680px,calc(100dvh-61px))] flex-col !py-6' : ''}`}>
         {!state ? (
           <div className="grid min-h-[60vh] place-items-center">
             <Loader />

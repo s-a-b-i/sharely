@@ -7,8 +7,8 @@ import { CARD, Stage, ThreadScene } from './Thread';
 import { transferTitle } from './Transfers';
 
 /**
- * A transfer finished: the thread carries a sheet of paper from one device to the other (Thread.tsx). A card near the
- * top on a phone or in the popup, the whole screen on a large one. Never blocks clicks.
+ * A transfer finished: the thread carries a sheet of paper from one device to the other (Thread.tsx). A card in the
+ * middle on a phone or in the popup, the whole screen on a large one. Never blocks clicks.
  */
 interface Item {
   key: string;
@@ -55,7 +55,7 @@ export function Celebration() {
       {large ? (
         <Stage key={it.key} large title={sent ? 'Sent' : 'Received'} name={`${sent ? 'To' : 'From'} ${it.who}`} detail={it.title} {...scene} />
       ) : (
-        <div className="absolute inset-x-0 top-20 flex justify-center px-4">
+        <div className="absolute inset-0 grid place-items-center px-4">
           <div key={it.key} className="cel-card card3d w-full max-w-[360px] overflow-hidden px-5 pb-4 pt-12 text-center" role="status" aria-live="polite">
             <ThreadScene look={CARD} {...scene} />
             <div className="stage-text !mt-9">
