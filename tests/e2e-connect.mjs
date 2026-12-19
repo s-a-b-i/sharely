@@ -1,6 +1,7 @@
 // The connected / disconnected island. Two browsers open the website: they pair, both show "Connected"; one closes,
 // the other shows "Disconnected"; a device that comes back after a crash (no goodbye) is accepted again quickly.
 //   npm run build:web && npm run preview:web (in another terminal) && node tests/e2e-connect.mjs [screenshot dir]
+import { execFileSync } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -11,6 +12,8 @@ const shots = process.argv[2];
 const work = mkdtempSync(join(tmpdir(), 'hopdrop-connect-'));
 const t0 = Date.now();
 const log = (...a) => console.log(`[${((Date.now() - t0) / 1000).toFixed(1)}s]`, ...a);
+/** Ends the browser with all its processes, as a crash does; a part left over would keep its storage locked. */
+const kill = (x) => (process.platform === 'win32' ? execFileSync('taskkill', ['/T', '/F', '/PID', String(x.process().pid)], { stdio: 'ignore' }) : x.process().kill('SIGKILL'));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const island = (p, kind, timeout = 20000) => p.waitForSelector(`[data-connection="${kind}"]`, { timeout });
 const linked = (p) => p.waitForFunction(() => window.__hopdrop.getState().devices.some((d) => d.paired && d.pairedBack && d.online), { timeout: 30000 });
@@ -76,9 +79,10 @@ try {
   await pa.waitForSelector('[data-connection]', { hidden: true, timeout: 6000 }); // and it goes away by itself
 
   // The phone's browser dies without a goodbye and comes straight back.
-  // Chrome writes localStorage to disk up to 5 seconds late; killed before that, it forgets the new device.
-  await sleep(12000);
-  b.process().kill();
+  // Chrome writes localStorage to disk late, up to a minute after many changes. Killed before that it forgets the new
+  // device, which is Chrome's to decide and not what is tested here.
+  await sleep(65000);
+  kill(b);
   await sleep(1500);
   b = await puppeteer.launch({ headless: true, userDataDir: join(work, 'b') });
   const from = Date.now();

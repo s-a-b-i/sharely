@@ -1,6 +1,7 @@
 // Who is online is shown as online. Saved devices come and go at awkward moments, the connection server drops out, a
 // browser crashes: each time both sides have to show each other as connected soon, and keep doing so.
 //   npm run build:web && npm run preview:web (in another terminal) && node tests/e2e-online.mjs
+import { execFileSync } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -9,6 +10,8 @@ import puppeteer from 'puppeteer';
 const SITE = process.env.HOPDROP_SITE || 'http://localhost:4173';
 const t0 = Date.now();
 const log = (...a) => console.log(`[${((Date.now() - t0) / 1000).toFixed(1)}s]`, ...a);
+/** Ends the browser with all its processes, as a crash does; a part left over would keep its storage locked. */
+const kill = (x) => (process.platform === 'win32' ? execFileSync('taskkill', ['/T', '/F', '/PID', String(x.process().pid)], { stdio: 'ignore' }) : x.process().kill('SIGKILL'));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const b = await puppeteer.launch({ headless: true, args: ['--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows'] });
 const work = mkdtempSync(join(tmpdir(), 'kiwi-online-'));
@@ -144,7 +147,7 @@ const crash = async () => {
   await y.evaluate((v) => window.__hopdrop.addDevice(v), a);
   await together(x, y, 20000, 300);
   await sleep(6500); // Chrome writes localStorage up to 5 seconds late
-  z.process().kill();
+  kill(z);
   await sleep(700);
   z = await puppeteer.launch({ headless: true, userDataDir: dir });
   try {
