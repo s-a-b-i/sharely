@@ -1,5 +1,8 @@
-/// Data the engine keeps and the screens draw. Mirrors the shapes in `src/core/types.ts` where they overlap.
+/// Data the engine keeps and the screens draw. Mirrors the shapes in `src/core/types.ts` and the Android app's
+/// `core/Model.kt` where they overlap.
 library;
+
+import 'dart:math' as math;
 
 enum Status { queued, requested, offered, active, paused, done, declined, cancelled, failed }
 
@@ -9,19 +12,89 @@ enum Kind { files, text }
 
 bool isFinished(Status s) => s == Status.done || s == Status.declined || s == Status.cancelled || s == Status.failed;
 
+/// Where a device is. Only told to devices that are connected on both sides, straight from device to device.
+class Place {
+  const Place(this.lat, this.lon);
+  final double lat;
+  final double lon;
+
+  /// Rounded to about ten metres.
+  Place rounded() => Place((lat * 1e4).roundToDouble() / 1e4, (lon * 1e4).roundToDouble() / 1e4);
+
+  /// How far [b] is, and in which direction in degrees: 0 is north, 90 is east.
+  Way to(Place b) {
+    const r = math.pi / 180;
+    final p = lat * r;
+    final q = b.lat * r;
+    final d = (b.lon - lon) * r;
+    final h = math.pow(math.sin((q - p) / 2), 2) + math.cos(p) * math.cos(q) * math.pow(math.sin(d / 2), 2);
+    final deg = math.atan2(math.sin(d) * math.cos(q), math.cos(p) * math.sin(q) - math.sin(p) * math.cos(q) * math.cos(d)) / r;
+    return Way(12742 * math.asin(math.min(1.0, math.sqrt(h))), (deg + 360) % 360);
+  }
+
+  @override
+  bool operator ==(Object other) => other is Place && other.lat == lat && other.lon == lon;
+  @override
+  int get hashCode => Object.hash(lat, lon);
+}
+
+class Way {
+  const Way(this.km, this.deg);
+  final double km;
+  final double deg;
+
+  /// So close that a position says nothing about the direction.
+  bool get here => km < 0.15;
+
+  String get text {
+    if (here) return 'Within 150 m';
+    if (km < 0.95) return '${(km * 20).round() * 50} m away';
+    if (km < 10) return '${km.toStringAsFixed(1)} km away';
+    return '${km.round()} km away';
+  }
+}
+
 class Device {
-  Device({required this.code, this.name = 'Device', this.platform = '', this.paired = false, this.pairedBack = false, this.online = false, this.lastSeen = 0});
+  Device({required this.code, this.name = 'Device', this.alias, this.platform = '', this.paired = false, this.pairedBack = false, this.declined = false, this.online = false, this.lastSeen = 0, this.place});
   final String code;
   String name;
+
+  /// The name the user gave it on this device.
+  String? alias;
   String platform;
   bool paired;
+
+  /// They saved this device too.
   bool pairedBack;
+
+  /// It said no to this device's request.
+  bool declined;
   bool online;
   int lastSeen;
 
-  Map<String, Object> toJson() => {'code': code, 'name': name, 'platform': platform, 'paired': paired, 'lastSeen': lastSeen};
-  static Device fromJson(Map<String, dynamic> j) =>
-      Device(code: '${j['code']}', name: '${j['name'] ?? 'Device'}', platform: '${j['platform'] ?? ''}', paired: j['paired'] == true, lastSeen: (j['lastSeen'] as num?)?.toInt() ?? 0);
+  /// Where it is, if it shares that. Not kept on disk.
+  Place? place;
+
+  String get label => alias ?? (name.trim().isEmpty ? 'Device' : name);
+
+  /// Connected for real: saved on both sides and reachable now.
+  bool get linked => paired && pairedBack && online;
+
+  /// Asked to connect, and it has not said yes. Nothing goes to it before that.
+  bool get asked => paired && online && !pairedBack;
+
+  /// Wants to connect to this device and waits for a yes.
+  bool get asking => !paired && online && pairedBack;
+
+  Map<String, Object?> toJson() => {'code': code, 'name': name, 'alias': alias, 'platform': platform, 'paired': paired, 'lastSeen': lastSeen};
+  static Device fromJson(Map<String, dynamic> j) => Device(
+        code: '${j['code']}',
+        name: '${j['name'] ?? 'Device'}',
+        alias: j['alias'] is String && (j['alias'] as String).isNotEmpty ? j['alias'] as String : null,
+        platform: '${j['platform'] ?? ''}',
+        paired: j['paired'] == true,
+        lastSeen: (j['lastSeen'] as num?)?.toInt() ?? 0,
+      );
 }
 
 class NearbyDevice {
@@ -29,6 +102,11 @@ class NearbyDevice {
   final String code;
   final String name;
   final String platform;
+
+  @override
+  bool operator ==(Object other) => other is NearbyDevice && other.code == code && other.name == name && other.platform == platform;
+  @override
+  int get hashCode => Object.hash(code, name, platform);
 }
 
 class TransferFile {
@@ -41,6 +119,10 @@ class TransferFile {
 
   /// Where a received file was saved.
   String? saved;
+
+  Map<String, Object?> toJson() => {'n': name, 'd': dir, 's': size, 'm': mime, 'u': saved};
+  static TransferFile fromJson(Map<String, dynamic> j) =>
+      TransferFile(name: '${j['n'] ?? 'file'}', dir: '${j['d'] ?? ''}', size: (j['s'] as num?)?.toInt() ?? 0, mime: '${j['m'] ?? ''}', saved: j['u'] is String ? j['u'] as String : null);
 }
 
 class Transfer {
@@ -64,10 +146,59 @@ class Transfer {
   double speed = 0;
 
   bool get finished => isFinished(status);
+  bool get incoming => direction == Direction.incoming;
   double get progress => total == 0 ? (status == Status.done ? 1 : 0) : (done / total).clamp(0, 1).toDouble();
+
+  /// What it is called in lists: the text's first line, the file's name, or the folder and how many files.
+  String get title {
+    final t = text;
+    if (t != null) {
+      final first = t.trim().split('\n').first;
+      final cut = first.length > 120 ? first.substring(0, 120) : first;
+      return cut.trim().isEmpty ? 'Text' : cut;
+    }
+    if (files.length == 1) return files.first.name;
+    final folder = files.isEmpty ? '' : files.first.dir.split('/').first;
+    if (folder.isNotEmpty && files.every((f) => f.dir.split('/').first == folder)) return '$folder (${files.length} files)';
+    return '${files.length} files';
+  }
+
+  Map<String, Object?> toJson() => {
+        'id': id,
+        'in': incoming,
+        'peer': peer,
+        'name': peerName,
+        'state': status.name,
+        'text': text == null ? null : (text!.length > 20000 ? text!.substring(0, 20000) : text),
+        'done': done,
+        'at': createdAt,
+        'error': error,
+        'files': [for (final f in files.take(500)) f.toJson()],
+      };
+
+  /// Anything unfinished from a previous run cannot continue: the files being sent are no longer open.
+  static Transfer fromJson(Map<String, dynamic> j) {
+    final state = Status.values.firstWhere((s) => s.name == j['state'], orElse: () => Status.failed);
+    final files = j['files'] is List ? (j['files'] as List).whereType<Map<String, dynamic>>().map(TransferFile.fromJson).toList() : <TransferFile>[];
+    final text = j['text'] is String ? j['text'] as String : null;
+    final t = Transfer(
+      id: '${j['id']}',
+      direction: j['in'] == true ? Direction.incoming : Direction.outgoing,
+      kind: text != null ? Kind.text : Kind.files,
+      peer: '${j['peer']}',
+      peerName: '${j['name'] ?? 'Device'}',
+      files: files,
+      text: text,
+      status: isFinished(state) ? state : Status.failed,
+      createdAt: (j['at'] as num?)?.toInt() ?? 0,
+    );
+    t.done = ((j['done'] as num?)?.toInt() ?? 0).clamp(0, t.total);
+    t.error = isFinished(state) ? (j['error'] is String ? j['error'] as String : null) : 'Interrupted (the app was closed)';
+    return t;
+  }
 }
 
-/// Totals shown on the profile. Only finished file transfers count.
+/// Totals of what was sent and received. Only finished file transfers count.
 class Stats {
   Stats({this.sentFiles = 0, this.sentBytes = 0, this.receivedFiles = 0, this.receivedBytes = 0});
   int sentFiles, sentBytes, receivedFiles, receivedBytes;
@@ -81,24 +212,57 @@ class Stats {
 enum MeStatus { starting, online, offline, error }
 
 class Me {
-  const Me({this.code = '', this.name = '', this.status = MeStatus.starting, this.error, this.key = ''});
+  const Me({this.code = '', this.name = '', this.status = MeStatus.starting, this.error, this.place});
   final String code;
+
+  /// The name other devices see: the one typed in Settings, or a two-word name made from the code.
   final String name;
   final MeStatus status;
   final String? error;
 
-  /// One-time key in this device's QR code.
-  final String key;
+  /// Where this device is, while distances are on.
+  final Place? place;
 
-  Me copyWith({String? code, String? name, MeStatus? status, String? error, bool clearError = false, String? key}) =>
-      Me(code: code ?? this.code, name: name ?? this.name, status: status ?? this.status, error: clearError ? null : (error ?? this.error), key: key ?? this.key);
+  Me copyWith({String? code, String? name, MeStatus? status, String? error, bool clearError = false, Place? place, bool clearPlace = false}) => Me(
+        code: code ?? this.code,
+        name: name ?? this.name,
+        status: status ?? this.status,
+        error: clearError ? null : (error ?? this.error),
+        place: clearPlace ? null : (place ?? this.place),
+      );
 }
 
 class Settings {
-  Settings({this.site = '', this.autoAccept = true, this.discoverable = true, this.signalHost = '', this.signalPort = 443, this.signalPath = '/', this.signalKey = 'peerjs', this.signalSecure = true, this.iceServers = ''});
+  Settings({
+    this.site = '',
+    this.autoAccept = true,
+    this.discoverable = true,
+    this.sounds = true,
+    this.background = true,
+    this.location = false,
+    this.signalHost = '',
+    this.signalPort = 443,
+    this.signalPath = '/',
+    this.signalKey = 'peerjs',
+    this.signalSecure = true,
+    this.iceServers = '',
+  });
+
+  /// The DropKiwi website, for QR codes and nearby devices. Empty: the built-in one.
   String site;
+
+  /// Files from saved devices start without asking. Unknown devices always ask.
   bool autoAccept;
   bool discoverable;
+
+  /// A chime when something connects or arrives.
+  bool sounds;
+
+  /// Keep receiving while the app is closed (a quiet notification shows it). Android only.
+  bool background;
+
+  /// Show on the map how far away connected devices are, and tell them where this device is.
+  bool location;
   String signalHost;
   int signalPort;
   String signalPath;
@@ -106,10 +270,18 @@ class Settings {
   bool signalSecure;
   String iceServers;
 
+  Settings copy() => Settings.fromJson(toJson());
+
+  /// The parts that change how this device reaches the connection server.
+  String get net => '$signalHost|$signalPort|$signalPath|$signalSecure|$signalKey|$iceServers';
+
   Map<String, Object> toJson() => {
         'site': site,
         'autoAccept': autoAccept,
         'discoverable': discoverable,
+        'sounds': sounds,
+        'background': background,
+        'location': location,
         'signalHost': signalHost,
         'signalPort': signalPort,
         'signalPath': signalPath,
@@ -121,6 +293,9 @@ class Settings {
         site: '${j['site'] ?? ''}',
         autoAccept: j['autoAccept'] != false,
         discoverable: j['discoverable'] != false,
+        sounds: j['sounds'] != false,
+        background: j['background'] != false,
+        location: j['location'] == true,
         signalHost: '${j['signalHost'] ?? ''}',
         signalPort: (j['signalPort'] as num?)?.toInt() ?? 443,
         signalPath: '${j['signalPath'] ?? '/'}',

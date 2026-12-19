@@ -49,8 +49,46 @@ String? inviteLink(String site, String code) {
   return '${base.replaceAll(RegExp(r'#.*$'), '')}#c=$code';
 }
 
-/// What a QR code holds: the invite link plus a one-time key, so the device that scanned it connects without asking.
-String qrText(String site, String code, String key) => '${inviteLink(site, code) ?? 'hopdrop:#c=$code'}&k=$key';
+/// What this device's QR code holds: the website's invite link (the iPhone camera only opens web links). Scanning it
+/// is the same as typing the code: the other device still has to accept. Without a website only DropKiwi reads it.
+String qrText(String site, String code) {
+  final base = site.trim().replaceAll(RegExp(r'#.*$'), '').replaceAll(RegExp(r'/+$'), '');
+  return RegExp(r'^https?://', caseSensitive: false).hasMatch(base) ? '$base/#c=$code' : 'hopdrop:#c=$code';
+}
 
-/// The one-time key in a scanned QR code.
-String? keyOf(String text) => RegExp(r'[#?&]k=([a-z0-9]{8,40})', caseSensitive: false).firstMatch(text)?.group(1);
+/// The website's address inside an invite link, so the app learns it from any DropKiwi QR code.
+String? siteOf(String link) => RegExp(r'^(https://[A-Za-z0-9.-]+(?::\d+)?)(?:/[^#?]*)?#c=').firstMatch(link.trim())?.group(1);
+
+/// Checks and tidies a website address someone typed. Null when it is not one.
+String? cleanSite(String text) {
+  var t = text.trim();
+  if (t.isEmpty) return null;
+  if (!t.contains('://')) t = 'https://$t';
+  final u = Uri.tryParse(t);
+  if (u == null || u.scheme != 'https' || u.host.isEmpty || !u.host.contains('.')) return null;
+  return 'https://${u.host}${u.hasPort ? ':${u.port}' : ''}';
+}
+
+const _adjectives = [
+  'Amber', 'Brave', 'Bright', 'Calm', 'Clever', 'Coral', 'Cosmic', 'Crimson', 'Daring', 'Dusty', 'Eager', 'Emerald', //
+  'Fancy', 'Frosty', 'Gentle', 'Golden', 'Happy', 'Hidden', 'Indigo', 'Jolly', 'Lively', 'Lucky', 'Lunar', 'Mellow',
+  'Misty', 'Noble', 'Olive', 'Polar', 'Proud', 'Quick', 'Rapid', 'Rosy', 'Royal', 'Rusty', 'Sandy', 'Scarlet',
+  'Silver', 'Sleepy', 'Snowy', 'Solar', 'Sunny', 'Swift', 'Teal', 'Tiny', 'Velvet', 'Vivid', 'Wild', 'Witty',
+];
+const _animals = [
+  'Badger', 'Bear', 'Beaver', 'Bison', 'Cheetah', 'Crane', 'Dolphin', 'Eagle', 'Falcon', 'Ferret', 'Finch', 'Fox', //
+  'Gecko', 'Hawk', 'Hedgehog', 'Heron', 'Ibis', 'Jaguar', 'Koala', 'Lemur', 'Leopard', 'Lion', 'Lynx', 'Marten',
+  'Moose', 'Narwhal', 'Ocelot', 'Orca', 'Otter', 'Owl', 'Panda', 'Panther', 'Parrot', 'Pelican', 'Penguin', 'Puffin',
+  'Quokka', 'Rabbit', 'Raven', 'Robin', 'Salmon', 'Seal', 'Sparrow', 'Swan', 'Tiger', 'Turtle', 'Walrus', 'Wolf',
+];
+
+/// A two-word name made from the code, the same one the website and the Android app show (src/core/names.ts).
+String nameOf(String code) {
+  var h = 0x811c9dc5;
+  for (final c in code.toUpperCase().codeUnits) {
+    // 32-bit multiply in two halves: exact on the web too, where numbers are doubles.
+    final x = h ^ c;
+    h = ((x & 0xffff) * 0x01000193 + (((x >> 16) * 0x01000193) % 0x10000) * 0x10000) % 0x100000000;
+  }
+  return '${_adjectives[h % _adjectives.length]} ${_animals[(h ~/ _adjectives.length) % _animals.length]}';
+}

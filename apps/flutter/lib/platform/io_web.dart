@@ -16,22 +16,9 @@ bool get isIOS => false;
 
 Future<FileStore> openFileStore() async => _MemFileStore();
 
-OutItem pathItem(String path, {String? name, String dir = '', String mime = ''}) => throw UnsupportedError('No file paths on the web');
-
-String? storageRoot() => null;
-
-class FsEntry {
-  const FsEntry({required this.path, required this.name, required this.isDir, required this.size, required this.modified});
-  final String path;
-  final String name;
-  final bool isDir;
-  final int size;
-  final DateTime modified;
-}
-
-Future<List<FsEntry>> listDir(String path) async => const [];
-Future<List<OutItem>> folderItems(String path) async => const [];
 Future<String?> openReceived(String path) async => 'Not available in the browser';
+
+Future<String?> shareReceived(List<String> paths) async => 'Not available in the browser';
 
 final _log = <Map<String, Object>>[];
 

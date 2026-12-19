@@ -1,11 +1,11 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
-import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 
 import 'app.dart';
@@ -15,9 +15,8 @@ import 'net/peerjs.dart';
 import 'platform/io.dart' if (dart.library.js_interop) 'platform/io_web.dart' as io;
 import 'platform/native.dart';
 import 'platform/stores.dart';
+import 'ui/design.dart';
 import 'ui/home.dart';
-import 'ui/theme.dart';
-import 'ui/tv.dart';
 import 'ui/watch.dart';
 
 Future<void> main() async {
@@ -110,7 +109,7 @@ class DropKiwiApp extends StatefulWidget {
 }
 
 class _DropKiwiAppState extends State<DropKiwiApp> with WidgetsBindingObserver {
-  final _home = GlobalKey<HomeScreenState>();
+  late final _hop = Hop(widget.engine, widget.kind)..start();
 
   @override
   void initState() {
@@ -121,33 +120,36 @@ class _DropKiwiAppState extends State<DropKiwiApp> with WidgetsBindingObserver {
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _hop.dispose();
     super.dispose();
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     // Back in the foreground: the phone may have dropped the server connection while asleep.
-    if (state == AppLifecycleState.resumed && widget.engine.me.status != MeStatus.online) widget.net.reconnectNow();
+    if (state == AppLifecycleState.resumed && widget.engine.me.status != MeStatus.online && !widget.engine.offline) widget.net.reconnectNow();
   }
 
   @override
+  void didChangePlatformBrightness() => setState(() {});
+
+  @override
   Widget build(BuildContext context) {
-    final home = switch (widget.kind) {
-      DeviceKind.tv => const TvHome(),
-      DeviceKind.watch => const WatchHome(),
-      DeviceKind.phone => HomeScreen(key: _home),
-    };
-    return AppScope(
-      engine: widget.engine,
-      kind: widget.kind,
-      child: MaterialApp(
-        title: 'DropKiwi',
-        debugShowCheckedModeBanner: false,
-        theme: dropKiwiTheme(),
-        navigatorKey: navigatorKey,
-        scaffoldMessengerKey: messengerKey,
-        builder: (context, child) => AppEvents(onInvite: (code) => _home.currentState?.openSendTo(code), child: child!),
-        home: home,
+    // Light or dark with the system, like the Android app.
+    final palette = MediaQuery.platformBrightnessOf(context) == Brightness.dark ? Palette.night : Palette.light;
+    return HopScope(
+      hop: _hop,
+      child: Colorway(
+        palette: palette,
+        child: MaterialApp(
+          title: 'DropKiwi',
+          debugShowCheckedModeBanner: false,
+          theme: themeFor(palette),
+          // TV remotes and keyboards: Select and Enter press what has the focus.
+          shortcuts: {...WidgetsApp.defaultShortcuts, const SingleActivator(LogicalKeyboardKey.select): const ActivateIntent()},
+          builder: (context, child) => Colorway(palette: palette, child: child!),
+          home: widget.kind == DeviceKind.watch ? const WatchMain() : const Main(),
+        ),
       ),
     );
   }

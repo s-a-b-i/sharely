@@ -1,6 +1,8 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:dropkiwi/core/codes.dart';
 import 'package:dropkiwi/core/models.dart';
 import 'package:dropkiwi/core/ports.dart';
 
@@ -12,6 +14,7 @@ class MemPipe implements Pipe {
   final _closed = Completer<void>();
   final _messages = StreamController<Object>();
   bool _isClosed = false;
+  bool get isClosed => _isClosed;
 
   /// Bytes and text frames this end has sent (for assertions).
   final sentText = <String>[];
@@ -122,6 +125,7 @@ class MemNetwork implements Network {
   Pipe dial(String target) {
     final (mine, theirs) = MemPipe.pair();
     pipes.add(mine);
+    peerOf[mine] = target;
     final net = hub.nets[target];
     if (net == null) {
       scheduleMicrotask(() {
@@ -131,11 +135,23 @@ class MemNetwork implements Network {
       return mine;
     }
     net.pipes.add(theirs);
+    net.peerOf[theirs] = id!;
     scheduleMicrotask(() {
       net._incoming.add((id!, theirs));
       mine.open();
     });
     return mine;
+  }
+
+  /// Which device each pipe leads to.
+  final peerOf = <MemPipe, String>{};
+
+  /// Sends a message the engine would never send itself, on any open pipe to [code]: a misbehaving device.
+  void sendRaw(String code, Map<String, Object?> m) {
+    for (final p in pipes) {
+      if (!p.isClosed && peerOf[p] == peerId(code)) return p.sendText(jsonEncode(m));
+    }
+    throw StateError('no open pipe to $code');
   }
 
   /// Drops every open connection, like Wi-Fi going away.

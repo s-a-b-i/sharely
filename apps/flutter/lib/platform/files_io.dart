@@ -118,30 +118,3 @@ class _IoSink implements FileSink {
   @override
   Future<void> abort() => close();
 }
-
-/// A file on this device to send, read in blocks so any size works.
-class FileItem implements OutItem {
-  FileItem(this.file, {String? name, this.dir = '', this.mime = '', int? size})
-      : name = name ?? file.uri.pathSegments.last,
-        size = size ?? file.lengthSync();
-  final File file;
-  @override
-  final String name;
-  @override
-  final String dir;
-  @override
-  final String mime;
-  @override
-  final int size;
-
-  @override
-  Future<List<int>> read(int offset, int length) async {
-    final raf = await file.open();
-    try {
-      await raf.setPosition(offset);
-      return await raf.read(length);
-    } finally {
-      await raf.close();
-    }
-  }
-}

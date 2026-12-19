@@ -12,7 +12,7 @@ import 'safe.dart';
 class EngineEvent {
   const EngineEvent(this.type, {this.transfer, this.device});
 
-  /// request: an unsaved device wants to send; received / sent / failed: a transfer ended; pair: a device asks to connect.
+  /// request: files or a text wait for a yes; received / sent: a transfer ended well; asks: a device wants to connect.
   final String type;
   final Transfer? transfer;
   final Device? device;
@@ -75,7 +75,6 @@ class Engine {
   final _dialing = <String, (Pipe, int)>{};
   final _out = <String, _Out>{};
   final _in = <String, _In>{};
-  final _scanned = <String, String>{};
   final _speed = <String, (int, int)>{};
   final _subs = <StreamSubscription<Object?>>[];
   final _changes = StreamController<void>.broadcast();
@@ -111,7 +110,16 @@ class Engine {
     }
     final rawSettings = store.get('settings');
     if (rawSettings != null) settings = Settings.fromJson(jsonDecode(rawSettings) as Map<String, dynamic>);
-    me = Me(code: code, name: store.get('name') ?? '', key: uid(16));
+    final rawHistory = store.get('history');
+    if (rawHistory != null) {
+      try {
+        for (final j in (jsonDecode(rawHistory) as List).whereType<Map<String, dynamic>>()) {
+          final t = Transfer.fromJson(j);
+          transfers[t.id] = t;
+        }
+      } catch (_) {}
+    }
+    me = Me(code: code, name: _nameFor(code));
 
     _subs.add(network.events.listen(_onNet));
     _subs.add(network.incoming.listen((e) {
@@ -148,12 +156,21 @@ class Engine {
   }
 
   /// The name other devices see.
-  String get deviceName => me.name.trim().isNotEmpty ? me.name.trim() : 'DropKiwi device';
+  String get deviceName => me.name;
 
+  /// The name typed in Settings, empty when none was.
+  String get typedName => store.get('name') ?? '';
+
+  String _nameFor(String code) {
+    final typed = typedName.trim();
+    return typed.isEmpty ? nameOf(code) : (typed.length > 60 ? typed.substring(0, 60) : typed);
+  }
+
+  /// Empty goes back to the two-word name made from the code.
   Future<void> setName(String name) async {
     final n = name.trim();
-    me = me.copyWith(name: n.length > 60 ? n.substring(0, 60) : n);
-    await store.set('name', me.name);
+    await store.set('name', n.length > 60 ? n.substring(0, 60) : n);
+    me = me.copyWith(name: _nameFor(me.code));
     for (final l in _links.values) {
       if (l.open) _hello(l);
     }
@@ -161,19 +178,23 @@ class Engine {
   }
 
   Future<void> updateSettings(void Function(Settings s) patch) async {
+    final old = settings.copy();
     patch(settings);
     await store.set('settings', jsonEncode(settings.toJson()));
+    if (old.location && !settings.location) _placeNow(null);
     if (!settings.discoverable) {
       nearby = const [];
-      await _leaveNearby();
+      if (old.discoverable) await _leaveNearby();
     } else {
       unawaited(_checkNearby());
     }
+    if (old.net != settings.net) unawaited(reconnect());
     _emit();
   }
 
   /// Connects again from scratch, after the connection-server settings changed.
   Future<void> reconnect() async {
+    if (_offline) return;
     for (final l in _links.values) {
       l.pipe.close();
     }
@@ -184,9 +205,48 @@ class Engine {
     await network.start(peerId(me.code));
   }
 
+  /// Off the connection server: without "Receive in the background", shortly after the app leaves the screen, or
+  /// from the notification's "Go offline". Transfers pause and continue once it is back.
+  bool get offline => _offline;
+  bool _offline = false;
+
+  Future<void> goOffline() async {
+    if (_offline || _stopped) return;
+    _offline = true;
+    await _leaveNearby();
+    nearby = const [];
+    // The same as each connection dropping: what was moving pauses, to continue from what arrived.
+    for (final l in _links.values.toList()) {
+      _links.remove(l.code);
+      l.open = false;
+      l.wake();
+      _onLinkLost(l);
+      l.pipe.close();
+    }
+    for (final d in _dialing.values) {
+      d.$1.close();
+    }
+    _dialing.clear();
+    for (final d in devices.values) {
+      d.online = false;
+    }
+    await network.stop();
+    me = me.copyWith(status: MeStatus.offline, clearError: true);
+    _emit();
+  }
+
+  Future<void> goOnline() async {
+    if (!_offline || _stopped) return;
+    _offline = false;
+    me = me.copyWith(status: MeStatus.starting);
+    _emit();
+    await network.start(peerId(me.code));
+  }
+
   // ---------- network ----------
 
   void _onNet(NetEvent e) {
+    if (_offline) return;
     switch (e.status) {
       case NetStatus.online:
         me = me.copyWith(status: MeStatus.online, clearError: true);
@@ -309,8 +369,27 @@ class Engine {
       'paired': devices[link.code]?.paired ?? false,
       'app': appVersion,
       'site': site,
-      'key': _scanned[link.code],
     });
+  }
+
+  /// Tells a device where this one is. Only to a device that both sides have accepted.
+  void _tellPlace(_Link link, {bool always = false}) {
+    final d = devices[link.code];
+    final at = me.place;
+    if (d == null || !d.paired || !d.pairedBack || (at == null && !always)) return;
+    _send(link, {'t': 'place', if (at != null) 'lat': at.lat, if (at != null) 'lon': at.lon});
+  }
+
+  /// A saved device that runs the website knows its address; this device needs it for QR codes and nearby devices.
+  void _learnSite(String? from) {
+    // An address the user typed wins; the built-in one gives way if the website has moved.
+    final now = settings.site.trim();
+    if ((now.isNotEmpty && now != defaultSite) || from == null) return;
+    final clean = cleanSite(from);
+    if (clean == null || clean == site) return;
+    settings.site = clean;
+    unawaited(store.set('settings', jsonEncode(settings.toJson())));
+    unawaited(_checkNearby());
   }
 
   _Link? _linkFor(String code) {
@@ -325,36 +404,45 @@ class Engine {
     switch (m['t']) {
       case 'hello':
         var d = devices[link.code];
-        final fresh = d == null;
+        final askedBefore = d?.pairedBack ?? false;
         d ??= devices[link.code] = Device(code: link.code, online: true);
-        final name = '${m['name'] ?? 'Device'}';
+        final name = '${m['name'] ?? ''}'.trim();
         final plat = '${m['platform'] ?? ''}';
-        d.name = name.length > 60 ? name.substring(0, 60) : name;
+        d.name = name.isEmpty ? 'Device' : (name.length > 60 ? name.substring(0, 60) : name);
         d.platform = plat.length > 60 ? plat.substring(0, 60) : plat;
         d.pairedBack = m['paired'] == true;
-        if (m['paired'] == true) _scanned.remove(link.code);
-        final scannedHere = !d.paired && m['paired'] == true && m['key'] is String && m['key'] == me.key;
-        if (scannedHere) {
-          d.paired = true;
-          me = me.copyWith(key: uid(16));
-          _hello(link);
-        }
         d.online = true;
         d.lastSeen = now();
-        if (fresh && m['paired'] == true && !scannedHere) _events.add(EngineEvent('pair', device: d));
         link.site = m['site'] is String ? m['site'] as String : null;
-        if (d.paired) _saveSoon();
+        _tellPlace(link);
+        if (d.paired) {
+          _learnSite(link.site);
+          _saveSoon();
+        } else if (!askedBefore && d.pairedBack) {
+          // Nobody is connected without a yes on this device, however the other one got the code.
+          _events.add(EngineEvent('asks', device: d));
+        }
+        _emit();
+      case 'place':
+        final lat = m['lat'];
+        final lon = m['lon'];
+        final d = devices[link.code];
+        if (d != null && d.paired) {
+          d.place = lat is num && lon is num && lat.abs() <= 90 && lon.abs() <= 180 ? Place(lat.toDouble(), lon.toDouble()).rounded() : null;
+        }
         _emit();
       case 'offer':
         _onOffer(link, m);
       case 'text':
         _onText(link, m);
       case 'accept':
+        if (_mine(link, id) == null) return;
         _out[id]?.accept?.complete((asInt(m['index']), asInt(m['offset']).clamp(0, maxSafeInt)));
         _out[id]?.accept = null;
       case 'decline':
         final t = transfers[id];
-        if (t != null && t.direction == Direction.outgoing) _finish(t, Status.declined, 'Declined by the other device');
+        if (t == null || t.direction != Direction.outgoing || t.peer != link.code) return;
+        _finish(t, Status.declined, 'Declined by the other device');
         _resolveOut(id);
       case 'fs':
         _onFileStart(link, id, asInt(m['index']), asInt(m['offset']));
@@ -362,7 +450,7 @@ class Engine {
         _onFileEnd(link, id, asInt(m['index']));
       case 'ack':
         final o = _out[id];
-        final t = transfers[id];
+        final t = _mine(link, id);
         final bytes = asInt(m['bytes']);
         if (o != null && t != null && bytes > o.acked) {
           o.acked = bytes;
@@ -371,8 +459,9 @@ class Engine {
         }
         link.wake();
       case 'got' || 'done':
-        final t = transfers[id];
-        if (t != null && t.direction == Direction.outgoing && !t.finished) {
+        final t = _mine(link, id);
+        if (t == null) return;
+        if (!t.finished) {
           t.done = t.total;
           for (final f in t.files) {
             f.done = f.size;
@@ -386,11 +475,13 @@ class Engine {
         _pump(link);
       case 'cancel' || 'fail':
         final t = transfers[id];
-        if (t != null && !t.finished) {
+        if (t == null || t.peer != link.code) return;
+        if (!t.finished) {
           if (m['t'] == 'cancel') {
             _finish(t, Status.cancelled, 'Cancelled by the other device');
           } else {
-            _finish(t, Status.failed, '${m['reason'] ?? 'Failed on the other device'}');
+            final why = '${m['reason'] ?? ''}'.trim();
+            _finish(t, Status.failed, why.isEmpty ? 'Failed on the other device' : (why.length > 200 ? why.substring(0, 200) : why));
           }
           if (t.direction == Direction.incoming) _dropIncoming(id, true);
         }
@@ -400,9 +491,28 @@ class Engine {
         link.wake();
         _pump(link);
       case 'bye':
-        devices[link.code]?.pairedBack = false;
+        // It said no to the request, or removed this device: forget it here too, so it is not asked again each time.
+        final d = devices[link.code];
+        if (d != null) {
+          if (d.online) {
+            d.declined = d.paired && !d.pairedBack;
+            d.paired = false;
+            d.pairedBack = false;
+            d.alias = null;
+            d.place = null;
+          } else {
+            devices.remove(link.code);
+          }
+        }
+        _saveSoon();
         _emit();
     }
+  }
+
+  /// One of this device's outgoing transfers to the device on [link]: nobody else can answer for it.
+  Transfer? _mine(_Link link, String id) {
+    final t = transfers[id];
+    return t != null && t.direction == Direction.outgoing && t.peer == link.code ? t : null;
   }
 
   void _resolveOut(String id) {
@@ -414,8 +524,10 @@ class Engine {
   }
 
   void _onOffer(_Link link, Map<String, dynamic> m) {
-    final id = '${m['id']}';
+    final id = '${m['id'] ?? ''}';
+    if (id.isEmpty || id.length > 64) return;
     final existing = transfers[id];
+    if (existing != null && existing.peer != link.code) return;
     if (existing != null && existing.direction == Direction.incoming) {
       if (existing.status == Status.paused || existing.status == Status.active) {
         // Resume after a dropped connection: continue from what is safely on disk.
@@ -470,7 +582,8 @@ class Engine {
   }
 
   void _onText(_Link link, Map<String, dynamic> m) {
-    final id = '${m['id']}';
+    final id = '${m['id'] ?? ''}';
+    if (id.isEmpty || id.length > 64) return;
     if (transfers.containsKey(id)) {
       _send(link, {'t': 'got', 'id': id});
       return;
@@ -492,7 +605,7 @@ class Engine {
   void _onFileStart(_Link link, String id, int index, int offset) {
     final t = transfers[id];
     final st = _in[id];
-    if (t == null || st == null || t.direction != Direction.incoming || t.finished) {
+    if (t == null || st == null || t.direction != Direction.incoming || t.peer != link.code || t.finished) {
       _send(link, {'t': 'cancel', 'id': id});
       return;
     }
@@ -534,7 +647,7 @@ class Engine {
   void _onFileEnd(_Link link, String id, int index) {
     final t = transfers[id];
     final st = _in[id];
-    if (t == null || st == null) return;
+    if (t == null || st == null || t.peer != link.code) return;
     st.chain = st.chain.then((_) async {
       final sink = st.sink;
       if (st.failed || sink == null || index < 0 || index >= t.files.length) return;
@@ -635,6 +748,11 @@ class Engine {
     _emit();
     return t.id;
   }
+
+  /// The same files to several devices: one transfer each.
+  List<String> sendFilesTo(Iterable<String> codes, List<OutItem> items) => [for (final c in codes) sendFiles(c, items)];
+
+  List<String> sendTextTo(Iterable<String> codes, String text) => [for (final c in codes) sendText(c, text)];
 
   void _kick(String code) {
     final link = _linkFor(code);
@@ -805,26 +923,57 @@ class Engine {
     }
   }
 
+  /// Removes it from the list. Received files stay where they were saved.
   void removeTransfer(String id) {
     final t = transfers[id];
     if (t == null) return;
     if (!t.finished) cancel(id);
     transfers.remove(id);
     _out.remove(id);
+    _saveSoon();
     _emit();
   }
 
-  /// Saves a device and connects to it. [key] is the one-time key from a scanned QR code.
-  Device addDevice(String code, {String? name, String? key}) {
+  /// Forgets every finished transfer.
+  void clearHistory() {
+    for (final t in transfers.values.where((t) => t.finished).toList()) {
+      transfers.remove(t.id);
+      _out.remove(t.id);
+    }
+    _saveSoon();
+    _emit();
+  }
+
+  /// A failed, declined or cancelled send whose files are still at hand can go again.
+  bool canRetry(String id) {
+    final t = transfers[id];
+    return t != null && t.direction == Direction.outgoing && t.finished && t.status != Status.done && _out.containsKey(id);
+  }
+
+  /// Sends it again as a new transfer, in place of the old one.
+  String? retry(String id) {
+    if (!canRetry(id)) return null;
+    final t = transfers.remove(id)!;
+    final o = _out.remove(id)!;
+    final fresh = t.kind == Kind.text ? sendText(t.peer, t.text ?? '') : sendFiles(t.peer, o.items);
+    _saveSoon();
+    return fresh;
+  }
+
+  /// Asks [code] to connect, or says yes to it when it asked first. Returns what is wrong with the code, or null.
+  Device addDevice(String code, {String? name}) {
     final c = normalizeCode(code);
-    if (c == null) throw ArgumentError('That code is not valid. It has 8 letters and numbers, like K7QM-2XPA.');
-    if (c == me.code) throw ArgumentError('That is this device\'s own code.');
-    final d = devices[c] ??= Device(code: c, name: (name?.trim().isNotEmpty ?? false) ? name!.trim() : 'New device');
+    if (c == null) throw ArgumentError('That is not a DropKiwi code. A code has 8 letters and numbers, like K7QM-2XPA.');
+    if (c == me.code) throw ArgumentError('That is this device\'s own code. Use the one on the other device.');
+    final seen = nearby.where((n) => n.code == c).firstOrNull;
+    final d = devices[c] ??= Device(code: c, name: (name?.trim().isNotEmpty ?? false) ? name!.trim() : (seen?.name ?? 'New device'), platform: seen?.platform ?? '');
     d.paired = true;
-    if (key != null) _scanned[c] = key;
+    d.declined = false;
     final link = _linkFor(c);
     if (link != null) {
       _hello(link);
+      _tellPlace(link);
+      _learnSite(link.site);
     } else {
       _dial(c);
     }
@@ -833,14 +982,49 @@ class Engine {
     return d;
   }
 
+  /// "Decline" for a device that wants to connect, and "Remove" for a saved one.
   void removeDevice(String code) {
     final d = devices[code];
     if (d == null) return;
     final link = _linkFor(code);
     if (link != null) _send(link, {'t': 'bye'});
-    d.paired = false;
-    if (!d.online) devices.remove(code);
+    if (d.online) {
+      d.paired = false;
+      d.pairedBack = false;
+      d.alias = null;
+      d.declined = false;
+    } else {
+      devices.remove(code);
+    }
     _saveSoon();
+    _emit();
+  }
+
+  /// The name of a device on this one only. Empty goes back to the name it gives itself.
+  void renameDevice(String code, String name) {
+    final d = devices[code];
+    if (d == null) return;
+    final n = name.trim();
+    d.alias = n.isEmpty || n == d.name ? null : (n.length > 60 ? n.substring(0, 60) : n);
+    _saveSoon();
+    _emit();
+  }
+
+  /// The user saw that [code] declined; it is not told again.
+  void seenDecline(String code) {
+    devices[code]?.declined = false;
+    _emit();
+  }
+
+  /// Where this device is now. Connected devices hear it; null takes it back.
+  void setPlace(Place? place) => _placeNow(settings.location ? place?.rounded() : null);
+
+  void _placeNow(Place? place) {
+    if (place == me.place) return;
+    me = place == null ? me.copyWith(clearPlace: true) : me.copyWith(place: place);
+    for (final l in _links.values) {
+      if (l.open) _tellPlace(l, always: true);
+    }
     _emit();
   }
 
@@ -852,7 +1036,7 @@ class Engine {
       l.pipe.close();
     }
     _links.clear();
-    me = me.copyWith(code: code, key: uid(16), status: MeStatus.starting);
+    me = me.copyWith(code: code, name: _nameFor(code), status: MeStatus.starting);
     await network.stop();
     await network.start(peerId(code));
     _emit();
@@ -894,7 +1078,7 @@ class Engine {
 
   // ---------- bookkeeping ----------
 
-  String _nameOf(String code) => devices[code]?.name ?? formatCode(code);
+  String _nameOf(String code) => devices[code]?.label ?? formatCode(code);
 
   void _recount(Transfer t) => t.done = t.files.fold(0, (a, f) => a + f.done);
 
@@ -914,6 +1098,7 @@ class Engine {
     t.finishedAt = now();
     t.speed = 0;
     _speed.remove(t.id);
+    _saveSoon();
     _emit();
   }
 
@@ -948,5 +1133,26 @@ class Engine {
 
   Future<void> _save() async {
     await store.set('devices', jsonEncode([for (final d in devices.values) if (d.paired) d.toJson()]));
+    final history = transfers.values.toList()..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    await store.set('history', jsonEncode([for (final t in history.take(200)) t.toJson()]));
   }
+
+  // ---------- what the screens read ----------
+
+  /// Saved devices, in the order they were added.
+  List<Device> get paired => devices.values.where((d) => d.paired).toList();
+
+  /// Devices that want to connect and wait for a yes.
+  List<Device> get asking => devices.values.where((d) => d.asking).toList();
+
+  /// Transfers waiting for a yes here, oldest first.
+  List<Transfer> get requests => transfers.values.where((t) => t.incoming && t.status == Status.requested).toList()..sort((a, b) => a.createdAt.compareTo(b.createdAt));
+
+  /// Newest first.
+  List<Transfer> get history => transfers.values.toList()..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+
+  bool get moving => transfers.values.any((t) => t.status == Status.active || t.status == Status.offered);
+
+  /// A connected device that shares its place while this one does not.
+  Device? get wantsPlace => settings.location ? null : devices.values.where((d) => d.linked && d.place != null).firstOrNull;
 }

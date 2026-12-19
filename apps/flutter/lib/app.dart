@@ -1,172 +1,238 @@
+// What the whole app does around the screens, the same as App.kt in the Android app: chimes, notifications while the
+// app is not on the screen, the background service, going offline 30 seconds after the app is hidden unless
+// "Receive in the background" is on, notification buttons, invite links and files shared from other apps.
 import 'dart:async';
 
 import 'package:app_links/app_links.dart';
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
 import 'core/codes.dart';
 import 'core/engine.dart';
 import 'core/models.dart';
 import 'core/safe.dart';
+import 'platform/chime.dart';
 import 'platform/io.dart' if (dart.library.js_interop) 'platform/io_web.dart' as io;
 import 'platform/native.dart';
-import 'ui/theme.dart';
 
-/// Gives every screen the engine and the kind of device it runs on.
-class AppScope extends InheritedWidget {
-  const AppScope({super.key, required this.engine, required this.kind, required super.child});
+class Hop with WidgetsBindingObserver {
+  Hop(this.engine, this.kind);
   final Engine engine;
   final DeviceKind kind;
 
-  static AppScope of(BuildContext context) => context.dependOnInheritedWidgetOfExactType<AppScope>()!;
-  static Engine engineOf(BuildContext context) => of(context).engine;
+  /// Something another app shared, until it is sent or dropped.
+  final shared = ValueNotifier<Shared?>(null);
+
+  /// A link or QR code that was opened: what went wrong with it, for the screen to show.
+  final linkProblem = ValueNotifier<String?>(null);
+
+  bool _visible = true;
+  Timer? _rest;
+  bool _awake = false;
+  String _summary = '';
+  final _subs = <StreamSubscription<Object?>>[];
+
+  void start() {
+    WidgetsBinding.instance.addObserver(this);
+    Native.listen();
+    _subs.add(engine.events.listen(_onEvent));
+    _subs.add(engine.changes.listen((_) => _onChange()));
+    _subs.add(Native.actions.stream.listen((a) => _onAction(a.$1, a.$2)));
+    _subs.add(Native.sharing.stream.listen((_) => _takeShared()));
+    unawaited(_takeShared());
+    if (!io.isWebBuild) {
+      final links = AppLinks();
+      links.getInitialLink().then((u) => u == null ? null : openLink('$u'));
+      _subs.add(links.uriLinkStream.listen((u) => openLink('$u')));
+    }
+    unawaited(Native.service(true));
+    _onChange();
+  }
+
+  // ---------- on and off the screen ----------
 
   @override
-  bool updateShouldNotify(AppScope old) => old.engine != engine || old.kind != kind;
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    final visible = state == AppLifecycleState.resumed;
+    if (visible == _visible) return;
+    _visible = visible;
+    if (visible) {
+      _rest?.cancel();
+      unawaited(Native.clearNotes());
+      unawaited(engine.goOnline());
+      unawaited(Native.service(true));
+    } else {
+      _hidden();
+    }
+  }
+
+  /// Without "Receive in the background", the app goes offline shortly after it leaves the screen, but not while
+  /// files are moving.
+  void _hidden() {
+    _rest?.cancel();
+    _rest = Timer.periodic(const Duration(seconds: 30), (t) {
+      if (engine.settings.background) return t.cancel();
+      if (engine.moving) return;
+      t.cancel();
+      unawaited(engine.goOffline());
+      unawaited(Native.service(false));
+    });
+  }
+
+  // ---------- events ----------
+
+  void _onEvent(EngineEvent e) {
+    if (engine.settings.sounds) {
+      switch (e.type) {
+        case 'received':
+          Chime.received.play();
+        case 'sent':
+          Chime.sent.play();
+        case 'failed':
+          Chime.failed.play();
+        case 'request' || 'asks':
+          Chime.request.play();
+      }
+    }
+    if (!_visible) _note(e);
+  }
+
+  void _note(EngineEvent e) {
+    final t = e.transfer;
+    switch (e.type) {
+      case 'request' when t != null:
+        Native.notify(t.id, '${t.peerName} wants to send you ${t.text != null ? 'a text' : t.title}',
+            text: t.text != null ? null : formatBytes(t.total), yes: 'yes:${t.id}', no: 'no:${t.id}');
+      case 'asks' when e.device != null:
+        final d = e.device!;
+        Native.notify(d.code, '${d.label} wants to connect', text: d.platform, yes: 'add:${d.code}', no: 'drop:${d.code}');
+      case 'received' when t != null:
+        final one = t.files.length == 1 ? t.files.first.saved : null;
+        Native.notify(t.id, t.text != null ? 'Text from ${t.peerName}' : 'Received ${t.title}', text: t.text ?? 'From ${t.peerName}', open: one);
+      case 'failed' when t != null:
+        Native.notify(t.id, '${t.title} did not arrive', text: t.error);
+    }
+  }
+
+  void _onAction(String name, String id) {
+    switch (name) {
+      case 'stop':
+        _rest?.cancel();
+        unawaited(engine.goOffline());
+      case 'yes':
+        engine.respond(id, true);
+      case 'no':
+        engine.respond(id, false);
+      case 'add':
+        engine.addDevice(id);
+      case 'drop':
+        engine.removeDevice(id);
+    }
+  }
+
+  /// The ongoing notification, and the screen kept on while files move.
+  void _onChange() {
+    final moving = engine.moving;
+    if (moving != _awake && !io.isWebBuild) {
+      _awake = moving;
+      unawaited(moving ? WakelockPlus.enable() : WakelockPlus.disable());
+    }
+    final t = engine.transfers.values.where((t) => t.status == Status.active).firstOrNull;
+    final linked = engine.devices.values.where((d) => d.linked).toList();
+    final (String title, String text, int? percent) = t != null
+        ? ('${t.incoming ? 'Receiving' : 'Sending'} ${t.title}', '${t.incoming ? 'From' : 'To'} ${t.peerName}', (t.progress * 100).toInt())
+        : linked.isNotEmpty
+            ? ('Connected to ${linked.map((d) => d.label).join(', ')}', 'Ready to send and receive', null)
+            : engine.me.status == MeStatus.online
+                ? ('Ready to receive', 'No device connected', null)
+                : engine.offline
+                    ? ('Offline', 'Open DropKiwi to connect again', null)
+                    : ('Connecting…', 'Files arrive once this phone is back online', null);
+    final key = '$title|$text|$percent|$moving';
+    if (key == _summary) return;
+    _summary = key;
+    unawaited(Native.ongoing(title, text, percent, moving));
+  }
+
+  // ---------- links and shares ----------
+
+  /// An invite link or a scanned QR code: adds the device; it still has to accept. Returns what is wrong, or null.
+  String? join(String input) {
+    final code = normalizeCode(input);
+    if (code == null) return 'That is not a DropKiwi code. A code has 8 letters and numbers, like K7QM-2XPA.';
+    if (code == engine.me.code) return "That is this phone's own code. Use the one on the other device.";
+    // A scanned code can also tell this phone where the website is, for its own QR code and nearby devices.
+    final site = siteOf(input);
+    if (site != null && (engine.settings.site.isEmpty || engine.settings.site == defaultSite)) {
+      unawaited(engine.updateSettings((s) => s.site = site));
+    }
+    engine.addDevice(code);
+    return null;
+  }
+
+  void openLink(String link) {
+    if (normalizeCode(link) == null) return;
+    linkProblem.value = join(link);
+  }
+
+  Future<void> _takeShared() async {
+    final s = await Native.takeShared();
+    if (s == null) return;
+    if (s.items.isEmpty && s.text == null) {
+      linkProblem.value = 'DropKiwi could not read that';
+      return;
+    }
+    final old = shared.value;
+    if (old != null) unawaited(Native.release(old.items));
+    shared.value = s;
+    if (s.missing > 0) linkProblem.value = '${s.missing} files could not be read';
+  }
+
+  /// Sends what was shared to [codes].
+  void sendShared(List<String> codes) {
+    final s = shared.value;
+    if (s == null || codes.isEmpty) return;
+    if (s.text != null) {
+      engine.sendTextTo(codes, s.text!);
+    } else {
+      engine.sendFilesTo(codes, s.items);
+    }
+    shared.value = null;
+  }
+
+  void dropShared() {
+    final s = shared.value;
+    if (s != null) unawaited(Native.release(s.items));
+    shared.value = null;
+  }
+
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _rest?.cancel();
+    for (final s in _subs) {
+      s.cancel();
+    }
+  }
 }
 
-/// Rebuilds [builder] whenever the engine's state changes (at most every 50 ms).
+/// Gives every screen the app.
+class HopScope extends InheritedWidget {
+  const HopScope({super.key, required this.hop, required super.child});
+  final Hop hop;
+
+  static Hop of(BuildContext context) => context.dependOnInheritedWidgetOfExactType<HopScope>()!.hop;
+
+  @override
+  bool updateShouldNotify(HopScope old) => old.hop != hop;
+}
+
+/// Rebuilds [builder] whenever the engine's state changes.
 class EngineBuilder extends StatelessWidget {
   const EngineBuilder({super.key, required this.builder});
   final Widget Function(BuildContext context, Engine engine) builder;
   @override
   Widget build(BuildContext context) {
-    final engine = AppScope.engineOf(context);
+    final engine = HopScope.of(context).engine;
     return StreamBuilder<void>(stream: engine.changes, builder: (context, _) => builder(context, engine));
   }
-}
-
-final navigatorKey = GlobalKey<NavigatorState>();
-final messengerKey = GlobalKey<ScaffoldMessengerState>();
-
-void toast(String text, {String? action, VoidCallback? onAction}) {
-  messengerKey.currentState
-    ?..hideCurrentSnackBar()
-    ..showSnackBar(SnackBar(content: Text(text), action: action == null ? null : SnackBarAction(label: action, textColor: K.violetSoft, onPressed: onAction ?? () {})));
-}
-
-/// Watches engine events for the whole app: connection requests, incoming offers from unsaved devices, finished
-/// transfers. It also keeps the screen on while anything is moving, and opens invite links.
-class AppEvents extends StatefulWidget {
-  const AppEvents({super.key, required this.child, this.onInvite});
-  final Widget child;
-
-  /// An invite link was opened: the device with this code was added. The home screen goes to Send.
-  final void Function(String code)? onInvite;
-  @override
-  State<AppEvents> createState() => _AppEventsState();
-}
-
-class _AppEventsState extends State<AppEvents> {
-  final _subs = <StreamSubscription<Object?>>[];
-  bool _awake = false;
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (_subs.isNotEmpty) return;
-    final engine = AppScope.engineOf(context);
-    _subs.add(engine.events.listen(_onEvent));
-    _subs.add(engine.changes.listen((_) => _keepAwake(engine)));
-    if (!io.isWebBuild) {
-      final links = AppLinks();
-      links.getInitialLink().then((u) => u == null ? null : _openLink(u));
-      _subs.add(links.uriLinkStream.listen(_openLink));
-    }
-  }
-
-  void _openLink(Uri uri) {
-    final text = uri.toString();
-    final code = normalizeCode(text);
-    if (code == null) return;
-    final engine = AppScope.engineOf(context);
-    if (code == engine.me.code) return;
-    try {
-      final d = engine.addDevice(code, key: keyOf(text));
-      toast('Connecting to ${d.name == 'New device' ? formatCode(code) : d.name}');
-      widget.onInvite?.call(code);
-    } on ArgumentError catch (e) {
-      toast('${e.message}');
-    }
-  }
-
-  void _keepAwake(Engine engine) {
-    final busy = engine.transfers.values.any((t) => t.status == Status.active || t.status == Status.offered);
-    if (busy == _awake || io.isWebBuild) return;
-    _awake = busy;
-    unawaited(busy ? WakelockPlus.enable() : WakelockPlus.disable());
-  }
-
-  Future<void> _onEvent(EngineEvent e) async {
-    final engine = AppScope.engineOf(context);
-    final nav = navigatorKey.currentContext;
-    switch (e.type) {
-      case 'pair':
-        final d = e.device!;
-        if (nav == null) return;
-        final ok = await showDialog<bool>(
-          context: nav,
-          builder: (c) => _Ask(
-            title: '${d.name} wants to connect',
-            body: 'Connect only if this is your device or someone you trust. Connected devices can send you files.',
-            yes: 'Connect',
-            no: 'Ignore',
-          ),
-        );
-        if (ok == true) engine.addDevice(d.code);
-      case 'request':
-        final t = e.transfer!;
-        if (nav == null) return;
-        final what = t.kind == Kind.text
-            ? 'a message'
-            : '${t.files.length == 1 ? t.files.first.name : '${t.files.length} files'} (${formatBytes(t.total)})';
-        final ok = await showDialog<bool>(
-          context: nav,
-          builder: (c) => _Ask(title: '${t.peerName} wants to send you $what', body: 'Accept to save it on this device.', yes: 'Accept', no: 'Decline'),
-        );
-        engine.respond(t.id, ok == true);
-      case 'received':
-        final t = e.transfer!;
-        if (t.kind == Kind.text) {
-          toast('Message from ${t.peerName}');
-        } else {
-          final first = t.files.isNotEmpty ? t.files.first.saved : null;
-          toast(
-            'Saved ${t.files.length == 1 ? t.files.first.name : '${t.files.length} files'} from ${t.peerName}',
-            action: first != null && !io.isWebBuild ? 'Open' : null,
-            onAction: first == null ? null : () => io.openReceived(first),
-          );
-        }
-      case 'sent':
-        toast('Sent to ${e.transfer!.peerName}');
-      case 'failed':
-        toast(e.transfer?.error ?? 'The transfer failed');
-    }
-  }
-
-  @override
-  void dispose() {
-    for (final s in _subs) {
-      s.cancel();
-    }
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => widget.child;
-}
-
-class _Ask extends StatelessWidget {
-  const _Ask({required this.title, required this.body, required this.yes, required this.no});
-  final String title, body, yes, no;
-  @override
-  Widget build(BuildContext context) => AlertDialog(
-        title: Text(title, style: geist(20, weight: FontWeight.w600, tracking: -0.4)),
-        content: Text(body, style: geist(15, color: K.muted, height: 1.45)),
-        actionsPadding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
-        actions: [
-          OutlinedButton(onPressed: () => Navigator.pop(context, false), child: Text(no)),
-          FilledButton(autofocus: true, onPressed: () => Navigator.pop(context, true), child: Text(yes)),
-        ],
-      );
 }
