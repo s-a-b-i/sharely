@@ -23,6 +23,6 @@ export function stateOf(d: Device, me?: Me): { state: DeviceState; short: string
   if (d.online) return { state: 'asked', short: 'Waiting for approval', long: `Waiting for approval${asked}` };
   if (d.blocked) return { state: 'blocked', short: 'Network blocked', long: 'Online, but the two networks block a direct connection' };
   if (isAway(d)) return { state: 'away', short: 'In the background', long: 'In the background. It gets files when it is opened again' };
-  if (!d.met) return { state: 'offline', short: 'Offline, not approved', long: `Offline, not approved yet${asked}` };
+  if (!d.met) return { state: 'offline', short: 'Offline', long: `Offline, not approved yet${asked}` };
   return { state: 'offline', short: 'Offline', long: d.lastSeen ? `Offline, seen ${timeAgo(d.lastSeen)}` : 'Offline' };
 }
