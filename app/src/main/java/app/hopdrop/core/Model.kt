@@ -33,7 +33,7 @@ data class Way(val km: Double, val deg: Double) {
     /** So close that a position says nothing about the direction. */
     val here get() = km < 0.15
     val text get() = when {
-        here -> "Right here"
+        here -> "Within 150 m"
         km < 0.95 -> "${Math.round(km * 20) * 50} m away"
         km < 10 -> "%.1f km away".format(Locale.ROOT, km)
         else -> "${Math.round(km)} km away"
@@ -131,6 +131,8 @@ data class UiState(
     val ready: Boolean = false,
 ) {
     val paired get() = devices.filter { it.paired }
+    /** Shares its place while this phone does not. */
+    val wantsPlace get() = if (settings.location) null else devices.firstOrNull { it.linked && it.place != null }
     val asking get() = devices.filter { !it.paired && it.online && it.pairedBack }
     val requests get() = transfers.filter { it.state == TState.Requested }
     val moving get() = transfers.any { it.state == TState.Active || it.state == TState.Offered }

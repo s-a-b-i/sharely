@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.location.Location
 import android.location.LocationManager
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
@@ -45,6 +46,8 @@ fun KeepPlace(on: Boolean, engine: Engine) {
     val owner = LocalLifecycleOwner.current
     LaunchedEffect(on, owner) {
         if (on) owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            val m = context.getSystemService<LocationManager>()
+            if (m != null && !LocationManagerCompat.isLocationEnabled(m)) Toast.makeText(context, "Turn on Location in this phone's settings to see distances", Toast.LENGTH_LONG).show()
             while (true) {
                 val at = if (context.mayLocate()) context.locate() else null
                 if (at != null) engine.setPlace(Place(at.latitude, at.longitude))

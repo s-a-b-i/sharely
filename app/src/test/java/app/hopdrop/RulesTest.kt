@@ -33,7 +33,7 @@ class RulesTest {
         val w = app.hopdrop.core.Place(52.52, 13.405).to(app.hopdrop.core.Place(48.137, 11.575))
         assertEquals(504.0, w.km, 2.0)
         assertEquals(195.6, w.deg, 2.0)
-        assertEquals("Right here", app.hopdrop.core.Place(52.52, 13.405).to(app.hopdrop.core.Place(52.5205, 13.405)).text)
+        assertEquals("Within 150 m", app.hopdrop.core.Place(52.52, 13.405).to(app.hopdrop.core.Place(52.5205, 13.405)).text)
     }
 
     @Test fun names() {

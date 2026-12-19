@@ -72,6 +72,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -169,7 +170,7 @@ fun Main(app: App) {
                         onSend = ::send,
                         onCentre = { if (state.moving) screen = Screen.Files else connecting = true },
                         onQr = { connecting = true },
-                        onLocate = locate,
+                        onLocate = { if (state.settings.location) engine.update { it.copy(location = false) } else locate() },
                         onDropShared = {
                             shared?.sources?.forEach { it.release() }
                             app.shared.value = null
@@ -236,7 +237,13 @@ private fun Home(state: UiState, shared: Shared?, codes: List<String>, onStar: (
             }
             // Only worth saying when it is not so.
             if (state.me.status != Status.Online) Text(text, style = Type.Small, color = color)
-            else if (!state.settings.location && linked > 0) LinkText("Show distances", onClick = onLocate)
+            else Row(
+                Modifier.raised(C.surface, C.edge, 18.dp, 3.dp, role = Role.Button, onClick = onLocate).padding(start = 10.dp, end = 13.dp, top = 7.dp, bottom = 7.dp),
+                horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Icons.Place, null, Modifier.size(15.dp), C.accent)
+                Text(if (state.settings.location) "Hide distances" else "Show distances", style = Type.Small.copy(fontWeight = FontWeight.Bold), color = C.accent)
+            }
         }
         CityMap(all.take(MAX_STARS), chosen = codes,
             progress = if (running.isEmpty()) null else running.sumOf { it.done }.toFloat() / running.sumOf { it.total }.coerceAtLeast(1), Modifier.weight(1f), onStar, onCentre)
@@ -259,6 +266,7 @@ private fun Home(state: UiState, shared: Shared?, codes: List<String>, onStar: (
                 state.me.error ?: when {
                     active != null -> active.title + Format.eta(active.total - active.done, active.speed).let { if (it.isEmpty()) "" else ", $it" }
                     chosen.size > 1 -> chosen.joinToString { it.label }
+                    chosen.size == 1 && chosen[0].linked && state.me.place != null -> chosen[0].place?.let { "${state.me.place.to(it).text}" } ?: "It has not shared its location yet"
                     chosen.isNotEmpty() && all.count { !it.nearby } == 1 -> "Photos, videos, files or a link"
                     linked > 0 -> "Tap one or more devices" + if (more > 0) ", $more more under the + button" else if (all.any { it.nearby }) ". Dashed ones are nearby: tap to connect." else ""
                     asked != null -> "Tap Accept on it, and you are connected"
@@ -417,7 +425,23 @@ private fun Requests(state: UiState, engine: Engine) {
         deviceIcon(d.platform), "${d.label} wants to connect",
         "${d.platform}. Accept it only if it is yours or someone you know: its files then arrive without asking.",
         "Decline", "Accept", { engine.removeDevice(d.code) }, { engine.addDevice(d.code) }, { later = later + d.code },
-    )
+    ) else {
+        // A connected device shows how far away it is: offer to do the same, once. Both have to, or neither sees it.
+        val context = LocalContext.current
+        val prefs = remember { context.getSharedPreferences("ui", Context.MODE_PRIVATE) }
+        var no by remember { mutableStateOf(prefs.getBoolean("place-no", false)) }
+        val share = rememberLocationSwitch(engine) { Toast.makeText(context, "Allow your location in the app's settings to see distances", Toast.LENGTH_LONG).show() }
+        fun never() {
+            prefs.edit().putBoolean("place-no", true).apply()
+            no = true
+        }
+        val p = state.wantsPlace
+        if (p != null && !no) Ask(
+            Icons.Place, "${p.label} wants to see how far away you are",
+            "Your connected devices then see your distance, and you see theirs. It never goes to a server.",
+            "Not now", "Share", ::never, { never(); share() }, ::never,
+        )
+    }
 }
 
 @Composable
