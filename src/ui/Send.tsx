@@ -1,4 +1,5 @@
 import { Check, File as FileIcon, FilePlus2, FolderUp, Link2, Loader2, Plus, Send as SendIcon, X } from 'lucide-react';
+import { motion } from 'motion/react';
 import { useEffect, useRef, useState } from 'react';
 import type { OutItem } from '../core/engine';
 import { formatBytes, formatEta, formatSpeed } from '../core/format';
@@ -133,7 +134,7 @@ function Outgoing({ t, files }: { t: Transfer; files?: OutItem[] }) {
   );
 }
 
-export function SendPanel({ state, initialTo, initialFiles, className = '', scroll = false }: { state: EngineState; initialTo?: string; initialFiles?: OutItem[]; className?: string; scroll?: boolean }) {
+export function SendPanel({ state, initialTo, initialFiles, className = '', scroll = false, onAddDevice }: { state: EngineState; initialTo?: string; initialFiles?: OutItem[]; className?: string; scroll?: boolean; onAddDevice?: () => void }) {
   const client = useClient();
   const targets = state.devices.filter((d) => d.paired || d.online);
   const [to, setTo] = useState<string>(initialTo ?? '');
@@ -208,31 +209,68 @@ export function SendPanel({ state, initialTo, initialFiles, className = '', scro
 
   const devicePicker =
     targets.length > 0 ? (
-      <div role="radiogroup" aria-label="Send to" className="flex flex-wrap gap-2">
-        {targets.map((d) => {
-          const on = d.code === target?.code;
-          return (
-            <button
-              key={d.code}
-              type="button"
-              role="radio"
-              aria-checked={on}
-              onClick={() => setTo(d.code)}
-              className={`flex h-11 items-center gap-2 rounded-[12px] border px-3.5 text-sm font-semibold transition active:translate-y-[3px] active:shadow-none ${FOCUS} ${on ? 'border-[var(--primary-edge)] bg-primary text-white shadow-[0_3px_0_var(--primary-edge),0_6px_14px_rgb(17_24_39/0.12)]' : 'border-line-strong bg-surface text-fg shadow-[0_3px_0_var(--border-strong),0_6px_14px_rgb(17_24_39/0.06)] hover:bg-alt'}`}
-            >
-              <DeviceIcon platform={d.platform} size={16} />
-              <span>{deviceLabel(d)}</span>
-              <span className={`inline-flex items-center gap-1 text-xs font-semibold ${on ? 'text-white/85' : d.online ? 'text-emerald-600 dark:text-emerald-400' : 'text-muted'}`}>
-                {d.online ? 'Online' : 'Offline'}
-              </span>
-            </button>
-          );
-        })}
+      <div className="flex flex-wrap items-center gap-2">
+        <div role="radiogroup" aria-label="Send to" className="contents">
+          {targets.map((d) => {
+            const on = d.code === target?.code;
+            return (
+              <button
+                key={d.code}
+                type="button"
+                role="radio"
+                aria-checked={on}
+                onClick={() => setTo(d.code)}
+                className={`relative flex h-10 items-center gap-2 rounded-[10px] px-3.5 text-sm font-medium transition-[background-color,border-color,transform] duration-150 active:scale-[0.97] ${FOCUS} ${on ? 'border border-transparent text-white' : 'border border-line bg-surface text-fg hover:border-line-strong hover:bg-alt'}`}
+              >
+                {on && <motion.span layoutId="send-to" className="absolute inset-0 rounded-[10px] bg-primary" transition={{ type: 'spring', stiffness: 520, damping: 40 }} aria-hidden="true" />}
+                <span className="relative"><DeviceIcon platform={d.platform} size={16} /></span>
+                <span className="relative">{deviceLabel(d)}</span>
+                <span className={`relative h-2 w-2 rounded-full ${d.online ? 'bg-emerald-400' : on ? 'bg-white/50' : 'bg-line-strong'}`} title={d.online ? 'Online' : 'Offline'} aria-label={d.online ? 'Online' : 'Offline'} />
+              </button>
+            );
+          })}
+        </div>
+        {onAddDevice && (
+          <button type="button" onClick={onAddDevice} aria-label="Add a device" className={`grid h-10 w-10 place-items-center rounded-[10px] border border-dashed border-line-strong text-muted transition-colors hover:border-primary hover:text-primary ${FOCUS}`}>
+            <Plus size={16} strokeWidth={2} />
+          </button>
+        )}
       </div>
     ) : undefined;
 
+  const footer = (
+    <>
+    <form
+      className="flex items-stretch gap-3"
+      onSubmit={(e) => {
+        e.preventDefault();
+        void sendText();
+      }}
+    >
+      <label className="field flex min-h-[48px] flex-1 items-center gap-2.5 !px-4">
+        <Link2 size={18} strokeWidth={2} className="shrink-0 text-muted" aria-hidden="true" />
+        <textarea
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) void sendText();
+        }}
+        rows={1}
+        placeholder="Paste a link or text"
+        aria-label="Text or link to send"
+        className="max-h-40 min-h-[24px] flex-1 resize-none bg-transparent py-3 text-base text-fg outline-none placeholder:text-muted"
+      />
+      </label>
+      <button type="submit" disabled={!target || !text.trim()} className={`btn btn-primary !h-auto min-h-[48px] ${FOCUS}`}>
+        <SendIcon size={16} strokeWidth={2} /> Send
+      </button>
+    </form>
+    {note && <Hint className="mt-2 text-xs">{note}</Hint>}
+    </>
+  );
+
   return (
-    <Panel title="Send" subtitle="Files, folders or a link" action={devicePicker} className={className} scroll={scroll}>
+    <Panel title="Send" subtitle="Files, folders or a link" action={devicePicker} className={className} scroll={scroll} footer={footer}>
       <div
         onDragOver={(e) => {
           e.preventDefault();
@@ -249,7 +287,7 @@ export function SendPanel({ state, initialTo, initialFiles, className = '', scro
             if (t) setText(t);
           }
         }}
-        className={`rounded-2xl border-2 border-dashed transition ${over ? 'border-primary bg-primary-soft' : 'border-line-strong bg-alt'} ${staged.length ? 'p-4 sm:p-5' : 'flex min-h-[300px] flex-1 flex-col items-center justify-center px-5 py-10 text-center'}`}
+        className={`rounded-2xl border-[1.5px] border-dashed transition-[background-color,border-color] duration-200 ${over ? 'border-primary bg-primary-soft' : 'border-line-strong bg-alt/70'} ${staged.length ? 'p-4 sm:p-5' : 'flex min-h-[300px] flex-1 flex-col items-center justify-center px-5 py-10 text-center'}`}
       >
         {picking && !staged.length ? (
           <div className="flex flex-col items-center" role="status">
@@ -304,7 +342,10 @@ export function SendPanel({ state, initialTo, initialFiles, className = '', scro
           </>
         ) : (
           <>
-            <div className="text-[1.35rem] font-extrabold tracking-[-0.025em] text-fg">{IOS ? 'Choose photos, videos or any file' : 'Drop files or folders here'}</div>
+            <motion.div animate={over ? { y: -4, scale: 1.06 } : { y: 0, scale: 1 }} transition={{ type: 'spring', stiffness: 400, damping: 24 }} className="mb-5 grid h-14 w-14 place-items-center rounded-2xl bg-surface text-primary shadow-[var(--shadow)]">
+              <FilePlus2 size={24} strokeWidth={1.8} />
+            </motion.div>
+            <div className="text-xl font-semibold tracking-[-0.025em] text-fg">{IOS ? 'Choose photos, videos or any file' : 'Drop files or folders here'}</div>
             <Hint className="mt-1.5">Any type and any size. Files go straight to the other device.</Hint>
             <div className="mt-6 flex flex-wrap justify-center gap-3">
               <Button tone="violet" onClick={() => openPicker(fileRef.current)} disabled={!target} className="!h-11 !px-5 !text-[0.95rem]">
@@ -363,32 +404,6 @@ export function SendPanel({ state, initialTo, initialFiles, className = '', scro
         </div>
       )}
 
-      <form
-        className="mt-auto flex items-stretch gap-3 pt-5"
-        onSubmit={(e) => {
-          e.preventDefault();
-          void sendText();
-        }}
-      >
-        <label className="field flex min-h-[48px] flex-1 items-center gap-2.5 !px-4">
-          <Link2 size={18} strokeWidth={2} className="shrink-0 text-muted" aria-hidden="true" />
-          <textarea
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) void sendText();
-          }}
-          rows={1}
-          placeholder="Paste a link or text"
-          aria-label="Text or link to send"
-          className="max-h-40 min-h-[24px] flex-1 resize-none bg-transparent py-3 text-base text-fg outline-none placeholder:text-muted"
-        />
-        </label>
-        <button type="submit" disabled={!target || !text.trim()} className={`btn btn-primary !h-auto min-h-[48px] ${FOCUS}`}>
-          <SendIcon size={16} strokeWidth={2} /> Send
-        </button>
-      </form>
-      {note && <Hint className="mt-2 text-xs">{note}</Hint>}
     </Panel>
   );
 }
