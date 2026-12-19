@@ -93,17 +93,37 @@ body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.6 'Plu
   .field:focus, .field:focus-within { outline: none; border-color: var(--primary); box-shadow: 0 2px 0 var(--primary-edge), 0 0 0 3px var(--primary-soft); }
 
   /* A raised card for one item (a device, a recent transfer, this device's code): same edge as the buttons. */
-  .card3d { border-radius: 14px; border: 1px solid var(--border-strong); background: var(--surface);
-    box-shadow: 0 3px 0 var(--border-strong), 0 6px 14px rgb(17 24 39 / 0.06); }
-  [data-theme='dark'] .card3d { box-shadow: 0 3px 0 var(--border-strong), 0 6px 14px rgb(0 0 0 / 0.35); }
+  .card3d { border-radius: 24px; border: 1px solid var(--border-strong); background: var(--surface); box-shadow: 0 5px 0 var(--border-strong); }
+  .card3d .hbtn { border-radius: 999px; }
+  .card3d-tap { transition: transform 0.08s ease, box-shadow 0.08s ease; }
+  .card3d-tap:hover { background: var(--bg-alt); }
+  .card3d-tap:active { transform: translateY(5px); box-shadow: 0 0 0 var(--border-strong); }
 
-  /* The cards under the last one in Recent on a phone (RecentPanel): each lower one is narrower and fainter. */
-  .stack-edges { display: block; width: 100%; padding: 3px 0 0; border: 0; background: none; cursor: pointer; }
-  .stack-edges span { display: block; height: 11px; margin: 0 12px; border: 1px solid var(--border-strong); border-top: 0; border-radius: 0 0 14px 14px; background: var(--surface); box-shadow: 0 2px 0 var(--border-strong); }
-  .stack-edges span + span { margin: 2px 26px 0; height: 9px; opacity: 0.6; }
+  /* The cards under a transfer of several files: each lower one is narrower. */
+  .stack-edges { display: block; width: 100%; margin-top: -14px; padding: 0; border: 0; background: none; cursor: pointer; }
+  .stack-edges span { position: relative; display: block; height: 30px; margin: 0 14px; border: 1px solid var(--border-strong); border-radius: 0 0 22px 22px; background: var(--surface); box-shadow: 0 4px 0 var(--border-strong); }
+  .stack-edges span + span { z-index: -1; margin: -18px 30px 4px; }
+  .stack-edges { position: relative; z-index: 0; }
 
-  /* Lists inside a panel: lines between the rows, no box around each. */
-  .rows > * { padding: 14px 0; } .rows > * + * { border-top: 1px solid var(--border); } .rows > :first-child { padding-top: 0; }
+  /* Cards that come out one after another: an opened stack, the choices of the send sheet. */
+  .fan > * { animation: fan 0.5s cubic-bezier(0.2, 1.4, 0.35, 1) both; }
+  @keyframes fan { from { opacity: 0; transform: translateY(-22px) scale(0.94); } }
+  .sheet .fan > * { animation-name: fan-up; }
+  @keyframes fan-up { from { opacity: 0; transform: translateY(46px) scale(0.94); } }
+
+  /* The + button and what rises from below it on phones and tablets (src/ui/SendSheet.tsx). */
+  .fab { position: fixed; right: 18px; bottom: calc(env(safe-area-inset-bottom) + 22px); z-index: 45; display: grid; place-items: center; width: 64px; height: 64px; border-radius: 50%;
+    border: 0; background: #6c4cf5; color: #fff; box-shadow: 0 5px 0 #4628c7; transition: transform 0.08s ease, box-shadow 0.08s ease; }
+  .fab:active { transform: translateY(5px); box-shadow: 0 0 0 #4628c7; }
+  body:has([data-save-tray]) .fab { display: none; }
+  @media (min-width: 1024px) { .fab { display: none; } }
+  /* Reaches below the screen, so the bounce on the way in never shows a gap. */
+  .sheet { position: fixed; inset: auto 0 -40px; width: 100%; max-width: 560px; max-height: calc(100dvh - 20px); margin: 0 auto; padding: 0; overflow-y: auto; border: 1px solid var(--border-strong); border-radius: 34px 34px 0 0;
+    background: var(--bg-alt); color: var(--text); box-shadow: inset 0 5px 0 var(--surface); animation: sheet-in 0.5s cubic-bezier(0.2, 1.2, 0.35, 1) both; }
+  [data-theme='dark'] .sheet { background: var(--bg); }
+  .sheet-body { padding: 26px 20px calc(env(safe-area-inset-bottom) + 68px); }
+  .sheet::backdrop { background: rgb(0 0 0 / 0.5); animation: stage-in 0.25s ease-out both; }
+  @keyframes sheet-in { from { transform: translateY(100%); } }
 
   /* A main area of the app page. */
   .panel { border-radius: 18px; border: 1px solid var(--border); background: var(--surface); box-shadow: var(--shadow); }
@@ -124,16 +144,22 @@ body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.6 'Plu
   .thr svg { overflow: visible; }
   .thr-line, .thr-tip { stroke: var(--primary); }
   .thr-paper { fill: #fff; stroke: var(--primary); stroke-width: 2.5; }
-  .thr-dev { display: grid; place-items: center; border-radius: 50%; background: var(--surface); color: var(--text); box-shadow: inset 0 0 0 2px var(--border-strong); will-change: transform; }
-  .thr-me { background: var(--primary); color: #fff; box-shadow: none; }
-  .thr-mark { display: grid; place-items: center; border-radius: 50%; background: #16a35a; color: #fff; }
+  .thr-dev { display: grid; place-items: center; border-radius: 50%; background: #fff; color: #18181b; box-shadow: 0 0.42em 0 #c9c9d2; border: 2px solid #c9c9d2; font-size: 14px; will-change: transform; }
+  .thr-me { background: #6c4cf5; color: #fff; border-color: #fff; box-shadow: 0 0.42em 0 #4628c7; }
+  .thr-mark { display: grid; place-items: center; border-radius: 50%; background: #16a35a; color: #fff; box-shadow: 0 0.24em 0 #0f7440; }
+  .thr-wash { fill: #6c4cf5; }
+  .thr-bit0 { fill: #16a35a; } .thr-bit1 { fill: var(--primary); } .thr-bit2 { fill: #f5b83d; }
+  .stage .thr-dev { border-width: 3px; font-size: 20px; } .stage .thr-mark { background: #fff; color: #6c4cf5; box-shadow: 0 5px 0 #4628c7; }
+  .stage .thr-bit0 { fill: #fff; } .stage .thr-bit1 { fill: #b9a9ff; } .stage .thr-bit2 { fill: #ffd166; }
+  .thr-lit .thr-line { stroke: #fff; } .thr-lit .thr-ring { border-color: #fff; }
   .thr-ring { border-radius: 50%; border: 2px solid var(--primary); opacity: 0; }
-  .thr-off .thr-line { stroke: #77777f; } .thr-off .thr-mark { background: #77777f; } .thr-off .thr-dev:not(.thr-me) { opacity: 0.5; }
+  .thr-off .thr-line { stroke: #77777f; } .thr-off .thr-mark { background: #77777f; box-shadow: none; } .thr-off .thr-dev:not(.thr-me) { opacity: 0.5; }
 
   .stage { position: fixed; inset: 0; z-index: 70; display: flex; flex-direction: column; align-items: center; justify-content: center; overflow: hidden; pointer-events: none; background: var(--bg); color: var(--text);
     animation: stage-in 0.45s ease-out both, stage-out 0.45s ease-in 3.5s forwards; }
-  .stage-text { position: relative; margin-top: 92px; text-align: center; animation: stage-text 0.8s cubic-bezier(0.16, 1, 0.3, 1) 1.85s both; }
+  .stage-text { position: relative; margin-top: 92px; text-align: center; z-index: 1; animation: stage-text 0.8s cubic-bezier(0.16, 1, 0.3, 1) 2s both; }
   .stage-title { font-size: 34px; font-weight: 800; letter-spacing: -0.035em; line-height: 1.1; }
+  .stage .stage-text { color: #fff; } .stage .stage-name { color: rgb(255 255 255 / 0.85); }
   .stage-name { margin-top: 8px; max-width: 86vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 18px; font-weight: 600; color: var(--muted); }
   .stage-detail { margin-top: 4px; max-width: 70vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 16px; opacity: 0.65; }
   .cel-card { pointer-events: none; animation: cel-in 0.7s cubic-bezier(0.16, 1, 0.3, 1) both, cel-out 0.45s ease-in 3.5s forwards; }
@@ -149,7 +175,7 @@ body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.6 'Plu
 
   /* Reconnected / disconnected (src/ui/Connection.tsx): a dark island at the top, the same in light and dark. */
   .isl { display: flex; align-items: center; gap: 88px; width: max-content; max-width: calc(100vw - 24px); padding: 12px 24px 12px 88px; overflow: hidden;
-    border-radius: 999px; background: #18181b; color: #fff; --surface: #2c2c31; --text: #fff; --border-strong: transparent; border: 1px solid rgb(255 255 255 / 0.12); box-shadow: 0 10px 26px rgb(0 0 0 / 0.22); transform-origin: 50% 0; }
+    border-radius: 999px; background: #18181b; color: #fff; --surface: #2c2c31; --text: #fff; --border-strong: transparent; --primary: #a594ff; border: 1px solid rgb(255 255 255 / 0.12); box-shadow: 0 10px 26px rgb(0 0 0 / 0.22); transform-origin: 50% 0; }
   .isl-on { animation: isl-open 0.75s cubic-bezier(0.16, 1.2, 0.3, 1) both, isl-close 0.4s cubic-bezier(0.6, 0, 0.8, 0.3) 3.2s forwards; }
   .isl-off { animation: isl-open 0.75s cubic-bezier(0.16, 1.2, 0.3, 1) both, isl-close 0.4s cubic-bezier(0.6, 0, 0.8, 0.3) 2.3s forwards; }
   .isl-text { min-width: 0; line-height: 1.25; }
@@ -166,4 +192,4 @@ body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.6 'Plu
 }
 
 @media (prefers-reduced-motion: reduce) { .hop-mark, .hop-shadow { animation: none !important; }
-  .stage, .stage *, .cel-card, .isl { animation: none !important; } * { transition: none !important; scroll-behavior: auto !important; } }
+  .stage, .stage *, .cel-card, .isl, .fan > *, .sheet { animation: none !important; } * { transition: none !important; scroll-behavior: auto !important; } }

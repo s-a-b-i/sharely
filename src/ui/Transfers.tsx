@@ -1,11 +1,11 @@
-import { ArrowDown, ArrowUp, Check, Download, ExternalLink, FileText, FolderOpen, Link2, RotateCcw, Trash2, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, Download, ExternalLink, FolderOpen, RotateCcw, Trash2, X } from 'lucide-react';
 import { useState } from 'react';
-import { formatBytes, formatEta, formatSpeed, isUrl, timeAgo } from '../core/format';
+import { formatBytes, formatSpeed, isUrl, timeAgo } from '../core/format';
 import type { EngineState, Transfer } from '../core/types';
 import { useClient, useEngineState } from './client';
 import { useDialog } from './Dialog';
 import { CopyButton } from './bits';
-import { Button, Hint, IconButton, Panel, ProgressBar, Status, TextButton } from './components';
+import { Button, FOCUS, Hint, IconButton, Panel, ProgressBar, TextButton } from './components';
 
 const ACTIVE = new Set(['queued', 'offered', 'active', 'paused']);
 export const isActive = (t: Transfer) => ACTIVE.has(t.status);
@@ -19,187 +19,6 @@ export function transferTitle(t: Transfer) {
   const folder = first?.dir.split('/')[0];
   const sameFolder = folder && t.files.every((f) => f.dir.split('/')[0] === folder);
   return sameFolder ? `${folder} (${n} files)` : `${n} files`;
-}
-
-function statusLine(t: Transfer): { text: string; tone: 'ok' | 'bad' | 'muted' } {
-  const who = t.direction === 'in' ? `from ${t.peerName}` : `to ${t.peerName}`;
-  switch (t.status) {
-    case 'queued':
-      return { text: `Waiting for ${t.peerName} to come online`, tone: 'muted' };
-    case 'offered':
-      return { text: t.direction === 'out' ? `Waiting for ${t.peerName} to accept` : 'Starting', tone: 'muted' };
-    case 'requested':
-      return { text: `${t.peerName} wants to send this`, tone: 'muted' };
-    case 'active':
-      return { text: `${t.direction === 'in' ? 'Receiving' : 'Sending'} ${who}`, tone: 'muted' };
-    case 'paused':
-      return { text: 'Paused until the connection is back', tone: 'muted' };
-    case 'done':
-      return { text: `${t.direction === 'in' ? 'Received' : 'Sent'} ${who} ${timeAgo(t.finishedAt ?? t.createdAt)}`, tone: 'muted' };
-    case 'declined':
-      return { text: t.error || 'Declined', tone: 'bad' };
-    case 'cancelled':
-      return { text: t.error || 'Cancelled', tone: 'bad' };
-    case 'failed':
-      return { text: t.error || 'Failed', tone: 'bad' };
-  }
-}
-
-function KindIcon({ t }: { t: Transfer }) {
-  const icon =
-    t.kind === 'text' ? (
-      isUrl(t.text ?? '') ? <Link2 size={17} strokeWidth={1.8} /> : <FileText size={17} strokeWidth={1.8} />
-    ) : t.direction === 'in' ? (
-      <ArrowDown size={17} strokeWidth={1.8} />
-    ) : (
-      <ArrowUp size={17} strokeWidth={1.8} />
-    );
-  return <span className="shrink-0 text-muted">{icon}</span>;
-}
-
-// Activity table columns (wide screens): item, device, status, size, when, actions.
-const COLS = 'md:grid md:grid-cols-[minmax(0,2.4fr)_minmax(0,1.3fr)_minmax(0,1.7fr)_88px_112px_124px] md:items-center md:gap-4';
-
-function when(t: Transfer) {
-  return timeAgo(t.finishedAt ?? t.createdAt);
-}
-
-function shortStatus(t: Transfer): { text: string; tone: 'ok' | 'bad' | 'muted' } {
-  switch (t.status) {
-    case 'done':
-      return { text: t.direction === 'in' ? 'Received' : 'Sent', tone: 'ok' };
-    case 'active':
-      return { text: `${t.direction === 'in' ? 'Receiving' : 'Sending'} ${t.total ? Math.floor((t.done / t.total) * 100) : 0}%`, tone: 'muted' };
-    case 'queued':
-      return { text: 'Waiting for the device', tone: 'muted' };
-    case 'offered':
-      return { text: t.direction === 'out' ? 'Waiting to be accepted' : 'Starting', tone: 'muted' };
-    case 'paused':
-      return { text: 'Paused', tone: 'muted' };
-    case 'requested':
-      return { text: 'Asks to send', tone: 'muted' };
-    default:
-      return statusLine(t);
-  }
-}
-
-/** One transfer as a row of the activity table. */
-function ActivityRow({ t }: { t: Transfer }) {
-  const client = useClient();
-  const [open, setOpen] = useState(false);
-  const active = isActive(t);
-  const n = count(t);
-  const failed = t.status === 'failed' || t.status === 'cancelled' || t.status === 'declined';
-  const st = shortStatus(t);
-  const link = t.kind === 'text' && isUrl(t.text ?? '');
-  return (
-    <li className="py-4 first:pt-0 last:pb-0 md:py-3.5">
-      <div className={`flex flex-wrap items-center gap-x-4 gap-y-2 ${COLS}`}>
-        {/* Item */}
-        <div className="flex min-w-0 flex-1 basis-full items-center gap-3 md:basis-auto">
-          <KindIcon t={t} />
-          <div className="min-w-0">
-            <div className="truncate text-base font-bold text-fg" title={transferTitle(t)}>
-              {transferTitle(t)}
-            </div>
-            <div className="truncate text-[13.5px] text-muted">{t.kind === 'text' ? (link ? 'Link' : 'Text') : n > 1 ? `${n} files` : t.files[0]?.mime || 'File'}</div>
-          </div>
-        </div>
-        {/* Device */}
-        <div className="min-w-0 text-[15px] text-fg md:truncate">
-          <span className="text-muted md:hidden">{t.direction === 'in' ? 'From ' : 'To '}</span>
-          <span className="hidden text-muted md:inline">{t.direction === 'in' ? 'From ' : 'To '}</span>
-          <span className="font-semibold">{t.peerName}</span>
-        </div>
-        {/* Status */}
-        <div className="min-w-0 md:block">
-          <Status tone={failed ? 'bad' : st.tone}>
-            <span className="truncate">{failed ? t.error || st.text : st.text}</span>
-          </Status>
-          {(t.status === 'active' || t.status === 'paused') && t.kind === 'files' && (
-            <div className="mt-1.5 w-40 md:w-full">
-              <ProgressBar value={t.total ? t.done / t.total : 0} tone={t.status === 'paused' ? 'muted' : 'violet'} />
-              {t.status === 'active' && t.speed > 0 && <div className="mt-1 text-xs text-muted">{formatSpeed(t.speed)}, {formatEta(t.total - t.done, t.speed) || 'almost done'}</div>}
-            </div>
-          )}
-          {(t.status === 'offered' || t.status === 'queued') && <ProgressBar className="mt-1.5 w-40 md:w-full" value={-1} tone="muted" />}
-        </div>
-        {/* Size */}
-        <div className="text-[15px] tabular-nums text-muted">{t.kind === 'files' ? formatBytes(t.total) : ''}</div>
-        {/* When */}
-        <div className="text-[15px] text-muted">{when(t)}</div>
-        {/* Actions */}
-        <div className="ml-auto flex items-center justify-end gap-2 md:ml-0">
-          {t.kind === 'files' && n > 1 && (
-            <TextButton onClick={() => setOpen((o) => !o)}>{open ? 'Hide' : 'Files'}</TextButton>
-          )}
-          {t.kind === 'text' && t.status === 'done' && (
-            <>
-              <CopyButton text={t.text ?? ''} />
-              {link && (
-                <IconButton label="Open link" onClick={() => window.open(t.text, '_blank', 'noopener')}>
-                  <ExternalLink size={16} strokeWidth={2} />
-                </IconButton>
-              )}
-            </>
-          )}
-          {t.kind === 'files' && t.direction === 'in' && t.status === 'done' &&
-            (client.kind === 'extension' ? (
-              <IconButton label="Show in folder" onClick={() => client.openFile(t, 0, true)}>
-                <FolderOpen size={16} strokeWidth={2} />
-              </IconButton>
-            ) : (
-              <IconButton label={n > 1 ? 'Save all' : 'Save'} tone="violet" onClick={() => client.saveAll?.(t)}>
-                <Download size={16} strokeWidth={2} />
-              </IconButton>
-            ))}
-          {active && (
-            <IconButton label="Cancel" onClick={() => void client.call('cancel', t.id)}>
-              <X size={16} strokeWidth={2} />
-            </IconButton>
-          )}
-          {!active && t.direction === 'out' && failed && (
-            <IconButton label="Try again" onClick={() => void client.call('retry', t.id)}>
-              <RotateCcw size={16} strokeWidth={2} />
-            </IconButton>
-          )}
-          {!active && (
-            <button
-              type="button"
-              aria-label="Remove from list"
-              title="Remove from list"
-              className="grid h-9 w-9 place-items-center rounded-lg text-muted hover:bg-alt hover:text-fg"
-              onClick={() => void client.call('removeTransfer', t.id)}
-            >
-              <Trash2 size={16} strokeWidth={1.8} />
-            </button>
-          )}
-        </div>
-      </div>
-      {t.kind === 'text' && t.status === 'done' && !link && (t.text ?? '').length > 80 && (
-        <p className="mt-3 line-clamp-4 whitespace-pre-wrap break-words rounded-lg bg-alt p-3 text-[15px] text-fg md:ml-8">{t.text}</p>
-      )}
-      {open && (
-        <ul className="mt-3 max-h-56 divide-y divide-line overflow-auto rounded-xl border border-line px-4 md:ml-8">
-          {t.files.map((f, i) => (
-            <li key={i} className="flex items-center justify-between gap-3 py-2.5 text-[15px]">
-              <span className="min-w-0 truncate text-fg">
-                {f.dir ? `${f.dir}/` : ''}
-                {f.name}
-              </span>
-              <span className="flex shrink-0 items-center gap-3 tabular-nums text-muted">
-                {formatBytes(f.size)}
-                {t.direction === 'in' && t.status === 'done' && client.kind === 'web' && (
-                  <TextButton onClick={() => client.openFile(t, i, false)}>Save</TextButton>
-                )}
-              </span>
-            </li>
-          ))}
-          {n > t.files.length && <li className="py-2.5 text-sm text-muted">and {n - t.files.length} more</li>}
-        </ul>
-      )}
-    </li>
-  );
 }
 
 /** Things another device wants to send: shown first, with Accept and Decline. */
@@ -241,14 +60,31 @@ export function Requests({ state }: { state: EngineState }) {
   );
 }
 
-/** A transfer in two lines, with progress while it moves and the one action that matters. Used by Recent and the popup. */
-export function MiniTransfer({ t, card = false }: { t: Transfer; card?: boolean }) {
+/** Which way it went: green and down for what arrived, violet and up for what was sent. */
+function Way({ t, small = false }: { t: Transfer; small?: boolean }) {
+  const into = t.direction === 'in';
+  const Icon = into ? ArrowDown : ArrowUp;
+  return (
+    <span className={`grid shrink-0 place-items-center rounded-full text-white ${small ? 'h-7 w-7' : 'h-11 w-11'} ${into ? 'bg-emerald-600' : 'bg-[#6c4cf5]'}`}>
+      <Icon size={small ? 15 : 21} strokeWidth={2.6} aria-hidden="true" />
+    </span>
+  );
+}
+
+/** How many files of an opened stack are drawn. */
+const FANNED = 60;
+
+/** One transfer as a raised card. Several files at once are one stack of cards that opens. */
+export function MiniTransfer({ t, removable = false }: { t: Transfer; removable?: boolean }) {
   const client = useClient();
+  const [open, setOpen] = useState(false);
   const active = isActive(t);
   const link = t.kind === 'text' && isUrl(t.text ?? '');
   const n = count(t);
-  const icon = t.kind === 'text' ? link ? <Link2 size={16} strokeWidth={1.9} /> : <FileText size={16} strokeWidth={1.9} /> : t.direction === 'in' ? <ArrowDown size={16} strokeWidth={1.9} /> : <ArrowUp size={16} strokeWidth={1.9} />;
-  const who = t.direction === 'in' ? `from ${t.peerName}` : `to ${t.peerName}`;
+  const many = t.kind === 'files' && n > 1;
+  const into = t.direction === 'in';
+  const got = into && t.status === 'done';
+  const failed = t.status === 'failed' || t.status === 'cancelled' || t.status === 'declined';
   const line =
     t.status === 'active'
       ? `${formatBytes(t.done)} of ${formatBytes(t.total)}${t.speed > 0 ? `, ${formatSpeed(t.speed)}` : ''}`
@@ -259,67 +95,105 @@ export function MiniTransfer({ t, card = false }: { t: Transfer; card?: boolean 
           : t.status === 'paused'
             ? 'Paused until the connection is back'
             : t.status === 'done'
-              ? `${t.direction === 'in' ? 'Received' : 'Sent'} ${who} ${timeAgo(t.finishedAt ?? t.createdAt)}`
+              ? `${timeAgo(t.finishedAt ?? t.createdAt)}${t.kind === 'files' ? `, ${formatBytes(t.total)}` : ''}`
               : t.error || 'Not sent';
-  const failed = t.status === 'failed' || t.status === 'cancelled' || t.status === 'declined';
+  const head = (
+    <>
+      <span className="block truncate text-[15px] font-bold text-fg" title={transferTitle(t)}>
+        {transferTitle(t)}
+      </span>
+      <span className={`block truncate text-[13.5px] font-semibold ${into ? 'text-emerald-700 dark:text-emerald-400' : 'text-primary'}`}>
+        {into ? (t.status === 'done' ? 'Received from' : 'From') : t.status === 'done' ? 'Sent to' : 'To'} {t.peerName}
+      </span>
+      <span className={`block truncate text-[13px] ${failed ? 'text-red-600 dark:text-red-400' : 'text-muted'}`}>{line}</span>
+    </>
+  );
   return (
-    <li className={card ? 'card3d p-3' : ''}>
-      <div className="flex items-center gap-3">
-        <span className="shrink-0 text-muted">{icon}</span>
-        <div className="min-w-0 flex-1">
-          <div className="flex min-w-0 items-center gap-1.5">
-            <span className="truncate text-[15px] font-bold text-fg" title={transferTitle(t)}>
-              {transferTitle(t)}
-            </span>
-            {t.status === 'done' && <Check size={15} strokeWidth={2.6} className="shrink-0 text-emerald-500" />}
-          </div>
-          <div className={`truncate text-[13.5px] ${failed ? 'text-red-600 dark:text-red-400' : 'text-muted'}`}>
-            {line}
-            {t.kind === 'files' && t.status === 'done' ? `, ${formatBytes(t.total)}` : ''}
+    <li data-way={t.direction}>
+      <div className="card3d relative z-[1] p-3">
+        <div className="flex items-center gap-3">
+          <Way t={t} />
+          {many ? (
+            <button type="button" aria-expanded={open} onClick={() => setOpen((o) => !o)} className={`min-w-0 flex-1 rounded-lg text-left ${FOCUS}`}>
+              {head}
+            </button>
+          ) : (
+            <div className="min-w-0 flex-1">{head}</div>
+          )}
+          <div className="flex shrink-0 items-center gap-1.5">
+            {active && (
+              <IconButton label="Cancel" onClick={() => void client.call('cancel', t.id)}>
+                <X size={15} strokeWidth={2} />
+              </IconButton>
+            )}
+            {t.kind === 'files' && got &&
+              (client.kind === 'extension' ? (
+                <IconButton label="Show in folder" onClick={() => client.openFile(t, 0, true)}>
+                  <FolderOpen size={15} strokeWidth={2} />
+                </IconButton>
+              ) : (
+                <IconButton label={many ? 'Save all' : 'Save'} tone="violet" onClick={() => client.saveAll?.(t)}>
+                  <Download size={15} strokeWidth={2} />
+                </IconButton>
+              ))}
+            {t.kind === 'text' && t.status === 'done' && (
+              <>
+                <CopyButton text={t.text ?? ''} />
+                {link && (
+                  <IconButton label="Open link" onClick={() => window.open(t.text, '_blank', 'noopener')}>
+                    <ExternalLink size={15} strokeWidth={2} />
+                  </IconButton>
+                )}
+              </>
+            )}
+            {!into && failed && (
+              <IconButton label="Try again" onClick={() => void client.call('retry', t.id)}>
+                <RotateCcw size={15} strokeWidth={2} />
+              </IconButton>
+            )}
+            {removable && !active && (
+              <button
+                type="button"
+                aria-label="Remove from list"
+                title="Remove from list"
+                className={`grid h-9 w-9 place-items-center rounded-full text-muted hover:bg-alt hover:text-fg ${FOCUS}`}
+                onClick={() => void client.call('removeTransfer', t.id)}
+              >
+                <Trash2 size={16} strokeWidth={1.8} />
+              </button>
+            )}
           </div>
         </div>
-        <div className="flex shrink-0 items-center gap-1.5">
-          {active && (
-            <IconButton label="Cancel" className="!h-9 !w-9" onClick={() => void client.call('cancel', t.id)}>
-              <X size={15} strokeWidth={2} />
-            </IconButton>
-          )}
-          {!active && t.kind === 'files' && t.direction === 'in' && t.status === 'done' &&
-            (client.kind === 'extension' ? (
-              <IconButton label="Show in folder" className="!h-9 !w-9" onClick={() => client.openFile(t, 0, true)}>
-                <FolderOpen size={15} strokeWidth={2} />
-              </IconButton>
-            ) : (
-              <IconButton label={n > 1 ? 'Save all' : 'Save'} tone="violet" className="!h-9 !w-9" onClick={() => client.saveAll?.(t)}>
-                <Download size={15} strokeWidth={2} />
-              </IconButton>
-            ))}
-          {!active && t.kind === 'text' && t.status === 'done' && (
-            <>
-              <CopyButton text={t.text ?? ''} className="!h-9 !w-9" />
-              {link && (
-                <IconButton label="Open link" className="!h-9 !w-9" onClick={() => window.open(t.text, '_blank', 'noopener')}>
-                  <ExternalLink size={15} strokeWidth={2} />
+        {(t.status === 'active' || t.status === 'paused') && t.kind === 'files' && (
+          <ProgressBar className="mt-3" value={t.total ? t.done / t.total : 0} tone={t.status === 'paused' ? 'muted' : 'violet'} />
+        )}
+        {(t.status === 'queued' || t.status === 'offered') && <ProgressBar className="mt-3" value={-1} tone="muted" />}
+      </div>
+      {many && !open && (
+        // The cards underneath.
+        <button type="button" tabIndex={-1} aria-hidden="true" className="stack-edges" onClick={() => setOpen(true)}>
+          <span />
+          <span />
+        </button>
+      )}
+      {many && open && (
+        <ul className="fan mt-3 space-y-2.5 pl-4">
+          {t.files.slice(0, FANNED).map((f, i) => (
+            <li key={i} className="card3d flex items-center gap-2.5 p-2" style={{ animationDelay: `${Math.min(i, 10) * 35}ms` }}>
+              <Way t={t} small />
+              <span className="min-w-0 flex-1 truncate text-[14px] font-semibold text-fg" title={f.dir ? `${f.dir}/${f.name}` : f.name}>
+                {f.name}
+              </span>
+              <span className="shrink-0 text-[13px] tabular-nums text-muted">{formatBytes(f.size)}</span>
+              {got && client.kind === 'web' && (
+                <IconButton label={`Save ${f.name}`} onClick={() => client.openFile(t, i, false)}>
+                  <Download size={15} strokeWidth={2} />
                 </IconButton>
               )}
-            </>
-          )}
-          {!active && t.direction === 'out' && failed && (
-            <IconButton label="Try again" className="!h-9 !w-9" onClick={() => void client.call('retry', t.id)}>
-              <RotateCcw size={15} strokeWidth={2} />
-            </IconButton>
-          )}
-        </div>
-      </div>
-      {(t.status === 'active' || t.status === 'paused') && t.kind === 'files' && (
-        <div className="ml-7 mt-2">
-          <ProgressBar value={t.total ? t.done / t.total : 0} tone={t.status === 'paused' ? 'muted' : 'violet'} />
-        </div>
-      )}
-      {(t.status === 'queued' || t.status === 'offered') && (
-        <div className="ml-7 mt-2">
-          <ProgressBar value={-1} tone="muted" />
-        </div>
+            </li>
+          ))}
+          {n > Math.min(t.files.length, FANNED) && <li className="pl-2 text-[13px] text-muted">and {n - Math.min(t.files.length, FANNED)} more files</li>}
+        </ul>
       )}
     </li>
   );
@@ -345,34 +219,25 @@ function useClearAll() {
       });
 }
 
-/** The full activity as a table (shown in the pop-up behind "View all"). Live: it reads the state itself. */
-export function ActivityTable() {
+/** Everything, as cards (shown in the pop-up behind "View all"). Live: it reads the state itself. */
+export function ActivityList() {
   const clearAll = useClearAll();
   const state = useEngineState();
   if (!state) return null;
   const list = state.transfers.filter((t) => t.status !== 'requested');
-  const finished = list.filter((t) => !isActive(t)).length;
   if (!list.length) return <Hint>What you send or receive appears here.</Hint>;
   return (
-    <div>
-      {finished > 0 && (
+    <div className="px-1 pb-2">
+      {list.some((t) => !isActive(t)) && (
         <div className="mb-3 flex justify-end">
           <TextButton className="text-muted" onClick={clearAll}>
             Clear all
           </TextButton>
         </div>
       )}
-      <div className={`mb-1 hidden border-b border-line pb-3 text-[13.5px] font-semibold text-muted ${COLS}`} aria-hidden="true">
-        <div className="pl-8">Item</div>
-        <div>Device</div>
-        <div>Status</div>
-        <div>Size</div>
-        <div>When</div>
-        <div className="text-right">Actions</div>
-      </div>
-      <ul className="divide-y divide-line">
+      <ul className="grid grid-cols-[minmax(0,1fr)] items-start gap-3 lg:grid-cols-[repeat(2,minmax(0,1fr))]">
         {list.slice(0, 200).map((t) => (
-          <ActivityRow key={t.id} t={t} />
+          <MiniTransfer key={t.id} t={t} removable />
         ))}
       </ul>
     </div>
@@ -394,12 +259,12 @@ function Today({ transfers }: { transfers: Transfer[] }) {
   );
 }
 
-/** How many transfers Recent shows on a phone before the rest goes into the stack. */
+/** How many transfers Recent shows on a phone before the rest goes behind "View all". */
 const STACK = 3;
 
 /**
- * Third column: what arrived and went lately; "View all" opens the full table. On a wide screen the column scrolls
- * inside. On a phone a long list would push everything else away, so it shows the newest few as a stack of cards.
+ * Third column: what arrived and went lately; "View all" opens the full list. On a wide screen the column scrolls
+ * inside. On a phone a long list would push everything else away, so it shows the newest few and a button for the rest.
  */
 export function RecentPanel({ state, className = '', scroll = false }: { state: EngineState; className?: string; scroll?: boolean }) {
   const dialog = useDialog();
@@ -410,7 +275,7 @@ export function RecentPanel({ state, className = '', scroll = false }: { state: 
   const stacked = !scroll && list.length > STACK;
   // Transfers that are running always stay visible, then the newest.
   const shown = stacked ? [...list.filter(isActive), ...list.filter((t) => !isActive(t))].slice(0, STACK) : list.slice(0, 40);
-  const viewAll = () => void dialog.show({ title: 'Activity', message: 'Everything sent and received on this device.', body: <ActivityTable />, wide: true });
+  const viewAll = () => void dialog.show({ title: 'Activity', message: 'Everything sent and received on this device.', body: <ActivityList />, wide: true });
   return (
     <Panel
       title="Recent"
@@ -432,18 +297,13 @@ export function RecentPanel({ state, className = '', scroll = false }: { state: 
     >
       {list.length ? (
         <>
-          <ul className={stacked ? 'space-y-3' : 'rows'}>
+          <ul className="space-y-3.5">
             {shown.map((t) => (
-              <MiniTransfer key={t.id} t={t} card={stacked} />
+              <MiniTransfer key={t.id} t={t} />
             ))}
           </ul>
           {stacked && (
             <div data-stack>
-              {/* The edges of the cards underneath. */}
-              <button type="button" tabIndex={-1} aria-hidden="true" className="stack-edges" onClick={viewAll}>
-                <span />
-                <span />
-              </button>
               <Button className="mt-4 w-full" onClick={viewAll}>
                 View all {list.length}
               </Button>

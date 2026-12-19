@@ -127,9 +127,9 @@ export function NearbyList({ state, compact = false }: { state: EngineState; com
       <div className="mb-1 text-[15px] font-bold text-fg">
         Nearby on your network
       </div>
-      <ul className="divide-y divide-line">
+      <ul className="mt-2 space-y-3">
         {state.nearby.map((d) => (
-          <li key={d.code} className="flex items-center gap-3 py-2.5">
+          <li key={d.code} className="card3d flex items-center gap-3 py-3 pl-4 pr-3">
             <span className="shrink-0 text-muted">
               <DeviceIcon platform={d.platform} size={22} />
             </span>
@@ -150,7 +150,7 @@ export function NearbyList({ state, compact = false }: { state: EngineState; com
           </li>
         ))}
       </ul>
-      <Hint className="mt-1 text-xs">The other device gets a request to accept. Nothing is sent before that.</Hint>
+      <Hint className="mt-3 text-xs">The other device gets a request to accept. Nothing is sent before that.</Hint>
     </div>
   );
 }
@@ -217,7 +217,7 @@ function DeviceRow({ d }: { d: Device }) {
   const client = useClient();
   const dialog = useDialog();
   return (
-    <li className="flex items-center gap-3.5">
+    <li className="card3d flex items-center gap-3.5 py-3 pl-4 pr-3">
       <span className="shrink-0 text-muted">
         <DeviceIcon platform={d.platform} size={22} />
       </span>
@@ -272,7 +272,7 @@ function DeviceListBody({ state }: { state: EngineState }) {
   const paired = state.devices.filter((d) => d.paired);
   return (
     <>
-      <ul className="rows">
+      <ul className="space-y-3.5">
         {paired.map((d) => (
           <DeviceRow key={d.code} d={d} />
         ))}
@@ -323,7 +323,7 @@ function NewCodeButton() {
 /** This device's name, platform, status and code (with copy and QR). */
 function ThisDeviceBody({ state }: { state: EngineState }) {
   return (
-    <div>
+    <div className="card3d p-4">
       <div className="mb-3 flex items-start justify-between gap-2">
         <div className="min-w-0">
           <div className="truncate text-base font-bold text-fg">{state.me.name}</div>
