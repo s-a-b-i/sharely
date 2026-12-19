@@ -803,7 +803,8 @@ class Engine(private val context: Context) {
         val files = JSONArray(t.files.map { JSONObject().put("name", it.name).put("dir", it.dir).put("size", it.size).put("mime", it.mime) })
         send(link, msg("offer", id).put("total", t.total).put("files", files))
         val (first, offset) = answer.await() ?: return
-        o.accepted = null
+        // The connection may have been replaced meanwhile, and the same files offered again on the new one.
+        if (o.accepted === answer) o.accepted = null
         if (transfers[id]?.state?.finished != false || !link.open) return
         if (first !in 0..t.files.size) error("The other device asked for a file that does not exist")
 
