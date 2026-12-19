@@ -1,4 +1,4 @@
-import { Check, Copy, Laptop, Moon, Smartphone, Sun } from 'lucide-react';
+import { Check, Copy, Laptop, Smartphone } from 'lucide-react';
 import { useEffect, useId, useState } from 'react';
 import type { Device, Me } from '../core/types';
 import { IconButton, Status } from './components';
@@ -14,18 +14,18 @@ export function Mark({ size = 30 }: { size?: number }) {
     <svg width={size} height={size} viewBox="0 0 48 48" className="shrink-0" aria-hidden="true">
       <defs>
         <linearGradient id={`f${id}`} x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0" stopColor="#8b6dff" />
-          <stop offset="1" stopColor="#4c2fdc" />
+          <stop offset="0" stopColor="#7b5cf7" />
+          <stop offset="1" stopColor="#6040ee" />
         </linearGradient>
         <linearGradient id={`g${id}`} x1="0" y1="0" x2="0" y2="1">
           <stop offset="0" stopColor="#fff" stopOpacity="0.16" />
           <stop offset="0.5" stopColor="#fff" stopOpacity="0" />
         </linearGradient>
       </defs>
-      <rect x="2" y="2" width="44" height="44" rx="11" fill="#3a1fae" />
+      <rect x="2" y="2" width="44" height="44" rx="11" fill="#4a2bd0" />
       <rect x="2" y="2" width="44" height="41.4" rx="11" fill={`url(#f${id})`} />
       <rect x="2" y="2" width="44" height="41.4" rx="11" fill={`url(#g${id})`} />
-      <g fill="#3a1fae" opacity="0.45" transform="translate(0 1.3)">
+      <g fill="#4a2bd0" opacity="0.45" transform="translate(0 1.3)">
         <path d="M29 8.5 L38.37 23.74 A11 11 0 1 1 19.63 23.74 Z" />
         {dots.map(([x, y, r], i) => (
           <circle key={i} cx={x} cy={y} r={r} />
@@ -35,7 +35,7 @@ export function Mark({ size = 30 }: { size?: number }) {
       {dots.map(([x, y, r], i) => (
         <circle key={i} cx={x} cy={y} r={r} fill="#fff" />
       ))}
-      <path d="M27.45 21.5 H30.55 V27.2 H34.4 L29 34.6 L23.6 27.2 H27.45 Z" fill="#5a3ce4" />
+      <path d="M27.45 21.5 H30.55 V27.2 H34.4 L29 34.6 L23.6 27.2 H27.45 Z" fill="#6c4cf5" />
     </svg>
   );
 }
@@ -138,37 +138,6 @@ export function Qr({ text, size = 160, alt = "QR code with this device's code" }
     <div className="shrink-0 rounded-xl border border-line bg-white p-2" style={{ width: size + 18, height: size + 18 }}>
       {url && <img src={url} alt={alt} width={size} height={size} className="block" />}
     </div>
-  );
-}
-
-// ---------- light / dark ----------
-
-export type Theme = 'light' | 'dark';
-const THEME_KEY = 'hopdrop:theme';
-
-export function currentTheme(): Theme {
-  return document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light';
-}
-
-export function setTheme(t: Theme) {
-  document.documentElement.dataset.theme = t;
-  localStorage.setItem(THEME_KEY, t);
-  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', t === 'dark' ? '#0e0f12' : '#ffffff');
-}
-
-export function ThemeToggle() {
-  const [theme, setT] = useState<Theme>(currentTheme);
-  return (
-    <IconButton
-      label={theme === 'dark' ? 'Use light mode' : 'Use dark mode'}
-      onClick={() => {
-        const next = theme === 'dark' ? 'light' : 'dark';
-        setTheme(next);
-        setT(next);
-      }}
-    >
-      {theme === 'dark' ? <Sun size={17} strokeWidth={2} /> : <Moon size={17} strokeWidth={2} />}
-    </IconButton>
   );
 }
 

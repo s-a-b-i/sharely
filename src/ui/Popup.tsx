@@ -4,7 +4,7 @@ import { formatCode } from '../core/codes';
 import type { Device } from '../core/types';
 import { Celebration } from './Celebration';
 import { ConnectionIsland } from './Connection';
-import { CopyButton, DeviceIcon, deviceLabel, Loader, Logo, StatusChip, ThemeToggle } from './bits';
+import { CopyButton, DeviceIcon, deviceLabel, Loader, Logo, StatusChip } from './bits';
 import { useClient, useEngineState } from './client';
 import { IconButton, Status } from './components';
 import { AddDevice, NearbyList, PairRequests } from './Devices';
@@ -105,7 +105,6 @@ export function Popup() {
         <Logo />
         <div className="ml-auto flex items-center gap-2">
           <StatusChip me={state.me} />
-          <ThemeToggle />
           <IconButton label="Open Hopdrop" onClick={() => client.openApp?.()}>
             <Maximize2 size={16} strokeWidth={2} />
           </IconButton>
