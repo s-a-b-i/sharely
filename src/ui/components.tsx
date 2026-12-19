@@ -1,6 +1,6 @@
 import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode } from 'react';
 
-// Hopdrop UI (website and extension): theme colours come from CSS variables (src/ui/theme.css), so every component works in light and dark.
+// DropKiwi UI (website and extension): theme colours come from CSS variables (src/ui/theme.css), so every component works in light and dark.
 // Buttons and text boxes use the DoItAll-style tactile 3D classes (.btn, .hbtn, .field) defined there.
 export const FOCUS = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary';
 /** Kept for the landing page: pressed state for link-buttons. */

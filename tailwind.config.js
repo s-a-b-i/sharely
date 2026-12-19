@@ -2,7 +2,7 @@
 // Theme colours are CSS variables (light/dark in src/ui/theme.css). color-mix keeps Tailwind's opacity modifiers
 // (bg-page/75, border-fg/80) working with them; without a modifier the alpha is 1.
 const mix = (v) => `color-mix(in srgb, var(${v}) calc(<alpha-value> * 100%), transparent)`;
-// Hopdrop design tokens: Geist type, neutral greys, one violet accent (colours live in src/ui/theme.css).
+// DropKiwi design tokens: Geist type, neutral greys, one violet accent (colours live in src/ui/theme.css).
 export default {
   content: ['./src/**/*.{html,tsx,ts}'],
   // Website dark mode: <html data-theme="dark">. The extension never sets it.
