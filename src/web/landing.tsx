@@ -1,8 +1,9 @@
 import { ArrowRight, Upload } from 'lucide-react';
+import { siAndroid, siApple, siGooglechrome, siGoogletv, siLinux } from 'simple-icons';
 import { motion, useReducedMotion } from 'motion/react';
 import { useState } from 'react';
 import { itemsFromDrop } from '../ui/files';
-import { Logo } from '../ui/bits';
+import { Logo, Mark } from '../ui/bits';
 import { FOCUS } from '../ui/components';
 import { DownloadSection } from './Download';
 import { Features } from './Features';
@@ -11,6 +12,7 @@ import { HowToUse } from './HowToUse';
 import { navigate, setPendingFiles } from './nav';
 
 const EASE = [0.22, 1, 0.36, 1] as const;
+
 
 function go(e: React.MouseEvent) {
   e.preventDefault();
@@ -24,30 +26,28 @@ function useRise() {
     reduce ? {} : { initial: { opacity: 0, y }, animate: { opacity: 1, y: 0 }, transition: { delay, duration: 0.7, ease: EASE } };
 }
 
-/** Floating glass pill navigation. */
+/** Header: a clean white bar with a hairline, links in the middle, the app link as a violet pill. */
 function Header() {
   return (
-    <header className="pointer-events-none sticky top-0 z-40 pt-4">
-      <div className="wrap">
-        <div className="glass pointer-events-auto mx-auto flex h-[60px] max-w-[880px] items-center gap-2 rounded-full pl-5 pr-2">
-          <a href="/" aria-label="Hopdrop home" className={`rounded-lg ${FOCUS}`}>
-            <Logo size="lg" />
-          </a>
-          <nav className="ml-auto hidden items-center md:flex">
-            {[
-              ['#features', 'Features'],
-              ['#how', 'How to use'],
-              ['#download', 'Download'],
-            ].map(([href, label]) => (
-              <a key={href} href={href} className={`rounded-full px-4 py-2 text-[0.92rem] font-medium text-muted transition-colors hover:text-fg ${FOCUS}`}>
-                {label}
-              </a>
-            ))}
-          </nav>
-          <a href="/app" onClick={go} className={`btn btn-ink btn-sm ml-auto md:ml-2 ${FOCUS}`}>
-            Open Hopdrop
-          </a>
-        </div>
+    <header className="sticky top-0 z-40 border-b border-black/[0.06] bg-[#f7f7f9]/85 backdrop-blur-xl">
+      <div className="wrap flex h-[68px] items-center gap-6">
+        <a href="/" aria-label="DropKiwi home" className={`rounded-lg ${FOCUS}`}>
+          <Logo size="lg" />
+        </a>
+        <nav className="mx-auto hidden items-center gap-1 md:flex">
+          {[
+            ['#features', 'Why DropKiwi'],
+            ['#how', 'How it works'],
+            ['#download', 'Get the app'],
+          ].map(([href, label]) => (
+            <a key={href} href={href} className={`rounded-full px-4 py-2 text-[0.9rem] text-fg/70 transition-colors hover:bg-black/[0.04] hover:text-fg ${FOCUS}`}>
+              {label}
+            </a>
+          ))}
+        </nav>
+        <a href="/app" onClick={go} className={`ml-auto inline-flex h-10 items-center gap-1.5 rounded-full bg-primary px-5 text-[0.9rem] font-medium text-white transition-[background-color,transform] duration-150 hover:bg-[var(--primary-2)] active:scale-[0.97] md:ml-0 ${FOCUS}`}>
+          Open DropKiwi
+        </a>
       </div>
     </header>
   );
@@ -59,7 +59,7 @@ function Hero() {
   const [over, setOver] = useState(false);
   return (
     <section
-      className="relative -mt-[76px] pt-[76px]"
+      className="relative"
       onDragOver={(e) => {
         e.preventDefault();
         setOver(true);
@@ -77,25 +77,29 @@ function Hero() {
         });
       }}
     >
-      <div className="wrap relative flex flex-col items-center pb-16 pt-10 text-center sm:pt-12">
-        <motion.h1 {...rise(0, 18)} className="text-balance text-[clamp(2.8rem,6vw,5rem)] font-semibold leading-[0.98] tracking-[-0.055em] text-fg">
-          Your files.
-          <br />
-          <span className="text-primary">Every screen.</span>
-        </motion.h1>
-        <motion.p {...rise(0.1)} className="mt-6 max-w-[40ch] text-[1.15rem] leading-relaxed text-muted">
-          Send photos, videos and folders from your phone to your laptop or TV, directly. Any size, no account.
-        </motion.p>
-        <motion.div {...rise(0.17, 10)} className="mt-9 flex flex-wrap items-center justify-center gap-3">
-          <a href="/app" onClick={go} className={`btn btn-primary btn-lg group ${FOCUS}`}>
-            Start sending
-            <ArrowRight size={17} strokeWidth={2} className="transition-transform duration-200 group-hover:translate-x-0.5" />
-          </a>
-          <a href="#download" className={`btn btn-lg ${FOCUS}`}>
-            Get the extension
-          </a>
-        </motion.div>
-        <motion.div {...rise(0.24, 30)} className="mt-10 w-full sm:mt-12">
+      <div className="wrap pb-24 pt-16 lg:pt-20">
+        <div className="mx-auto flex max-w-[860px] flex-col items-center text-center">
+          <motion.span {...rise(0, 10)} className="inline-flex items-center rounded-full border border-black/15 px-3 py-1 text-[0.72rem] font-medium uppercase tracking-[0.08em] text-fg/70">
+            Free file sharing
+          </motion.span>
+          <motion.h1 {...rise(0.05, 18)} className="mt-6 text-[clamp(2.6rem,6vw,5rem)] font-normal leading-[1.02] tracking-[-0.05em] text-fg">
+            Send files between
+            <br className="hidden sm:block" /> all your devices
+          </motion.h1>
+          <motion.p {...rise(0.1)} className="mt-6 max-w-[52ch] text-[1.06rem] leading-relaxed text-muted">
+            Photos, videos and big files go straight from one device to another. No account, no upload, no size limit.
+          </motion.p>
+          <motion.div {...rise(0.16, 10)} className="mt-9 flex flex-wrap items-center justify-center gap-3">
+            <a href="/app" onClick={go} className={`btn btn-primary btn-lg group ${FOCUS}`}>
+              Start sending
+              <ArrowRight size={17} strokeWidth={2} className="transition-transform duration-200 group-hover:translate-x-0.5" />
+            </a>
+            <a href="#download" className={`btn btn-lg ${FOCUS}`}>
+              Get the extension
+            </a>
+          </motion.div>
+        </div>
+        <motion.div {...rise(0.22, 30)} className="mt-16 sm:mt-20">
           <HeroStage />
         </motion.div>
       </div>
@@ -112,38 +116,110 @@ function Hero() {
 }
 
 function Footer() {
+  const reduce = useReducedMotion();
+  const reveal = (d: number) => (reduce ? {} : { initial: { opacity: 0, y: 16 }, whileInView: { opacity: 1, y: 0 }, viewport: { once: true, amount: 0.4 }, transition: { delay: d, duration: 0.7, ease: EASE } });
   return (
-    <footer className="relative">
-      <div className="wrap pb-10">
-        <div className="relative overflow-hidden rounded-[36px] bg-fg px-7 py-14 text-center text-white sm:px-12 sm:py-20">
-          <div aria-hidden="true" className="absolute inset-0 bg-[radial-gradient(60%_80%_at_50%_120%,rgb(108_76_245/0.55),transparent_70%)]" />
-          <h2 className="relative text-[clamp(2rem,4.4vw,3.6rem)] font-semibold leading-[1.02] tracking-[-0.05em]">Send something now.</h2>
-          <p className="relative mx-auto mt-4 max-w-[38ch] text-[1.05rem] text-white/65">Open Hopdrop on two devices and you are ready. It takes under a minute.</p>
-          <a href="/app" onClick={go} className={`btn btn-primary btn-lg group relative mt-8 ${FOCUS}`}>
-            Start sending
-            <ArrowRight size={17} strokeWidth={2} className="transition-transform duration-200 group-hover:translate-x-0.5" />
-          </a>
+    <footer className="relative mt-28 overflow-hidden rounded-t-[44px] bg-[#0f0b1f] text-white">
+      {/* Light from above: a violet glow and a faint dot grid fading out downward. */}
+      <div aria-hidden="true" className="absolute inset-0 bg-[radial-gradient(50%_45%_at_50%_0%,rgb(108_76_245/0.38),transparent_75%)]" />
+      <div aria-hidden="true" className="absolute inset-0 opacity-40 [background-image:radial-gradient(rgb(255_255_255/0.14)_1px,transparent_1px)] [background-size:24px_24px] [mask-image:radial-gradient(60%_50%_at_50%_0%,#000,transparent)]" />
+
+      <div className="wrap relative">
+        {/* Closing call to action. */}
+        <div className="flex flex-col items-center pt-24 text-center">
+          <motion.h2 {...reveal(0)} className="text-balance text-[clamp(2.1rem,4.4vw,3.6rem)] font-semibold leading-[1.06] tracking-[-0.045em]">
+            Ready to send your first file?
+            <br />
+            <span className="text-[#b6a4ff]">It takes under a minute.</span>
+          </motion.h2>
+          <motion.p {...reveal(0.08)} className="mt-5 max-w-[50ch] text-[1.05rem] leading-relaxed text-white/60">
+            Open DropKiwi on two devices, scan once, and drop your files. No account, no upload, no size limit.
+          </motion.p>
+          <motion.div {...reveal(0.14)} className="mt-8 flex flex-wrap justify-center gap-3">
+            <a href="/app" onClick={go} className={`btn btn-primary btn-lg group ${FOCUS}`}>
+              Start sending
+              <ArrowRight size={17} strokeWidth={2} className="transition-transform duration-200 group-hover:translate-x-0.5" />
+            </a>
+            <a href="#download" className={`btn btn-lg !bg-white/[0.07] !text-white ring-1 ring-white/15 hover:!bg-white/[0.12] ${FOCUS}`}>
+              Get the extension
+            </a>
+          </motion.div>
+          <motion.ul {...reveal(0.2)} aria-label="Works on" className="mt-10 flex flex-wrap items-center justify-center gap-x-8 gap-y-4 text-white/45">
+            {PLATFORMS.map(({ icon, label }) => (
+              <li key={label} className="flex items-center gap-2 text-[0.92rem] font-medium transition-colors hover:text-white/80">
+                {icon} {label}
+              </li>
+            ))}
+          </motion.ul>
         </div>
-        <div className="flex flex-wrap items-center justify-between gap-4 px-2 pt-8">
-          <Logo />
-          <nav className="flex flex-wrap gap-x-6 gap-y-2 text-sm text-muted">
-            <a href="#features" className={`rounded hover:text-fg ${FOCUS}`}>Features</a>
-            <a href="#how" className={`rounded hover:text-fg ${FOCUS}`}>How to use</a>
-            <a href="#download" className={`rounded hover:text-fg ${FOCUS}`}>Download</a>
-            <a href="https://github.com/s-a-b-i/sharely" className={`rounded hover:text-fg ${FOCUS}`}>Source code</a>
-          </nav>
-          <p className="w-full text-sm text-muted sm:w-auto">Files go device to device and are never stored on a server.</p>
+
+        {/* Giant wordmark, fading into the page. */}
+        <div aria-hidden="true" className="pointer-events-none mt-10 select-none text-center text-[clamp(5rem,19vw,17rem)] font-bold leading-[0.85] tracking-[-0.06em] bg-[linear-gradient(180deg,rgb(255_255_255/0.13),rgb(255_255_255/0)_88%)] bg-clip-text text-transparent">
+          dropkiwi
+        </div>
+
+        {/* Brand, link columns, bottom line. */}
+        <div className="grid gap-10 pt-14 sm:grid-cols-2 lg:grid-cols-[1.5fr_1fr_1fr_1fr]">
+          <div>
+            <span className="inline-flex items-center gap-2.5 text-[1.35rem] font-semibold tracking-[-0.03em]">
+              <span className="grid h-9 w-9 place-items-center rounded-xl bg-white">
+                <Mark size={24} />
+              </span>
+              dropkiwi
+            </span>
+            <p className="mt-4 max-w-[36ch] text-[0.92rem] leading-relaxed text-white/55">
+              Send photos, videos and folders between your phone, laptop and TV. Files go device to device and are never stored on a server.
+            </p>
+          </div>
+          {FOOT.map((col) => (
+            <nav key={col.title} aria-label={col.title}>
+              <h3 className="text-[0.9rem] font-semibold text-white">{col.title}</h3>
+              <ul className="mt-4 space-y-3 text-[0.92rem] text-white/55">
+                {col.links.map(([href, label]) => (
+                  <li key={label}>
+                    <a href={href} onClick={href === '/app' ? go : undefined} className={`rounded transition-colors hover:text-white ${FOCUS}`}>
+                      {label}
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </nav>
+          ))}
+        </div>
+        <div className="mt-14 flex flex-wrap items-center justify-between gap-3 border-t border-white/10 py-7 text-[0.85rem] text-white/45">
+          <span>© {new Date().getFullYear()} DropKiwi. Free and open source.</span>
+          <span className="flex items-center gap-2">
+            <span className="h-2 w-2 rounded-full bg-emerald-400" /> Works in any modern browser
+          </span>
         </div>
       </div>
     </footer>
   );
 }
 
+const glyph = (path: string) => (
+  <svg viewBox="0 0 24 24" className="h-[18px] w-[18px]" fill="currentColor" aria-hidden="true">
+    <path d={path} />
+  </svg>
+);
+const PLATFORMS = [
+  { label: 'Windows', icon: <svg viewBox="0 0 24 24" className="h-[16px] w-[16px]" fill="currentColor" aria-hidden="true"><path d="M1 1h10v10H1zM13 1h10v10H13zM1 13h10v10H1zM13 13h10v10H13z" /></svg> },
+  { label: 'macOS and iOS', icon: glyph(siApple.path) },
+  { label: 'Android', icon: glyph(siAndroid.path) },
+  { label: 'Linux', icon: glyph(siLinux.path) },
+  { label: 'Chrome', icon: glyph(siGooglechrome.path) },
+  { label: 'Google TV', icon: glyph(siGoogletv.path) },
+];
+
+const FOOT: { title: string; links: [string, string][] }[] = [
+  { title: 'Product', links: [['/app', 'Open DropKiwi'], ['#features', 'Features'], ['#how', 'How to use']] },
+  { title: 'Get it', links: [['#download', 'Website'], ['#download', 'Browser extension'], ['#download', 'All devices']] },
+  { title: 'Project', links: [['https://github.com/s-a-b-i/sharely', 'Source code'], ['https://github.com/s-a-b-i/sharely/issues', 'Report a problem']] },
+];
+
 export function Landing() {
   return (
-    <div className="relative min-h-[100dvh] overflow-x-clip bg-page">
-      {/* Soft violet mesh behind the top of the page. Static, so it costs nothing while scrolling. */}
-      <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-[1100px] bg-[radial-gradient(40%_35%_at_18%_12%,rgb(143_118_255/0.28),transparent_70%),radial-gradient(38%_30%_at_85%_8%,rgb(255_170_220/0.22),transparent_70%),radial-gradient(50%_40%_at_60%_55%,rgb(120_190_255/0.16),transparent_70%)]" />
+    <div className="relative min-h-[100dvh] overflow-x-clip bg-[#f7f7f9]">
       <Header />
       <main className="relative">
         <Hero />
