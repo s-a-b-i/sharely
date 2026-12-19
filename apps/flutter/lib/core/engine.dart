@@ -124,6 +124,7 @@ class Engine {
     }
     final rawSettings = store.get('settings');
     if (rawSettings != null) settings = Settings.fromJson(jsonDecode(rawSettings) as Map<String, dynamic>);
+    if (isOldSite(settings.site)) settings.site = '';
     final rawHistory = store.get('history');
     if (rawHistory != null) {
       try {
@@ -422,7 +423,7 @@ class Engine {
   void _learnSite(String? from) {
     // An address the user typed wins; the built-in one gives way if the website has moved.
     final now = settings.site.trim();
-    if ((now.isNotEmpty && now != defaultSite) || from == null) return;
+    if ((now.isNotEmpty && now != defaultSite) || from == null || isOldSite(from)) return;
     final clean = cleanSite(from);
     if (clean == null || clean == site) return;
     settings.site = clean;

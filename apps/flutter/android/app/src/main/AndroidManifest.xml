@@ -66,12 +66,14 @@
                 <!-- Android TV and Google TV home screen. -->
                 <category android:name="android.intent.category.LEANBACK_LAUNCHER"/>
             </intent-filter>
-            <!-- An invite link (https://share-ly.netlify.app/#c=CODE) opens the app when it is installed. Needs
+            <!-- An invite link (https://dropkiwi.vercel.app/#c=CODE, or the old share-ly.netlify.app one) opens the app when it is installed. Needs
                  /.well-known/assetlinks.json on the site with this app's signing fingerprint. -->
             <intent-filter android:autoVerify="true">
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="dropkiwi.vercel.app" android:path="/" />
+                <data android:scheme="https" android:host="dropkiwi.vercel.app" android:path="/app" />
                 <data android:scheme="https" android:host="share-ly.netlify.app" android:path="/" />
                 <data android:scheme="https" android:host="share-ly.netlify.app" android:path="/app" />
             </intent-filter>

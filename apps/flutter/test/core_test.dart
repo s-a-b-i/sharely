@@ -63,8 +63,8 @@ void main() {
       expect(codeFromPeerId('hopdrop-v1-k7qm2xpa'), 'K7QM2XPA');
       expect(codeFromPeerId('other'), isNull);
       expect(formatCode('K7QM2XPA'), 'K7QM-2XPA');
-      expect(inviteLink('https://share-ly.netlify.app/', 'K7QM2XPA'), 'https://share-ly.netlify.app/#c=K7QM2XPA');
-      expect(inviteLink('share-ly.netlify.app', 'K7QM2XPA'), isNull);
+      expect(inviteLink('https://dropkiwi.vercel.app/', 'K7QM2XPA'), 'https://dropkiwi.vercel.app/#c=K7QM2XPA');
+      expect(inviteLink('dropkiwi.vercel.app', 'K7QM2XPA'), isNull);
       // The same as the Android app's Codes.qr: the site, a slash, then #c=.
       expect(qrText('https://a.b', 'K7QM2XPA'), 'https://a.b/#c=K7QM2XPA');
       expect(qrText('https://a.b/', 'K7QM2XPA'), 'https://a.b/#c=K7QM2XPA');
@@ -253,6 +253,23 @@ void main() {
       expect(a.engine.me.place, isNull);
       await until(() => b.engine.devices['AAAA2222']!.place == null);
       expect(b.engine.wantsPlace, isNull);
+    });
+
+    test('the old website address is forgotten and never learnt again', () async {
+      expect(isOldSite('https://share-ly.netlify.app/'), isTrue);
+      expect(isOldSite('https://dropkiwi.vercel.app'), isFalse);
+      // Remembered from before the move: the new built-in address is used.
+      final c = Dev(hub, 'CCCC4444', 'Phone C');
+      c.store.map['settings'] = jsonEncode((Settings()..site = 'https://share-ly.netlify.app').toJson());
+      await c.start();
+      expect(c.engine.site, defaultSite);
+      // A device that still sends the old address does not teach it back.
+      b.engine.settings.site = 'https://share-ly.netlify.app';
+      c.engine.addDevice('BBBB3333');
+      b.engine.addDevice('CCCC4444');
+      await until(() => c.engine.devices['BBBB3333']!.linked);
+      expect(c.engine.site, defaultSite);
+      await c.engine.stop();
     });
 
     test('the website address is learnt from a saved device, a typed one is kept', () async {

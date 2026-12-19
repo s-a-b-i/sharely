@@ -41,7 +41,7 @@ Engine _engine({bool devices = true, bool busy = false, bool request = false, bo
     for (final x in [
       t('h1', Direction.incoming, 'BBBB3333', "Sara's iPhone", [for (var i = 0; i < 14; i++) TransferFile(name: 'IMG_20${40 + i}.HEIC', dir: 'Camera', size: 2400000 + i * 7000)], Status.done, 300000),
       t('h2', Direction.outgoing, 'AAAA2222', 'MacBook Air', [TransferFile(name: 'Quarterly report, final version (2).pdf', size: 1843200)], Status.done, 7200000),
-      t('h3', Direction.incoming, 'AAAA2222', 'MacBook Air', const [], Status.done, 9000000, text: 'https://share-ly.netlify.app/app'),
+      t('h3', Direction.incoming, 'AAAA2222', 'MacBook Air', const [], Status.done, 9000000, text: 'https://dropkiwi.vercel.app/app'),
       t('h4', Direction.outgoing, 'CCCC4444', 'Living room TV', [TransferFile(name: 'movie.mkv', size: 2147483648)], Status.failed, 90000000)..error = 'Interrupted (the app was closed)',
     ]) {
       e.transfers[x.id] = x;

@@ -6,8 +6,11 @@ const alphabet = '23456789ABCDEFGHJKMNPQRSTVWXYZ';
 const codeLength = 8;
 const _prefix = 'hopdrop-v1-';
 
-/// The website's address. Invite links and nearby discovery use it.
-const defaultSite = 'https://share-ly.netlify.app';
+/// The website's address. Invite links and nearby discovery use it. Same as DEFAULT_SITE in src/core/site.ts.
+const defaultSite = 'https://dropkiwi.vercel.app';
+
+/// Where the website was before (src/core/site.ts isOldSite). A device that still remembers it uses the new address.
+bool isOldSite(String? site) => RegExp(r'^https://(share-ly|s-h-a-r-e-l-y)\.netlify\.app/?$', caseSensitive: false).hasMatch(site?.trim() ?? '');
 
 String newCode([Random? random]) {
   final r = random ?? Random.secure();
