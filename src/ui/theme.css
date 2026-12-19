@@ -127,42 +127,45 @@ body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.55 'Ge
   /* The devices as a network of nerve cells (src/ui/DeviceMap.tsx; the shapes are in neurons.ts). */
   .net { position: relative; width: 100%; height: 100%; }
   .net-layer { position: absolute; inset: 0; pointer-events: none; overflow: visible; }
-  .net-tissue path { fill: none; stroke: #a597dd; stroke-width: 1.2; } .net-tissue circle { fill: #8f7dd2; }
+  /* The streets to the devices, and the houses. Walls are three tones of one colour; the chosen ones take on full violet. */
+  .street path { fill: none; stroke-linecap: round; stroke-linejoin: round; transition: stroke 0.3s ease; } .street { animation: net-fade 0.8s ease-out both; }
+  .street-edge { stroke: #cfc5f3; stroke-width: 6; } .street-top { stroke: #fff; stroke-width: 3.4; } .street-saved .street-edge { stroke: #dedae9; } .street-nearby .street-edge { stroke: #ddd5f8; } .street-nearby .street-top { stroke-dasharray: 3 5; }
+  .street-on .street-edge { stroke: #5136cb; } .street-on .street-top { stroke: #6c4cf5; }
+  .street .street-part { stroke: #3f22c4; stroke-width: 3.4; transition: stroke-dasharray 0.8s cubic-bezier(0.22, 1, 0.36, 1); } .street .street-part.street-in { stroke: #16a35a; }
+  .house { --roof: #f3efff; --left: #cdc1f7; --right: #b4a4f0; --ledge: #e0d8fb; --glass: #a08ee6; --lit: #fff; animation: house-up 0.6s cubic-bezier(0.2, 1.3, 0.35, 1) both; } @keyframes house-up { from { transform: scaleY(0); opacity: 0; } }
+  .house path { transition: fill 0.3s ease; } .house-roof { fill: var(--roof); } .house-left { fill: var(--left); } .house-right { fill: var(--right); } .house-ledge { fill: var(--ledge); } .house-floor path { fill: var(--glass); } .house-lit path { fill: var(--lit); }
+  .house-me, .house-on { --roof: #9b84ff; --left: #6c4cf5; --right: #5136cb; --ledge: #8268fb; --glass: #8a70fa; --lit: #fff; } .house-on.house-in { --lit: #b9f5d3; }
+  .house-saved { --roof: #f6f5fa; --left: #e2dfec; --right: #d2cedf; --ledge: #ebe9f2; --glass: #c4bfd4; --lit: #f3f2f8; }
+  .house-nearby:not(.house-on) path { fill: rgb(255 255 255 / 0.75); stroke: #a594ff; stroke-width: 1; stroke-dasharray: 3 2.4; } .house-nearby .house-floor path { stroke-width: 0.6; stroke-dasharray: none; }
   .net { view-transition-name: map; }
-  .net-heat { animation: net-fade 0.9s ease-out both; }
-  .net-tissue { transform: translate(var(--px, 0), var(--py, 0)); transition: transform 0.9s cubic-bezier(0.16, 1, 0.3, 1); animation: net-fade 1.2s ease-out both; }
+  .city { animation: net-fade 0.9s ease-out both; }
   /* The network grows out of the middle when it appears. */
-  .net-nerve { animation: net-out 0.75s cubic-bezier(0.2, 1.25, 0.35, 1) both; }
-  @keyframes net-out { from { transform: scale(0.25); opacity: 0; } } @keyframes net-fade { from { opacity: 0; } }
+  @keyframes net-fade { from { opacity: 0; } }
   ::view-transition-group(map) { animation-duration: 0.75s; animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1); } ::view-transition-old(root), ::view-transition-new(root) { animation-duration: 0.35s; }
   ::view-transition-old(map), ::view-transition-new(map) { height: 100%; object-fit: contain; animation-duration: 0.5s; }
-  .net-nerve path { fill: #7f66ee; transition: fill 0.35s ease; } .net-nearby path { fill: #ab9bf2; } .net-saved path { fill: #b5aecb; }
-  .net-picked path { fill: #6c4cf5; }
-  .net-nerve .net-part { fill: none; stroke: #6c4cf5; stroke-width: 6; stroke-linecap: round; transition: stroke-dasharray 0.8s cubic-bezier(0.22, 1, 0.36, 1); } .net-nerve .net-part.net-in { stroke: #16a35a; }
   .net-me, .net-cell { position: absolute; width: 0; height: 0; border: 0; background: none; padding: 0; outline: none; cursor: pointer; -webkit-tap-highlight-color: transparent; }
   /* Cells are never quite round and change their shape slowly. */
-  .net-soma { position: absolute; display: grid; place-items: center; align-content: center; width: 34px; height: 34px; margin: -17px; border-radius: 58% 42% 53% 47% / 46% 56% 44% 54%; background: #fff; color: #6c4cf5; box-shadow: inset 0 0 0 2px #8f79f0, 0 3px 0 #b3a3ee; animation: net-shape 9s ease-in-out infinite alternate; transition: background-color 0.25s ease, color 0.25s ease, box-shadow 0.25s ease, scale 0.3s cubic-bezier(0.2, 1.7, 0.35, 1); }
-  @keyframes net-shape { 50% { border-radius: 45% 55% 46% 54% / 56% 45% 55% 44%; } to { border-radius: 54% 46% 58% 42% / 47% 52% 48% 53%; } }
-  .net-me .net-soma { width: 40px; height: 40px; margin: -20px; background: #6c4cf5; color: #fff; box-shadow: 0 4px 0 #5136cb; }
-  .net-me .net-soma::before { content: ''; position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: #6c4cf5; animation: net-beat 2.8s cubic-bezier(0.16, 1, 0.3, 1) infinite; }
-  .net-me .net-name { top: 25px; } .net-story { top: 35px; border-radius: 99px; background: rgb(246 245 251 / 0.88); padding: 0 5px; font-size: 10.5px; font-weight: 600; line-height: 13px; color: #0f7a47; }
+  /* The sign above a house, on a short post. Its tap area reaches down over the house. */
+  .net-soma { position: absolute; left: 0; top: calc(var(--tall) * -1); display: grid; place-items: center; width: 28px; height: 28px; margin: -14px; border-radius: 9px; background: #fff; color: #6c4cf5; box-shadow: 0 0 0 1.5px #a594ff, 0 4px 0 #b3a3ee; transition: background-color 0.25s ease, color 0.25s ease, box-shadow 0.25s ease, scale 0.3s cubic-bezier(0.2, 1.7, 0.35, 1); }
+  .net-soma::after { content: ''; position: absolute; left: 50%; top: 100%; width: 2px; height: 8px; margin: 3px 0 0 -1px; background: #8f79f0; }
+  .net-me::before, .net-cell::before { content: ''; position: absolute; left: -24px; top: calc(var(--tall) * -1); width: 48px; height: calc(var(--tall) + 12px); }
+  .net-me .net-soma { width: 32px; height: 32px; margin: -16px; background: #6c4cf5; color: #fff; box-shadow: 0 4px 0 #5136cb; } .net-me .net-soma::after { background: #5136cb; }
+  .net-me .net-name { top: 14px; } .net-story { top: 28px; border-radius: 99px; background: rgb(246 245 251 / 0.88); padding: 0 5px; font-size: 10.5px; font-weight: 600; line-height: 13px; color: #0f7a47; }
   .net-north { position: absolute; left: 50%; top: 0; translate: -50% 0; font-size: 12px; font-weight: 750; color: #5b3be6; } .net-north::before { content: ''; display: block; margin: 0 auto 1px; width: 0; border: 4px solid transparent; border-top: 0; border-bottom: 7px solid #6c4cf5; }
   .net-caption { position: absolute; left: 0; top: 0; z-index: 1; max-width: 132px; background: rgb(246 246 250 / 0.94); box-shadow: 0 0 8px 8px rgb(246 246 250 / 0.94); font-size: 12px; line-height: 1.35; color: var(--muted); pointer-events: none; } .net-caption b { display: block; font-size: 14px; font-weight: 700; color: var(--text); }
-  .net-locate { position: absolute; z-index: 2; right: 0; top: 0; border: 0; background: none; padding: 4px; font-size: 12.5px; font-weight: 600; color: #5b3be6; cursor: pointer; } .net-locate:hover { text-decoration: underline; }
+  .net-locate { position: absolute; z-index: 2; right: 0; top: 0; border: 0; background: none; border-radius: 99px; padding: 3px 7px; background: rgb(246 246 250 / 0.94); font-size: 12px; font-weight: 600; color: #5b3be6; cursor: pointer; } .net-locate:hover { text-decoration: underline; }
  
-  @keyframes net-beat { 0% { transform: scale(1); opacity: 0.32; } 75%, 100% { transform: scale(1.75); opacity: 0; } }
-  /* In the app the map lies quietly behind what you do: light, see-through membranes. Only what is chosen has full colour. */
-  .glass-page .net-heat { opacity: 0.5; } .glass-page .net-tissue path { stroke: #e0daf1; } .glass-page .net-tissue circle { fill: #d9d2ee; }
-  .glass-page .net-nerve path { fill: #cdc3f5; } .glass-page .net-nearby path { fill: #dad2f7; } .glass-page .net-saved path { fill: #dfdbea; } .glass-page .net-picked path { fill: #6c4cf5; } .glass-page .net-nerve .net-part { fill: none; }
+  /* In the app the city lies quietly behind what you do. */
+  .glass-page .city { opacity: 0.55; }
   .net-cell { z-index: 1; animation: net-grow 0.5s cubic-bezier(0.2, 1.4, 0.35, 1) both; }
   @keyframes net-grow { from { transform: scale(0); } }
-  [data-star='nearby'] .net-soma { box-shadow: none; outline: 2px dashed #a594ff; outline-offset: -1px; } [data-star='saved'] .net-soma { color: #a19db2; box-shadow: inset 0 0 0 2px #d6d2e2, 0 3px 0 #dcd8e8; }
-  .star-on .net-soma { background: #6c4cf5; color: #fff; box-shadow: 0 3px 0 #5136cb; scale: 1.1; }
+  [data-star='nearby'] .net-soma { box-shadow: none; outline: 1.5px dashed #a594ff; outline-offset: 0; } [data-star='saved'] .net-soma { color: #a19db2; box-shadow: 0 0 0 1.5px #d6d2e2, 0 4px 0 #dcd8e8; }
+  .star-on .net-soma { background: #6c4cf5; color: #fff; box-shadow: 0 4px 0 #5136cb; scale: 1.08; }
   .net-cell:hover .net-soma { scale: 1.08; } .star-on:hover .net-soma { scale: 1.14; } .net-cell:active .net-soma, .net-me:active .net-soma { scale: 0.94; } .net-over .net-soma { scale: 1.35; }
   .net-cell:focus-visible .net-soma, .net-me:focus-visible .net-soma { outline: 3px solid #8b74ff; outline-offset: 3px; }
   .net-check { position: absolute; right: -5px; top: -5px; display: grid; place-items: center; width: 17px; height: 17px; border-radius: 50%; background: #16a35a; color: #fff; box-shadow: 0 0 0 2px #fff; animation: star-check 0.42s cubic-bezier(0.2, 1.8, 0.35, 1) both; }
   .net-name, .net-story { position: absolute; left: 0; display: flex; gap: 4px; width: max-content; max-width: 92px; white-space: nowrap; transform: translateX(-50%); }
-  .net-name { top: 20px; border-radius: 99px; background: rgb(246 245 251 / 0.88); padding: 0 6px; font-size: 11.5px; font-weight: 650; line-height: 15px; color: var(--text); } .net-name b { font-weight: 750; color: #5b3be6; }
+  .net-name { top: 13px; border-radius: 99px; background: rgb(246 245 251 / 0.88); padding: 0 6px; font-size: 11.5px; font-weight: 650; line-height: 15px; color: var(--text); } .net-name b { font-weight: 750; color: #5b3be6; }
   .star-on .net-name { color: #5b3be6; } [data-star='saved'] .net-name { color: var(--muted); }
   .net-all { display: none; }
   .net-empty { position: absolute; left: 0; right: 0; bottom: 4px; text-align: center; font-size: 14px; font-weight: 600; color: var(--muted); }
@@ -174,12 +177,14 @@ body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.55 'Ge
     .share { position: relative; justify-content: center; gap: 24px; min-height: 420px; }
     .share-words, .files { width: 440px; max-width: 44%; margin: 0; }
     .stage-devices { position: absolute; inset: 0 0 0 auto; width: calc(100% - min(440px, 44%) - 72px); max-height: none; }
-    .net-soma { width: 60px; height: 60px; margin: -30px; box-shadow: inset 0 0 0 2.5px #8f79f0, 0 4px 0 #b3a3ee; } .star-on .net-soma { box-shadow: 0 4px 0 #5136cb; }
-    .net-me .net-soma { width: 84px; height: 84px; margin: -42px; box-shadow: 0 6px 0 #5136cb; } .net-me .net-name { top: 54px; }
+    .net-soma { width: 46px; height: 46px; margin: -23px; border-radius: 14px; box-shadow: 0 0 0 2px #a594ff, 0 6px 0 #b3a3ee; } .star-on .net-soma { box-shadow: 0 6px 0 #5136cb; } .net-soma::after { width: 3px; height: 14px; margin: 5px 0 0 -1.5px; }
+    .net-me .net-soma { width: 54px; height: 54px; margin: -27px; box-shadow: 0 6px 0 #5136cb; } .net-me .net-name { top: 26px; }
+    .street-edge { stroke-width: 11; } .street-top, .street .street-part { stroke-width: 6.5; } .street-nearby .street-top { stroke-dasharray: 5 9; }
+    .net-me::before, .net-cell::before { left: -42px; width: 84px; height: calc(var(--tall) + 22px); }
     .net-caption { max-width: 220px; font-size: 14px; } .net-caption b { font-size: 17px; letter-spacing: -0.02em; }
     .net-locate { top: auto; bottom: 0; font-size: 14px; }
     .net-check { width: 25px; height: 25px; right: -4px; top: -4px; box-shadow: 0 0 0 3px #fff; }
-    .net-name { top: 38px; max-width: 160px; padding: 0 9px; font-size: 15px; line-height: 21px; } .net-story { top: 59px; max-width: 170px; overflow: hidden; text-overflow: ellipsis; border-radius: 99px; background: rgb(246 245 251 / 0.88); padding: 0 8px; font-size: 12.5px; font-weight: 500; line-height: 18px; color: var(--muted); }
+    .net-name { top: 24px; max-width: 160px; padding: 0 9px; font-size: 15px; line-height: 21px; } .net-story { top: 45px; max-width: 170px; overflow: hidden; text-overflow: ellipsis; border-radius: 99px; background: rgb(246 245 251 / 0.88); padding: 0 8px; font-size: 12.5px; font-weight: 500; line-height: 18px; color: var(--muted); }
     [data-star='linked'] .net-story { color: #0f7a47; } [data-star='nearby'] .net-story { color: #6c4cf5; }
     .net-all { display: block; position: absolute; z-index: 2; right: 0; top: 0; border: 0; background: none; padding: 4px; font-size: 14px; font-weight: 600; color: #6c4cf5; cursor: pointer; } .net-all:hover { text-decoration: underline; }
     .net-empty { bottom: 24px; font-size: 16px; }
@@ -299,5 +304,5 @@ body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.55 'Ge
 
 }
 
-@media (prefers-reduced-motion: reduce) { .kiwi-leg, .kiwi-body, .kiwi-ground, .skel::after, .net-cell, .net-soma, .net-nerve, .net-heat, .net-tissue, .net-check, .pick-check, .who-icon svg { animation: none !important; } .net-me .net-soma::before { display: none; }
+@media (prefers-reduced-motion: reduce) { .kiwi-leg, .kiwi-body, .kiwi-ground, .skel::after, .net-cell, .net-soma, .house, .street, .city, .net-check, .pick-check, .who-icon svg { animation: none !important; }
   .stage, .stage *, .cel-card, .isl, .fan > *, .sheet { animation: none !important; } * { transition: none !important; scroll-behavior: auto !important; } }
