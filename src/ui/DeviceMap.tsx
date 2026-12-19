@@ -316,10 +316,10 @@ export function DeviceMap({ stars, chosen, onTap, onMe, onAll, onDropOn, onLocat
         <>
           <City w={w} h={h} large={large} mid={net.mid} lots={net.lots} streets={net.streets} />
           <svg className="net-layer" width={w} height={h} viewBox={`0 0 ${w} ${h}`} aria-hidden="true">
-            {/* The chosen streets last, so that they lie on top where streets share a stretch. */}
+            {/* Connected streets after the others and chosen ones last, so that they lie on top where streets share a stretch. */}
             {shown
               .map((s, i) => ({ s, c: net.cells[i], picked: chosen.includes(s.code) }))
-              .sort((a, b) => Number(a.picked) - Number(b.picked))
+              .sort((a, b) => Number(a.picked) - Number(b.picked) || Number(a.s.kind === 'linked') - Number(b.s.kind === 'linked'))
               .map(({ s, c, picked }) => {
                 if (!c) return null;
                 const back = s.moving?.direction === 'in';
