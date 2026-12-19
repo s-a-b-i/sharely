@@ -15,6 +15,7 @@ export function Panel({
   className = '',
   tone = 'plain',
   scroll = false,
+  footer,
 }: {
   title?: ReactNode;
   subtitle?: ReactNode;
@@ -24,16 +25,18 @@ export function Panel({
   tone?: 'plain' | 'attention';
   /** Fixed-height column: the header stays, the content scrolls inside. */
   scroll?: boolean;
+  /** Stays at the bottom, outside the scrolling content (a composer). */
+  footer?: ReactNode;
 }) {
   return (
-    <section className={`panel flex min-w-0 flex-col p-5 sm:p-6 ${tone === 'attention' ? '!border-primary !bg-primary-soft' : ''} ${className}`}>
+    <section className={`panel flex min-w-0 flex-col p-5 sm:p-6 ${tone === 'attention' ? '!border-primary/40 !bg-primary-soft' : ''} ${className}`}>
       {(title || action) && (
         <div className="mb-5 flex shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-3">
           {/* The title block may shrink to 8rem before the action moves to its own line. */}
           <div className="flex min-w-[8rem] flex-1 items-center gap-3.5">
             <div className="min-w-0">
-              {title && <h2 className="text-[1.4rem] font-extrabold leading-tight tracking-[-0.03em] text-fg">{title}</h2>}
-              {subtitle && <p className="mt-1 text-[15px] leading-snug text-muted">{subtitle}</p>}
+              {title && <h2 className="text-[1.125rem] font-semibold leading-tight tracking-[-0.02em] text-fg">{title}</h2>}
+              {subtitle && <p className="mt-1 text-sm leading-snug text-muted">{subtitle}</p>}
             </div>
           </div>
           {/* min-w-0 and max-w-full: an action that is wider than the panel wraps instead of pushing it off-screen. */}
@@ -49,6 +52,7 @@ export function Panel({
       ) : (
         children
       )}
+      {footer && <div className={`shrink-0 ${scroll ? 'border-t border-line pt-4 -mx-5 px-5 sm:-mx-6 sm:px-6' : 'pt-5'}`}>{footer}</div>}
     </section>
   );
 }
