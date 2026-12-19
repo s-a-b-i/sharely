@@ -27,4 +27,4 @@ export function way(a: Place, b: Place): { km: number; deg: number } {
 export const HERE = 0.15;
 
 export const farText = (km: number) =>
-  km < HERE ? 'Right here' : km < 0.95 ? `${Math.round(km * 20) * 50} m away` : km < 10 ? `${km.toFixed(1)} km away` : `${Math.round(km)} km away`;
+  km < HERE ? 'Within 150 m' : km < 0.95 ? `${Math.round(km * 20) * 50} m away` : km < 10 ? `${km.toFixed(1)} km away` : `${Math.round(km)} km away`;

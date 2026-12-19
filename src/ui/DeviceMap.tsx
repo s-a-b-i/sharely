@@ -1,4 +1,4 @@
-import { Check } from 'lucide-react';
+import { Check, MapPin } from 'lucide-react';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from 'react';
 import { platformName } from '../core/format';
 import { farText, HERE, way } from '../core/place';
@@ -104,8 +104,8 @@ function grow(key: string, w: number, h: number, large: boolean, corners: string
   const used = new Set(['0,0']);
   const full: Box[] = covers(mid, 'me', large, false);
   if (corners.includes('a')) full.push([0, 0, large ? 225 : 140, large ? 50 : 40]);
-  if (corners.includes('b')) full.push([w - 110, 0, w, 30]);
-  if (corners.includes('c')) full.push([w - 120, h - 30, w, h]);
+  if (corners.includes('b')) full.push([w - 124, 0, w, 34]);
+  if (corners.includes('c')) full.push([w - 168, h - 48, w, h]);
   const outAt = (km: number) => z.linked + (1 - z.linked) * Math.min(1, Math.log10(1 + km) / 3);
   const low = large ? 0.86 : 0.95;
   // A device whose place is known lies in its real direction, north is up.
@@ -261,7 +261,7 @@ function Impulses({ w, h, large, runs, shots }: { w: number; h: number; large: b
  * A nerve leads to each: full colour when the device is chosen, filling up while
  * files go through it. Impulses run along the nerves, quickly and to exactly those devices that get something.
  */
-export function DeviceMap({ stars, chosen, onTap, onMe, onAll, onDropOn, onLocate, caption }: { stars: Star[]; chosen: string[]; onTap: (s: Star) => void; onMe: () => void; onAll: (codes: string[]) => void; onDropOn: (s: Star, dt: DataTransfer) => void; onLocate?: () => void; caption?: [string, string] }) {
+export function DeviceMap({ stars, chosen, onTap, onMe, onAll, onDropOn, onLocate, located = false, caption }: { stars: Star[]; chosen: string[]; onTap: (s: Star) => void; onMe: () => void; onAll: (codes: string[]) => void; onDropOn: (s: Star, dt: DataTransfer) => void; /** Turns distances on or off; `located`: they are on. */ onLocate?: () => void; located?: boolean; caption?: [string, string] }) {
   const large = useLargeScreen();
   const [over, setOver] = useState('');
   const [[w, h], setBox] = useState<Point>([0, 0]);
@@ -281,7 +281,7 @@ export function DeviceMap({ stars, chosen, onTap, onMe, onAll, onDropOn, onLocat
   const key = `${shown.map((s) => s.code + s.kind + (s.far && s.far.km >= HERE ? `:${Math.round(s.far.deg / 5) * 5}:${Number(s.far.km.toPrecision(2))}` : '')).join()}`;
 
   // Where everything lies. Only when the devices or the size change, not while files are moving.
-  const corners = `${caption && (large || h > 380) ? 'a' : ''}${large ? (linked.length > 1 ? 'b' : '') + (onLocate && linked.length ? 'c' : '') : onLocate && linked.length ? 'b' : ''}`;
+  const corners = `${caption && (large || h > 380) ? 'a' : ''}${large ? (linked.length > 1 ? 'b' : '') + (onLocate ? 'c' : '') : onLocate ? 'b' : ''}`;
   const net = useMemo(() => grow(key, w, h, large, corners), [key, w, h, large, corners]);
 
   const moves = `${shown.map((s) => (s.moving ? s.moving.direction : '')).join()}`;
@@ -407,9 +407,9 @@ export function DeviceMap({ stars, chosen, onTap, onMe, onAll, onDropOn, onLocat
               {caption[1]}
             </p>
           )}
-          {onLocate && linked.length > 0 && (
-            <button type="button" className={`net-locate ${FOCUS}`} onClick={onLocate}>
-              Show distances
+          {onLocate && (
+            <button type="button" aria-pressed={located} className={`net-locate ${FOCUS}`} onClick={onLocate}>
+              <MapPin size={large ? 16 : 13} strokeWidth={2.2} /> {located ? 'Hide distances' : 'Show distances'}
             </button>
           )}
           {linked.length > 1 && (

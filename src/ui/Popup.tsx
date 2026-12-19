@@ -80,6 +80,7 @@ export function Popup() {
                   stars={starsOf(state)}
                   chosen={codes}
                   onMe={() => client.openApp?.()}
+                  onLocate={state.settings.location ? undefined : () => client.openApp?.()}
                   onAll={setPicks}
                   onTap={(s) => {
                     if (s.kind !== 'nearby') return toggle(s.code);

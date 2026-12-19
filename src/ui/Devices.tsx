@@ -1,4 +1,4 @@
-import { Pencil, Plus, QrCode, ScanLine, Trash2 } from 'lucide-react';
+import { MapPin, Pencil, Plus, QrCode, ScanLine, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { formatCode, inviteLink, normalizeCode, qrText } from '../core/codes';
 import { DEFAULT_SITE } from '../core/site';
@@ -8,6 +8,8 @@ import { useClient } from './client';
 import { CopyButton, DeviceIcon, deviceLabel, Qr } from './bits';
 import { Button, Hint, IconButton, Panel, Status, TextButton, TextInput, FOCUS } from './components';
 import { useDialog } from './Dialog';
+import { turnOnLocation } from './location';
+import { farText, way } from '../core/place';
 import { Rise } from './Rise';
 import { canScan, Scanner } from './Scanner';
 
@@ -303,7 +305,41 @@ export function PairRequests({ state }: { state: EngineState }) {
   );
 }
 
-function DeviceRow({ d }: { d: Device }) {
+/** A connected device shows how far away it is: offers to do the same, once. Both sides have to, or neither sees it. */
+export function PlaceRequest({ state, onError }: { state: EngineState; onError: (text: string) => void }) {
+  const client = useClient();
+  const [no, setNo] = useState(() => localStorage.getItem(PLACE_NO) === '1');
+  const d = wantsPlace(state);
+  if (!d || no) return null;
+  return (
+    <Panel tone="attention" className="!p-4">
+      <div className="flex flex-wrap items-center gap-3" data-place-ask>
+        <MapPin size={20} strokeWidth={2} className="shrink-0 text-primary" />
+        <div className="min-w-0 flex-1 basis-[70%] sm:basis-0">
+          <div className="text-sm font-semibold text-fg">{deviceLabel(d)} wants to see how far away you are</div>
+          <div className="text-xs text-muted">Your connected devices then see your distance. It never goes to a server.</div>
+        </div>
+        <TextButton
+          className="ml-auto text-muted"
+          onClick={() => {
+            localStorage.setItem(PLACE_NO, '1');
+            setNo(true);
+          }}
+        >
+          Not now
+        </TextButton>
+        <Button tone="violet" onClick={() => void turnOnLocation(client).then(onError)}>
+          Share
+        </Button>
+      </div>
+    </Panel>
+  );
+}
+const PLACE_NO = 'hopdrop:place-no';
+/** The device that shares its place while this one does not. */
+export const wantsPlace = (state: EngineState) => (state.settings.location ? undefined : state.devices.find((d) => d.paired && d.pairedBack && d.online && d.place));
+
+function DeviceRow({ d, state }: { d: Device; state: EngineState }) {
   const client = useClient();
   const dialog = useDialog();
   return (
@@ -316,7 +352,7 @@ function DeviceRow({ d }: { d: Device }) {
         <div className="flex min-w-0 items-center gap-2 [&>span:first-child]:shrink-0">
           {d.online ? (
             <Status tone="ok">
-              {d.pairedBack ? 'Online' : 'Waiting for it to accept'}
+              {!d.pairedBack ? 'Waiting for it to accept' : state.me.place && d.place ? farText(way(state.me.place, d.place).km) : 'Online'}
             </Status>
           ) : (
             <Status tone="muted">
@@ -364,7 +400,7 @@ function DeviceListBody({ state }: { state: EngineState }) {
     <>
       <ul className="space-y-3.5">
         {paired.map((d) => (
-          <DeviceRow key={d.code} d={d} />
+          <DeviceRow key={d.code} d={d} state={state} />
         ))}
       </ul>
       {state.nearby.length > 0 && (

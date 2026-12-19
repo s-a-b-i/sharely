@@ -7,6 +7,7 @@ import { DeviceIcon, deviceLabel, useLargeScreen } from './bits';
 import { useClient } from './client';
 import { Button, FOCUS, Hint, IconButton, PrimaryButton, TextButton } from './components';
 import { isAsked, isLinked } from './Connection';
+import { farText, way } from '../core/place';
 import { turnOnLocation } from './location';
 import { DeviceMap, maxStars, starsOf } from './DeviceMap';
 import { AddDevice } from './Devices';
@@ -165,12 +166,15 @@ export function Share({ state, initial, shared, onShared, initialTo, onDevices, 
           : 'Connect your devices';
   const more = stars.length - maxStars(large);
   const eta = first ? formatEta(total - done, running.reduce((a, t) => a + t.speed, 0)) : '';
+  // How far away the one chosen device is, or why that is not known.
+  const one = chosen.length === 1 && chosen[0] && isLinked(chosen[0]) ? chosen[0] : undefined;
+  const apart = !one || !state.me.place ? '' : one.place ? `, ${farText(way(state.me.place, one.place).km).replace('Within', 'within')}` : '. It has not shared its location yet.';
   const line =
     state.me.error ||
     (first
       ? `${first.direction === 'in' ? 'From' : 'To'} ${running.length === 1 ? first.peerName : `${new Set(running.map((t) => t.peer)).size} devices`}, ${formatBytes(done)} of ${formatBytes(total)}${eta ? `, ${eta}` : ''}`
       : chosen.length
-        ? `${chosen.length > 1 ? `${chosen.length} selected` : 'Selected'}: ${who(chosen)}`
+        ? `${chosen.length > 1 ? `${chosen.length} selected` : 'Selected'}: ${who(chosen)}${apart}`
         : linked.length
         ? nearby && more <= 0
           ? 'Tap who gets them. Dashed ones are nearby.'
@@ -209,7 +213,12 @@ export function Share({ state, initial, shared, onShared, initialTo, onDevices, 
         chosen={codes}
         onAll={setPicks}
         onMe={onCode}
-        onLocate={state.settings.location ? undefined : () => void turnOnLocation(client).then(setNote)}
+        located={state.settings.location}
+        onLocate={() => {
+          setNote('');
+          if (state.settings.location) void client.call('updateSettings', { location: false });
+          else void turnOnLocation(client).then(setNote);
+        }}
         onTap={(s) => {
           if (s.kind !== 'nearby') return toggle(s.code);
           void client.call('addDevice', s.code, s.name);

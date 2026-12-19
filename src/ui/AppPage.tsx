@@ -8,7 +8,7 @@ import { Celebration } from './Celebration';
 import { useClient, useEngineState } from './client';
 import { FOCUS, IconButton, Panel, TextButton } from './components';
 import { ConnectionIsland, isLinked } from './Connection';
-import { AddDevice, DevicesBody, MyCard, PairRequests, Quick, ShareCode } from './Devices';
+import { AddDevice, DevicesBody, MyCard, PairRequests, PlaceRequest, Quick, ShareCode, wantsPlace } from './Devices';
 import { useDialog } from './Dialog';
 import { SettingsPanel } from './SettingsPanel';
 import { Share, type Held } from './Share';
@@ -116,7 +116,7 @@ export function AppPage({ invite, shared, initialFiles, initialTo, home }: { inv
   // Once the other device answers, the page itself says what it is waiting for.
   const connecting = dialed && !state?.devices.some((d) => d.code === dialed && (d.online || !d.paired)) ? `Connecting to ${formatCode(dialed)}…` : '';
   const note = banner || connecting;
-  const hasAlerts = !!state && (!!note || state.transfers.some((t) => t.status === 'requested') || state.devices.some((d) => !d.paired && d.online && (d.pairedBack || d.declined)));
+  const hasAlerts = !!state && (!!note || state.transfers.some((t) => t.status === 'requested') || state.devices.some((d) => !d.paired && d.online && (d.pairedBack || d.declined)) || !!wantsPlace(state));
 
   return (
     <div className="glass-page min-h-[100dvh] overflow-clip">
@@ -144,6 +144,7 @@ export function AppPage({ invite, shared, initialFiles, initialTo, home }: { inv
             )}
             <Requests state={state} />
             <PairRequests state={state} />
+            <PlaceRequest state={state} onError={setBanner} />
           </div>
         </div>
       )}
