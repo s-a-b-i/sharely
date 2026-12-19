@@ -13,6 +13,7 @@ import { friendlyName } from './names';
 import { placeOf, type Place } from './place';
 import { isUrl, platformName, safePath, safeSegment, uid } from './format';
 import { ACK_EVERY, frameSize, MAX_BUFFERED, MAX_TEXT, parseIce, parseMsg, PROTOCOL, READ_BLOCK, WINDOW, type Msg, type WireFile } from './protocol';
+import { isOldSite } from './site';
 import { openSink, removeStored, type Sink } from './sink';
 import { DEFAULT_SETTINGS, type Device, type EngineState, type Me, type NearbyDevice, type Settings, type Transfer, type TransferFile } from './types';
 
@@ -131,6 +132,7 @@ export class Engine {
     if (this.started) return this.resume();
     this.started = true;
     this.settings = { ...DEFAULT_SETTINGS, ...((await this.host.load<Partial<Settings>>(SETTINGS)) ?? {}) };
+    if (isOldSite(this.settings.webUrl)) this.settings.webUrl = '';
     let code = await this.host.load<string>(CODE);
     if (!code || !normalizeCode(code)) {
       code = newCode();
@@ -512,7 +514,7 @@ export class Engine {
 
   /** The extension does not know where the website is hosted; a saved device that runs the website tells it. */
   private learnSite(site: string | undefined) {
-    if (this.host.kind !== 'extension' || !site || this.settings.webUrl.trim() || !/^https:\/\/[a-z0-9.-]+(:\d+)?$/i.test(site)) return;
+    if (this.host.kind !== 'extension' || !site || isOldSite(site) || this.settings.webUrl.trim() || !/^https:\/\/[a-z0-9.-]+(:\d+)?$/i.test(site)) return;
     void this.updateSettings({ webUrl: site });
   }
 

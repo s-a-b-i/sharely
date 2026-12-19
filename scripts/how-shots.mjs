@@ -28,7 +28,7 @@ async function device(name, ua, view) {
   await p.evaluateOnNewDocument((n) => {
     Object.defineProperty(navigator, 'userAgentData', { get: () => undefined }); // only the line above counts
     // The QR codes in the pictures lead to the real site, not to this computer.
-    localStorage.setItem('hopdrop:settings', JSON.stringify({ deviceName: n, webUrl: 'https://share-ly.netlify.app/', sounds: false, discoverable: false }));
+    localStorage.setItem('hopdrop:settings', JSON.stringify({ deviceName: n, webUrl: 'https://dropkiwi.vercel.app/', sounds: false, discoverable: false }));
   }, name);
   await p.goto(`${SITE}/app?e2e`);
   await p.waitForFunction(() => window.__hopdrop?.getState().me.status === 'online', { timeout: 40000 });
