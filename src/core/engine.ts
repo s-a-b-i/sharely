@@ -104,6 +104,9 @@ const TAKEN_FOR_GOOD = 120_000;
 const MAX_HISTORY = 300;
 const STATE_FILES = 60;
 
+/** How long a connection may stay 'disconnected' before it is given up. */
+const ICE_GRACE = 30_000;
+
 const DEFAULT_ICE: RTCIceServer[] = [
   { urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] },
   { urls: 'stun:stun.cloudflare.com:3478' },
@@ -549,7 +552,9 @@ export class Engine {
     // ICE can fail silently on some networks; PeerJS reports it through the peer connection.
     conn.on('iceStateChanged', (s: RTCIceConnectionState) => {
       if (s === 'failed' || s === 'closed') closed();
-      if (s === 'disconnected') setTimeout(() => conn.peerConnection?.iceConnectionState === 'disconnected' && conn.close(), 8000);
+      // A pause of a few seconds (Wi-Fi power saving, a busy network) recovers by itself; closing after 8 s turned each
+      // one into a disconnect and reconnect. A connection that is really gone reaches 'failed' on its own.
+      if (s === 'disconnected') setTimeout(() => conn.peerConnection?.iceConnectionState === 'disconnected' && conn.close(), ICE_GRACE);
     });
   }
 

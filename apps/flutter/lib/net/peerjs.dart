@@ -1,8 +1,8 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
-import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 
@@ -10,6 +10,16 @@ import '../core/codes.dart';
 import '../core/models.dart';
 import '../core/ports.dart';
 import '../core/protocol.dart';
+
+/// Connection events in debug builds (adb logcat -s flutter), to see why a link opened or closed.
+void trace(String m) {
+  if (kDebugMode) debugPrint('[dk] ${DateTime.now().toIso8601String().substring(11, 23)} $m');
+}
+
+/// How long a connection may stay "disconnected" before it is given up. Wi-Fi power saving and a busy network stop
+/// packets for a few seconds now and then; WebRTC recovers from that by itself, and closing early turned each such
+/// pause into a visible disconnect and reconnect. A link that is really gone reaches "failed" on its own.
+const iceGrace = Duration(seconds: 30);
 
 /// PeerJS signalling spoken directly (docs/PROTOCOL.md, section 2), so the app meets the website and the extension on
 /// the same server, then WebRTC data channels with raw serialization: text frames for JSON, binary for file bytes.
@@ -81,18 +91,19 @@ class PeerJsNetwork implements Network {
     try {
       final ws = WebSocketChannel.connect(_url(_id!));
       _ws = ws;
-      _wsSub = ws.stream.listen(_onServer, onDone: () => _lost(ws), onError: (_) => _lost(ws));
+      _wsSub = ws.stream.listen(_onServer, onDone: () => _lost(ws, 'closed'), onError: (Object e) => _lost(ws, '$e'));
       // The server drops a device after 60 s without a sign of life: every 15 s keeps it well inside that, with a third
       // of the traffic (and of the phone's radio wake-ups) of every 5 s.
       _heartbeat = Timer.periodic(const Duration(seconds: 15), (_) => _sendServer({'type': 'HEARTBEAT'}));
-    } catch (_) {
-      _lost(null);
+    } catch (e) {
+      _lost(null, '$e');
     }
   }
 
-  void _lost(WebSocketChannel? ws) {
+  void _lost(WebSocketChannel? ws, String why) {
     if (ws != null && ws != _ws) return;
     if (_stopped) return;
+    trace('server lost: $why, retry in $_retryDelay ms');
     _heartbeat?.cancel();
     // Open data channels keep working without the server; only new connections need it.
     _events.add(const NetEvent(NetStatus.offline));
@@ -130,10 +141,12 @@ class PeerJsNetwork implements Network {
     final payload = m['payload'] is Map ? Map<String, dynamic>.from(m['payload'] as Map) : const <String, dynamic>{};
     switch (m['type']) {
       case 'OPEN':
+        trace('server open as $_id');
         _retryDelay = 1000;
         _idTaken = 0;
         _events.add(const NetEvent(NetStatus.online));
       case 'ID-TAKEN':
+        trace('server: code in use');
         // Usually this device's own previous connection that the server has not let go of yet.
         _idTaken++;
         final lasting = _idTaken > 6;
@@ -148,10 +161,12 @@ class PeerJsNetwork implements Network {
       case 'ERROR':
         _events.add(NetEvent(NetStatus.offline, '${payload['msg'] ?? 'Connection server error'}'));
       case 'EXPIRE':
-        // The device we tried to reach is not connected to the server.
+        // A message to that device could not be delivered (it is not on the server, or it was away for a moment).
+        // Only calls still being set up depend on the server; an open channel does not, so it stays.
+        trace('server: expired for $src');
         _unavailable.add(src);
-        for (final c in _conns.values.where((c) => c.peer == src).toList()) {
-          c.close();
+        for (final c in _conns.values.where((c) => c.peer == src && !c.isOpen).toList()) {
+          c.close('expired');
         }
       case 'OFFER':
         unawaited(_onOffer(src, payload));
@@ -160,8 +175,9 @@ class PeerJsNetwork implements Network {
       case 'CANDIDATE':
         _conns[payload['connectionId']]?.onCandidate(payload);
       case 'LEAVE':
+        trace('server: $src left');
         for (final c in _conns.values.where((c) => c.peer == src).toList()) {
-          c.close();
+          c.close('left');
         }
     }
   }
@@ -175,8 +191,8 @@ class PeerJsNetwork implements Network {
     _incoming.add((src, pipe));
     try {
       await pipe.answer(payload);
-    } catch (_) {
-      pipe.close();
+    } catch (e) {
+      pipe.close('answer failed: $e');
     }
   }
 
@@ -185,10 +201,10 @@ class PeerJsNetwork implements Network {
     final id = 'dc_${uid(16)}';
     final pipe = _RtcPipe(this, target, id);
     _conns[id] = pipe;
-    pipe.offer().catchError((Object _) => pipe.close());
+    pipe.offer().catchError((Object e) => pipe.close('offer failed: $e'));
     // A dial that never opens (no answer, ICE failure) is closed so the engine can try again later.
     Timer(const Duration(seconds: 25), () {
-      if (!pipe.isOpen) pipe.close();
+      if (!pipe.isOpen) pipe.close('no answer');
     });
     return pipe;
   }
@@ -199,7 +215,7 @@ class PeerJsNetwork implements Network {
     _retry?.cancel();
     _heartbeat?.cancel();
     for (final c in _conns.values.toList()) {
-      c.close();
+      c.close('stopped');
     }
     _conns.clear();
     _sendServer({'type': 'LEAVE', 'dst': _id});
@@ -256,10 +272,11 @@ class _RtcPipe implements Pipe {
       });
     };
     pc.onIceConnectionState = (s) {
-      if (s == RTCIceConnectionState.RTCIceConnectionStateFailed || s == RTCIceConnectionState.RTCIceConnectionStateClosed) close();
+      trace('$peer ice ${s.name.replaceFirst('RTCIceConnectionState', '')}');
+      if (s == RTCIceConnectionState.RTCIceConnectionStateFailed || s == RTCIceConnectionState.RTCIceConnectionStateClosed) close('ice ${s.name}');
       if (s == RTCIceConnectionState.RTCIceConnectionStateDisconnected) {
-        Timer(const Duration(seconds: 8), () {
-          if (pc.iceConnectionState == RTCIceConnectionState.RTCIceConnectionStateDisconnected) close();
+        Timer(iceGrace, () {
+          if (pc.iceConnectionState == RTCIceConnectionState.RTCIceConnectionStateDisconnected) close('ice disconnected for ${iceGrace.inSeconds} s');
         });
       }
     };
@@ -272,8 +289,11 @@ class _RtcPipe implements Pipe {
     dc.bufferedAmountLowThreshold = 1024 * 1024;
     dc.onBufferedAmountLow = (_) => _low?.call();
     dc.onDataChannelState = (s) {
-      if (s == RTCDataChannelState.RTCDataChannelOpen && !_opened.isCompleted) _opened.complete();
-      if (s == RTCDataChannelState.RTCDataChannelClosed) close();
+      if (s == RTCDataChannelState.RTCDataChannelOpen && !_opened.isCompleted) {
+        trace('$peer channel open');
+        _opened.complete();
+      }
+      if (s == RTCDataChannelState.RTCDataChannelClosed) close('channel closed');
     };
     dc.onMessage = (m) {
       if (_isClosed) return;
@@ -330,8 +350,8 @@ class _RtcPipe implements Pipe {
     try {
       await pc.setRemoteDescription(RTCSessionDescription('${sdp['sdp']}', '${sdp['type'] ?? 'answer'}'));
       await _flushCandidates();
-    } catch (_) {
-      close();
+    } catch (e) {
+      close('bad answer: $e');
     }
   }
 
@@ -373,9 +393,10 @@ class _RtcPipe implements Pipe {
   }
 
   @override
-  void close() {
+  void close([String why = 'by the app']) {
     if (_isClosed) return;
     _isClosed = true;
+    trace('$peer closed: $why${_opened.isCompleted ? '' : ' (never opened)'}');
     net._conns.remove(connectionId);
     if (!_opened.isCompleted) _opened.completeError(StateError('closed before opening'));
     _opened.future.catchError((_) {});
