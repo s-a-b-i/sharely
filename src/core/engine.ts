@@ -9,13 +9,14 @@
  */
 import { Peer, type DataConnection, type PeerError } from 'peerjs';
 import { codeFromPeerId, newCode, normalizeCode, peerId } from './codes';
+import { checkProof, isDeviceId, isKey, makeProof, newDeviceId, newKey } from './identity';
 import { friendlyName } from './names';
 import { placeOf, type Place } from './place';
 import { isUrl, platformName, safePath, safeSegment, uid } from './format';
 import { ACK_EVERY, frameSize, MAX_BUFFERED, MAX_TEXT, parseIce, parseMsg, PROTOCOL, READ_BLOCK, WINDOW, type Msg, type WireFile } from './protocol';
 import { isOldSite } from './site';
 import { openSink, removeStored, type Sink } from './sink';
-import { DEFAULT_SETTINGS, type Device, type EngineState, type Me, type NearbyDevice, type Settings, type Transfer, type TransferFile } from './types';
+import { DEFAULT_SETTINGS, type Device, type EngineState, type Me, type NearbyDevice, type Settings, type Snapshot, type Transfer, type TransferFile } from './types';
 
 export type EngineEvent =
   | { type: 'request'; transfer: Transfer }
@@ -23,6 +24,12 @@ export type EngineEvent =
   | { type: 'sent'; transfer: Transfer }
   | { type: 'failed'; transfer: Transfer }
   | { type: 'pair'; device: Device }
+  /** A saved device proved it is the same one under a new code; the list now uses the new code. */
+  | { type: 'moved'; device: Device; from: string }
+  /** A code that `followDevice` dialled turned out not to be the device it was taken for. */
+  | { type: 'notSame'; device: Device; code: string }
+  /** This device's code was in use on another device for good (a copied browser profile or app backup): it has a new one. */
+  | { type: 'renewed'; code: string }
   | { type: 'badge'; text: string };
 
 export interface Host {
@@ -58,6 +65,10 @@ interface Link {
   sending?: string;
   /** Incoming transfer whose bytes are arriving now. */
   receiving?: string;
+  /** Its hello carried a device id: it takes part in keys and proofs (src/core/identity.ts). */
+  modern?: boolean;
+  /** It holds a key from this device already. */
+  knows?: boolean;
   wake: () => void;
 }
 
@@ -83,6 +94,13 @@ const DEVICES = 'devices';
 const SETTINGS = 'settings';
 const CODE = 'code';
 const TOKEN = 'token';
+const ID = 'id';
+/**
+ * How long the server may refuse this device's code before it counts as taken for good. A connection of this same
+ * device that the server has not noticed is gone holds it for at most 60 s; past that, another device runs with the
+ * same code and keys (a copied browser profile), and one of the two must change.
+ */
+const TAKEN_FOR_GOOD = 120_000;
 const MAX_HISTORY = 300;
 const STATE_FILES = 60;
 
@@ -116,6 +134,12 @@ export class Engine {
   private stopped = false;
   /** Consecutive "code already in use" answers from the server. */
   private idTaken = 0;
+  /** When the server started refusing the code (0: it is not refusing). */
+  private idTakenSince = 0;
+  /** This device's lasting id. */
+  private id = '';
+  /** New code -> saved device's old code, for codes dialled by followDevice until they prove who they are. */
+  private follow = new Map<string, string>();
   /** Proves to the connection server that a reload is the same device, so its code is never refused. */
   private token = '';
   /** This page is in the background. */
@@ -136,9 +160,11 @@ export class Engine {
 
   // ---------- lifecycle ----------
 
-  async start(): Promise<void> {
-    if (this.started) return this.resume();
+  /** `connect`: false loads everything but stays offline until resume() (the extension may be running it). */
+  async start(connect = true): Promise<void> {
+    if (this.started) return connect ? this.resume() : undefined;
     this.started = true;
+    if (!connect) this.stopped = true;
     this.settings = { ...DEFAULT_SETTINGS, ...((await this.host.load<Partial<Settings>>(SETTINGS)) ?? {}) };
     if (isOldSite(this.settings.webUrl)) this.settings.webUrl = '';
     let code = await this.host.load<string>(CODE);
@@ -148,6 +174,8 @@ export class Engine {
     }
     this.token = (await this.host.load<string>(TOKEN)) ?? '';
     if (!this.token) await this.host.save(TOKEN, (this.token = uid()));
+    this.id = (await this.host.load<string>(ID)) ?? '';
+    if (!isDeviceId(this.id)) await this.host.save(ID, (this.id = newDeviceId()));
     this.me = { code, name: '', status: 'starting' };
     this.me.name = this.deviceName(); // needs the code first (the default name comes from it)
     for (const d of (await this.host.load<Device[]>(DEVICES)) ?? []) this.devices.set(d.code, { ...d, paired: true, online: false, pairedBack: false, place: undefined, blocked: undefined, declined: undefined, met: d.met ?? !!d.lastSeen, name: d.name === 'New device' ? friendlyName(d.code) : d.name });
@@ -235,6 +263,7 @@ export class Engine {
       if (this.peer !== peer) return;
       this.retryDelay = 1000;
       this.idTaken = 0;
+      this.idTakenSince = 0;
       this.me = { ...this.me, status: 'online', error: undefined };
       this.emit();
       this.misses.clear();
@@ -271,9 +300,15 @@ export class Engine {
         // Usually the previous connection of this same device (a reload or a crash) that the server has not let go
         // of yet; it does within about a minute. Only explain it if it lasts.
         this.idTaken++;
+        const now = Date.now();
+        if (!this.idTakenSince) this.idTakenSince = now;
+        else if (now - this.idTakenSince > TAKEN_FOR_GOOD) {
+          void this.renew();
+          return;
+        }
         const lasting = this.idTaken > 6;
         this.me = lasting
-          ? { ...this.me, status: 'error', error: 'This device code is still in use somewhere else: DropKiwi may be open in another browser window or on another computer with the same profile. Close it there, or make a new code. Retrying…' }
+          ? { ...this.me, status: 'error', error: 'This device code is in use somewhere else, maybe a copy of this browser profile on another computer. If it stays that way, this device gets a new code by itself in a minute.' }
           : { ...this.me, status: 'starting', error: undefined };
         this.emit();
         this.scheduleRetry(() => this.resignal(), lasting ? 10000 : 3000);
@@ -353,12 +388,12 @@ export class Engine {
       const res = await fetch(url, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ code: this.me.code, name: this.deviceName(), platform: platformName() }),
+        body: JSON.stringify({ code: this.me.code, name: this.deviceName(), platform: platformName(), id: this.id }),
       });
       if (!res.ok) throw new Error(String(res.status));
       const data = (await res.json()) as { devices?: NearbyDevice[] };
       const next = (Array.isArray(data.devices) ? data.devices : [])
-        .map((d) => ({ code: normalizeCode(String(d.code ?? '')) ?? '', name: String(d.name ?? 'Device').slice(0, 60), platform: String(d.platform ?? '').slice(0, 60) }))
+        .map((d) => ({ code: normalizeCode(String(d.code ?? '')) ?? '', name: String(d.name ?? 'Device').slice(0, 60), platform: String(d.platform ?? '').slice(0, 60), id: isDeviceId(d.id) ? d.id : undefined }))
         .filter((d) => d.code && d.code !== this.me.code)
         .slice(0, 20);
       if (JSON.stringify(next) !== JSON.stringify(this.nearby)) {
@@ -477,11 +512,14 @@ export class Engine {
         dc.bufferedAmountLowThreshold = 1024 * 1024;
         dc.addEventListener('bufferedamountlow', () => link.wake());
       }
-      this.hello(link);
-      if (this.away) this.send(link, { t: 'away', on: true });
       this.setBlocked(code, false);
       this.setOnline(code, true);
-      this.pump(link);
+      // The hello goes first: its proof takes a moment to make (Web Crypto is asynchronous).
+      void this.hello(link).finally(() => {
+        if (this.links.get(code) !== link) return;
+        if (this.away) this.send(link, { t: 'away', on: true });
+        this.pump(link);
+      });
     });
     conn.on('data', (data) => {
       if (this.links.get(code) !== link) return;
@@ -537,10 +575,69 @@ export class Engine {
     }
   }
 
-  private hello(link: Link) {
+  private async hello(link: Link) {
     const site = this.host.site?.(this.settings) ?? undefined;
-    this.send(link, { t: 'hello', v: PROTOCOL, name: this.deviceName(), platform: platformName(), paired: !!this.devices.get(link.code)?.paired, app: __VERSION__, site });
+    const d = this.devices.get(link.code);
+    const proof = d?.pk ? await makeProof(d.pk, this.me.code, link.code).catch(() => undefined) : undefined;
+    this.send(link, { t: 'hello', v: PROTOCOL, name: this.deviceName(), platform: platformName(), paired: !!d?.paired, app: __VERSION__, site, id: this.id, knows: !!d?.vk, proof });
   }
+
+  /** Gives a saved device that takes part in proofs a key to check this device with, once. */
+  private offerKey(link: Link) {
+    const d = this.devices.get(link.code);
+    if (!d?.paired || !link.modern || link.knows) return;
+    if (!d.pk) d.pk = newKey();
+    if (this.send(link, { t: 'key', k: d.pk })) link.knows = true;
+    this.saveSoon(false);
+  }
+
+  /**
+   * Works out who sent a hello. A saved device under another code with this id, whose key checks the proof, has
+   * changed its code: its entry moves to the new code. An id without a valid proof proves nothing and changes nothing.
+   */
+  private async recognise(link: Link, id: string, proof: unknown): Promise<void> {
+    const d = this.devices.get(link.code);
+    if (typeof proof === 'string') {
+      // The same device under the same code (its id may be new: two installs joined into one, as the website and the
+      // extension of one browser do).
+      if (d?.vk && (await checkProof(d.vk, proof, link.code, this.me.code))) {
+        d.id = id;
+        return;
+      }
+      // A saved device under another code: the one with this id first, then any that holds a key.
+      const others = [...this.devices.values()].filter((e) => e.code !== link.code && e.vk).sort((a, b) => Number(b.id === id) - Number(a.id === id));
+      for (const e of others)
+        if (await checkProof(e.vk as string, proof, link.code, this.me.code)) {
+          this.moved(e, link.code, id);
+          return;
+        }
+    }
+    if (!d?.id || d.id === id) return;
+    // Another install is now behind this code: keys given to the earlier one do not carry over.
+    d.vk = undefined;
+    d.pk = undefined;
+    d.id = id;
+  }
+
+  /** `old` proved it now uses `code`: one entry under the new code, keeping your name for it and what waits for it. */
+  private moved(old: Device, code: string, id = old.id) {
+    const cur = this.devices.get(code);
+    const merged: Device = { ...old, ...(cur ?? {}), code, alias: old.alias ?? cur?.alias, paired: old.paired || !!cur?.paired, met: old.met || cur?.met, id, vk: old.vk, pk: old.pk, askedAt: undefined, declined: undefined, movedTo: undefined };
+    this.devices.delete(old.code);
+    this.devices.set(code, merged);
+    this.misses.delete(old.code);
+    this.dropDial(old.code);
+    this.follow.delete(code);
+    for (const t of this.transfers.values()) if (t.peer === old.code) t.peer = code;
+    this.host.event({ type: 'moved', device: { ...merged }, from: old.code });
+    // The hello it got from here was written before it was recognised (not saved, no proof): say it again, and send
+    // what was waiting for it.
+    const link = this.linkFor(code);
+    if (link) void this.hello(link).finally(() => this.pump(link));
+    this.saveSoon(true);
+    this.emit();
+  }
+
 
   /** The extension does not know where the website is hosted; a saved device that runs the website tells it. */
   private learnSite(site: string | undefined) {
@@ -558,31 +655,14 @@ export class Engine {
   private onMsg(link: Link, m: Msg) {
     switch (m.t) {
       case 'hello': {
-        let d = this.devices.get(link.code);
-        const asked = !!d?.pairedBack;
-        if (!d) {
-          d = { code: link.code, name: '', platform: '', paired: false, pairedBack: false, online: true };
-          this.devices.set(link.code, d);
-        }
-        d.name = String(m.name || 'Device').slice(0, 60);
-        d.platform = String(m.platform || '').slice(0, 60);
-        d.pairedBack = !!m.paired;
-        d.awayAt = undefined;
-        if (d.paired && d.pairedBack) {
-          d.met = true;
-          d.askedAt = undefined;
-        }
-        d.online = true;
-        d.lastSeen = Date.now();
-        // Nobody is connected without a yes on this device, however the other one got the code.
-        if (!d.paired && d.pairedBack && !asked) this.host.event({ type: 'pair', device: { ...d } });
-        link.site = m.site;
-        this.tellPlace(link);
-        if (d.paired) {
-          this.learnSite(m.site);
-          this.saveSoon(false);
-        }
-        this.emit();
+        void this.onHello(link, m);
+        return;
+      }
+      case 'key': {
+        const d = this.devices.get(link.code);
+        if (!d || !isKey(m.k)) return;
+        d.vk = m.k;
+        this.saveSoon(false);
         return;
       }
       case 'offer':
@@ -681,6 +761,44 @@ export class Engine {
         return;
       }
     }
+  }
+
+  private async onHello(link: Link, m: Extract<Msg, { t: 'hello' }>) {
+    link.modern = isDeviceId(m.id);
+    // A hello written before the key from here arrived still says no: once sent, it is known.
+    link.knows = link.knows || !!m.knows;
+    // Recognise it first: a saved device under a new code must not show up as a stranger asking to connect.
+    if (link.modern) await this.recognise(link, m.id as string, m.proof);
+    if (this.links.get(link.code) !== link) return;
+    this.checkFollow(link.code);
+    let d = this.devices.get(link.code);
+    const asked = !!d?.pairedBack;
+    if (!d) {
+      d = { code: link.code, name: '', platform: '', paired: false, pairedBack: false, online: true };
+      this.devices.set(link.code, d);
+    }
+    // First time this device shows its id (and no other entry claims it): remember it.
+    if (link.modern && !d.id && ![...this.devices.values()].some((e) => e.id === m.id)) d.id = m.id;
+    d.name = String(m.name || 'Device').slice(0, 60);
+    d.platform = String(m.platform || '').slice(0, 60);
+    d.pairedBack = !!m.paired;
+    d.awayAt = undefined;
+    if (d.paired && d.pairedBack) {
+      d.met = true;
+      d.askedAt = undefined;
+    }
+    d.online = true;
+    d.lastSeen = Date.now();
+    // Nobody is connected without a yes on this device, however the other one got the code.
+    if (!d.paired && d.pairedBack && !asked) this.host.event({ type: 'pair', device: { ...d } });
+    link.site = m.site;
+    this.tellPlace(link);
+    if (d.paired) {
+      this.learnSite(m.site);
+      this.saveSoon(false);
+    }
+    this.offerKey(link);
+    this.emit();
   }
 
   private onOffer(link: Link, m: Extract<Msg, { t: 'offer' }>) {
@@ -1183,6 +1301,64 @@ export class Engine {
     this.emit();
   }
 
+  /**
+   * The nearby service shows a saved device's id under another code (Device.movedTo), and you said to use it.
+   * A device that holds a key from it is only moved once the new code proves it (its hello); until then what you
+   * send waits for the saved device. Without a key, your word is all there is: the entry moves now.
+   */
+  followDevice(code: string): string {
+    const d = this.devices.get(code);
+    const to = d && this.movedTo(d);
+    if (!d || !to) return code;
+    if (!d.vk) {
+      this.moved(d, to);
+      this.dial(to);
+      return to;
+    }
+    this.follow.set(to, code);
+    this.misses.delete(to);
+    this.dial(to);
+    return code;
+  }
+
+  /** A code dialled by followDevice said hello: tell if it did not prove to be the device it was taken for. */
+  private checkFollow(code: string) {
+    const old = this.follow.get(code);
+    if (!old) return;
+    this.follow.delete(code);
+    const d = this.devices.get(old);
+    if (d) this.host.event({ type: 'notSame', device: { ...d }, code });
+  }
+
+  /** The code of a saved, offline device's id in the nearby list, when that is a different code. */
+  private movedTo(d: Device): string | undefined {
+    if (!d.paired || d.online || !d.id) return undefined;
+    const n = this.nearby.find((x) => x.id === d.id && x.code !== d.code);
+    return n && !this.devices.get(n.code)?.paired ? n.code : undefined;
+  }
+
+  /**
+   * The code is in use on another device for good: both run with the same stored identity (a copied browser
+   * profile). This one starts over with a new code and id, so neither is mistaken for the other; saved devices see
+   * it as a new device that asks to connect.
+   */
+  private async renew() {
+    this.leaveNearby();
+    const code = newCode();
+    this.id = newDeviceId();
+    await this.host.save(ID, this.id);
+    await this.host.save(CODE, code);
+    for (const d of this.devices.values()) d.pk = undefined;
+    this.me = { ...this.me, code, name: '' };
+    this.me = { ...this.me, name: this.deviceName() };
+    this.idTaken = 0;
+    this.idTakenSince = 0;
+    this.misses.clear();
+    this.saveSoon(false);
+    this.host.event({ type: 'renewed', code });
+    this.connectPeer();
+  }
+
   /** Where this device is now. Connected devices hear it; null takes it back. */
   setPlace(place: Place | null) {
     const next = this.settings.location ? placeOf(place) : undefined;
@@ -1215,12 +1391,17 @@ export class Engine {
     return this.settings;
   }
 
-  /** A new code: devices that saved the old one must add this device again. */
+  /**
+   * A new code. The device id and keys stay, so saved devices that hold a key from this one follow by themselves
+   * when it calls them (they check its proof); others must add the new code.
+   */
   async newCode(): Promise<string> {
+    this.leaveNearby();
     const code = newCode();
     await this.host.save(CODE, code);
     this.me = { ...this.me, code, name: '' };
     this.me = { ...this.me, name: this.deviceName() };
+    this.misses.clear();
     this.connectPeer();
     return code;
   }
@@ -1302,9 +1483,11 @@ export class Engine {
     const transfers = [...this.transfers.values()]
       .sort((a, b) => b.createdAt - a.createdAt)
       .map((t) => ({ ...t, files: t.files.slice(0, STATE_FILES).map((f) => ({ ...f })), fileCount: t.files.length }));
-    const devices = [...this.devices.values()].map((d) => ({ ...d })).sort((a, b) => Number(b.paired) - Number(a.paired) || Number(b.online) - Number(a.online) || (a.alias || a.name).localeCompare(b.alias || b.name));
+    const devices = [...this.devices.values()].map((d) => ({ ...d, vk: undefined, pk: undefined, movedTo: this.movedTo(d) })).sort((a, b) => Number(b.paired) - Number(a.paired) || Number(b.online) - Number(a.online) || (a.alias || a.name).localeCompare(b.alias || b.name));
     // Nearby devices already in the list are shown there, not twice.
-    const nearby = this.nearby.filter((n) => !this.devices.get(n.code)?.paired);
+    // So is a saved device that shows up under a new code (Device.movedTo).
+    const moved = new Set(devices.map((d) => d.movedTo).filter(Boolean));
+    const nearby = this.nearby.filter((n) => !this.devices.get(n.code)?.paired && !moved.has(n.code));
     return { me: { ...this.me }, devices, nearby, transfers, settings: { ...this.settings }, version: __VERSION__, host: this.host.kind };
   }
 
@@ -1342,7 +1525,7 @@ export class Engine {
   }
 
   private async persist() {
-    const devices = [...this.devices.values()].filter((d) => d.paired).map(({ code, name, alias, platform, lastSeen }) => ({ code, name, alias, platform, lastSeen }));
+    const devices = [...this.devices.values()].filter((d) => d.paired).map(({ code, name, alias, platform, lastSeen, met, id, vk, pk }) => ({ code, name, alias, platform, lastSeen, met, id, vk, pk }));
     if (this.historyDirty) {
       this.historyDirty = false;
       await this.saveHistory(false);
@@ -1369,6 +1552,92 @@ export class Engine {
         list = list.slice(0, Math.floor(list.length / 2));
       }
     }
+  }
+
+  // ---------- one device in two places (src/core/twin.ts) ----------
+
+  /** Transfers moving now (they stop if this engine stops). */
+  busy(): number {
+    let n = 0;
+    for (const t of this.transfers.values()) if (t.status === 'active' || t.status === 'offered') n++;
+    return n;
+  }
+
+  /** Resolves once no transfer is moving. */
+  whenIdle(): Promise<void> {
+    return new Promise((resolve) => {
+      const check = () => (this.busy() ? setTimeout(check, 500) : resolve());
+      check();
+    });
+  }
+
+  get running() {
+    return this.started && !this.stopped;
+  }
+
+  snapshot(): Snapshot {
+    return {
+      code: this.me.code,
+      id: this.id,
+      devices: [...this.devices.values()].filter((d) => d.paired).map(({ code, name, alias, platform, lastSeen, met, id, vk, pk }) => ({ code, name, alias, platform, lastSeen, met, id, vk, pk, paired: true, pairedBack: false, online: false })),
+      history: [...this.transfers.values()].sort((a, b) => b.createdAt - a.createdAt).slice(0, MAX_HISTORY).map((t) => ({ ...t, speed: 0 })),
+      settings: { ...this.settings },
+    };
+  }
+
+  /**
+   * Takes over what the other place had (only while stopped; resume() connects with it). Settings named in `local`
+   * keep their value here: they only make sense in this place.
+   */
+  async adopt(s: Snapshot, local: (keyof Settings)[] = []) {
+    if (this.running) throw new Error('Stop first');
+    const settings = { ...DEFAULT_SETTINGS, ...s.settings };
+    for (const k of local) (settings as unknown as Record<string, unknown>)[k] = this.settings[k];
+    this.settings = settings;
+    this.id = s.id;
+    this.me = { ...this.me, code: s.code, name: '' };
+    this.me = { ...this.me, name: this.deviceName() };
+    this.devices.clear();
+    for (const d of s.devices) this.devices.set(d.code, { ...d, paired: true, online: false, pairedBack: false });
+    // Files stored here stay while the shared history still lists them.
+    const kept = new Set(s.history.map((t) => t.id));
+    for (const t of this.transfers.values()) if (!kept.has(t.id)) this.host.forget(t);
+    this.transfers.clear();
+    this.out.clear();
+    this.incoming.clear();
+    for (const t of s.history) this.transfers.set(t.id, isFinished(t) ? t : { ...t, status: 'failed', error: 'Stopped when DropKiwi moved to the other place', speed: 0 });
+    this.misses.clear();
+    this.nearby = [];
+    await this.host.save(CODE, s.code);
+    await this.host.save(ID, s.id);
+    await this.host.save(SETTINGS, this.settings);
+    this.historyDirty = true;
+    await this.persist();
+    this.emit();
+  }
+
+  /**
+   * Two places that were separate devices become one (the first time the website meets the extension). The one
+   * with more saved devices keeps its code and id; both lists and histories are joined. Saved devices of the other
+   * follow the kept code by themselves if they hold a key from it (Engine.recognise matches on keys, not only ids).
+   */
+  static merge(a: Snapshot, b: Snapshot): Snapshot {
+    const [win, lose] = b.devices.length > a.devices.length ? [b, a] : [a, b];
+    const devices = new Map<string, Device>();
+    for (const d of [...lose.devices, ...win.devices]) {
+      if (d.code === win.code || d.code === lose.code) continue;
+      const had = devices.get(d.code);
+      devices.set(d.code, had ? { ...had, ...d, alias: d.alias ?? had.alias, id: d.id ?? had.id, vk: d.vk ?? had.vk, pk: d.pk ?? had.pk } : d);
+    }
+    const history = new Map<string, Transfer>();
+    for (const t of [...lose.history, ...win.history]) history.set(t.id, t);
+    return {
+      code: win.code,
+      id: win.id,
+      devices: [...devices.values()],
+      history: [...history.values()].sort((x, y) => y.createdAt - x.createdAt).slice(0, MAX_HISTORY),
+      settings: { ...lose.settings, ...win.settings, deviceName: win.settings.deviceName || lose.settings.deviceName },
+    };
   }
 
   /** Text pasted into the send box: a link stays a link. */

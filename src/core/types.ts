@@ -38,6 +38,14 @@ export interface Device {
   lastSeen?: number;
   /** Where it is, if it shares that. */
   place?: Place;
+  /** Its lasting device id (stays when its code changes). */
+  id?: string;
+  /** The key it gave this device: checks that a hello under a new code really comes from it. */
+  vk?: string;
+  /** The key this device gave it, to prove itself the same way. */
+  pk?: string;
+  /** It is offline here, but the nearby service shows its id under this other code: it has probably changed code. */
+  movedTo?: string;
 }
 
 export type TransferStatus =
@@ -114,6 +122,8 @@ export interface NearbyDevice {
   code: string;
   name: string;
   platform: string;
+  /** Its lasting device id, if it sends one (only a hint: the nearby service cannot check it). */
+  id?: string;
 }
 
 export interface EngineState {
@@ -126,6 +136,21 @@ export interface EngineState {
   version: string;
   /** Who runs the engine: the extension or the website. */
   host: 'extension' | 'web';
+  /**
+   * The website and the extension of one browser are one device: one code, one list, one history. Only one of the
+   * two runs at a time; this says the other one runs now (see src/core/twin.ts).
+   */
+  elsewhere?: 'web' | 'extension';
+}
+
+/** Everything that makes a device itself, handed between the website and the extension of one browser. */
+export interface Snapshot {
+  code: string;
+  id: string;
+  /** Saved devices, with their keys. */
+  devices: Device[];
+  history: Transfer[];
+  settings: Settings;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -161,6 +186,13 @@ export interface Commands {
   setPlace(place: Place | null): void;
   updateSettings(patch: Partial<Settings>): Settings;
   newCode(): string;
+  /**
+   * Extension only, while the website of this browser runs DropKiwi: run it here instead. 'check' only counts the
+   * transfers running there; 'idle' moves once they have finished; 'now' moves at once (they stop).
+   */
+  useHere(mode: 'check' | 'idle' | 'now'): { busy: number; moved: boolean };
+  /** A saved device seems to have a new code (Device.movedTo): use it. Returns the code to send to now. */
+  followDevice(code: string): string;
   reconnect(): void;
   openFile(id: string, index: number, show: boolean): void;
 }
