@@ -11,6 +11,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 import '../core/models.dart';
+import '../core/ports.dart';
 
 enum DeviceKind { phone, tv, watch }
 
@@ -47,6 +48,7 @@ class Shared {
 class Native {
   static const _app = MethodChannel('dropkiwi/native');
   static const _screen = MethodChannel('dropkiwi/screen');
+  static const _local = MethodChannel('dropkiwi/local');
   static bool get android => !kIsWeb && Platform.isAndroid;
   static bool get ios => !kIsWeb && Platform.isIOS;
 
@@ -55,6 +57,9 @@ class Native {
 
   /// Another app shared something: call [takeShared].
   static final sharing = StreamController<void>.broadcast();
+
+  /// The hotspot this phone joined went away (the other phone stopped it, or walked off).
+  static final hotspotLost = StreamController<void>.broadcast();
 
   static bool _listening = false;
   static void listen() {
@@ -67,6 +72,8 @@ class Native {
           if (a is Map) actions.add(('${a['name']}', '${a['id'] ?? ''}'));
         case 'shared':
           sharing.add(null);
+        case 'hotspotLost':
+          hotspotLost.add(null);
       }
       return null;
     });
@@ -256,6 +263,35 @@ class Native {
   }
 
   /// Opens the system's Downloads. False when nothing can.
+  // ---------- local link ----------
+
+  /// Lets discovery beacons in (many phones drop broadcasts to save power otherwise).
+  static Future<void> multicast(bool on) => _call<bool>(_local, 'multicast', {'on': on});
+
+  /// Asks for what making a hotspot needs (Nearby devices, or Location before Android 13).
+  static Future<bool> askNearby() async {
+    try {
+      return await _screen.invokeMethod<bool>('askNearby') ?? false;
+    } on MissingPluginException {
+      return false;
+    }
+  }
+
+  /// Starts a hotspot only DropKiwi uses. Throws a [PlatformException] whose message says what is wrong.
+  static Future<Hotspot> startHotspot() async {
+    final m = await _local.invokeMapMethod<String, Object?>('hotspotStart');
+    final ssid = m?['ssid'], pass = m?['pass'];
+    if (ssid is! String || ssid.isEmpty || pass is! String) throw PlatformException(code: 'failed', message: 'This device could not start a hotspot');
+    return Hotspot(ssid, pass, (m?['sec'] as num?)?.toInt() ?? 1);
+  }
+
+  static Future<void> stopHotspot() => _call<bool>(_local, 'hotspotStop');
+
+  /// Joins another phone's hotspot (Android asks the user once). Throws a [PlatformException] that says what is wrong.
+  static Future<void> joinHotspot(Hotspot h) => _local.invokeMethod<bool>('join', {'ssid': h.ssid, 'pass': h.pass, 'sec': h.security});
+
+  static Future<void> leaveHotspot() => _call<bool>(_local, 'leave');
+
   static Future<bool> openDownloads() async => await _call<bool>(_app, 'openDownloads') ?? false;
 }
 
@@ -331,4 +367,28 @@ class PathItem implements OutItem {
       await raf.close();
     }
   }
+}
+
+/// A hotspot only DropKiwi uses. [security]: Android's SoftApConfiguration security type (1 WPA2, 2 WPA3 with WPA2, 3 WPA3).
+class Hotspot {
+  const Hotspot(this.ssid, this.pass, [this.security = 1]);
+  final String ssid;
+  final String pass;
+  final int security;
+}
+
+/// AES-256-GCM on Android's own crypto (lib/net/lan.dart), on a background queue.
+class NativeSealer implements Sealer {
+  static const _seal = MethodChannel('dropkiwi/seal');
+
+  Future<Uint8List> _run(String method, Uint8List key, int counter, int type, Uint8List data) async {
+    final out = await _seal.invokeMethod<Uint8List>(method, {'k': key, 'n': counter, 't': type, 'd': data});
+    if (out == null) throw StateError('No answer from the sealer');
+    return out;
+  }
+
+  @override
+  Future<Uint8List> seal(Uint8List key, int counter, int type, Uint8List data) => _run('seal', key, counter, type, data);
+  @override
+  Future<Uint8List> open(Uint8List key, int counter, int type, Uint8List data) => _run('open', key, counter, type, data);
 }

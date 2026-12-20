@@ -254,6 +254,8 @@ class _RtcPipe implements Pipe {
   @override
   int? get maxMessageSize => null;
   @override
+  bool get direct => false;
+  @override
   set onBufferedLow(void Function()? fn) => _low = fn;
 
   Future<RTCPeerConnection> _makePc() async {

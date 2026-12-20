@@ -44,6 +44,8 @@ class MemPipe implements Pipe {
   @override
   int? get maxMessageSize => 64 * 1024;
   @override
+  bool get direct => false;
+  @override
   set onBufferedLow(void Function()? fn) {}
 
   @override

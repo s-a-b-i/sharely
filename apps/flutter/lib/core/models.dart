@@ -122,18 +122,24 @@ class Device {
 }
 
 class NearbyDevice {
-  const NearbyDevice({required this.code, required this.name, required this.platform, this.id});
+  const NearbyDevice({required this.code, required this.name, required this.platform, this.id, this.local = false, this.hidden = false});
   final String code;
   final String name;
   final String platform;
+
+  /// Heard on this Wi-Fi or hotspot, so files go straight there without the internet.
+  final bool local;
+
+  /// Turned off "Show me to nearby devices": only its saved devices use the local link, it stays off the nearby list.
+  final bool hidden;
 
   /// Its lasting device id, if it sends one: only a hint, the nearby service cannot check it.
   final String? id;
 
   @override
-  bool operator ==(Object other) => other is NearbyDevice && other.code == code && other.name == name && other.platform == platform && other.id == id;
+  bool operator ==(Object other) => other is NearbyDevice && other.code == code && other.name == name && other.platform == platform && other.id == id && other.local == local && other.hidden == hidden;
   @override
-  int get hashCode => Object.hash(code, name, platform, id);
+  int get hashCode => Object.hash(code, name, platform, id, local, hidden);
 }
 
 class TransferFile {
@@ -240,7 +246,7 @@ class Stats {
 enum MeStatus { starting, online, offline, error }
 
 class Me {
-  const Me({this.code = '', this.name = '', this.status = MeStatus.starting, this.error, this.place});
+  const Me({this.code = '', this.name = '', this.status = MeStatus.starting, this.error, this.place, this.localOnly = false});
   final String code;
 
   /// The name other devices see: the one typed in Settings, or a two-word name made from the code.
@@ -251,12 +257,16 @@ class Me {
   /// Where this device is, while distances are on.
   final Place? place;
 
-  Me copyWith({String? code, String? name, MeStatus? status, String? error, bool clearError = false, Place? place, bool clearPlace = false}) => Me(
+  /// Online without internet: only devices on the same Wi-Fi or hotspot can be reached.
+  final bool localOnly;
+
+  Me copyWith({String? code, String? name, MeStatus? status, String? error, bool clearError = false, Place? place, bool clearPlace = false, bool? localOnly}) => Me(
         code: code ?? this.code,
         name: name ?? this.name,
         status: status ?? this.status,
         error: clearError ? null : (error ?? this.error),
         place: clearPlace ? null : (place ?? this.place),
+        localOnly: localOnly ?? this.localOnly,
       );
 }
 

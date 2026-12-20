@@ -82,6 +82,12 @@ class Engine {
   final Map<String, Transfer> transfers = {};
   List<NearbyDevice> nearby = const [];
 
+  /// From the nearby service ([_webNearby]) and heard on this Wi-Fi or hotspot ([_lanNearby], hidden ones included).
+  List<NearbyDevice> _webNearby = const [], _lanNearby = const [];
+
+  /// When this device last tried to move an internet link to the local link, per code.
+  final _upgraded = <String, int>{};
+
   final _links = <String, _Link>{};
   final _dialing = <String, (Pipe, int)>{};
   final _out = <String, _Out>{};
@@ -166,6 +172,7 @@ class Engine {
     me = Me(code: code, name: _nameFor(code));
 
     _subs.add(network.events.listen(_onNet));
+    if (network case final LocalPeers l) _subs.add(l.local.listen(_onLocal));
     _subs.add(network.incoming.listen((e) {
       final code = codeFromPeerId(e.$1);
       if (code == null) return e.$2.close();
@@ -233,7 +240,8 @@ class Engine {
     await store.set('settings', jsonEncode(settings.toJson()));
     if (old.location && !settings.location) _placeNow(null);
     if (!settings.discoverable) {
-      nearby = const [];
+      _webNearby = const [];
+      _mergeNearby();
       if (old.discoverable) await _leaveNearby();
     } else {
       unawaited(_checkNearby());
@@ -264,7 +272,9 @@ class Engine {
     if (_offline || _stopped) return;
     _offline = true;
     await _leaveNearby();
-    nearby = const [];
+    _webNearby = const [];
+    _lanNearby = const [];
+    _mergeNearby();
     // The same as each connection dropping: what was moving pauses, to continue from what arrived.
     for (final l in _links.values.toList()) {
       _links.remove(l.code);
@@ -310,21 +320,21 @@ class Engine {
         unawaited(_renew());
         return;
       }
-    } else if (e.status == NetStatus.online) {
+    } else if (e.status == NetStatus.online && !e.local) {
       _idTakenSince = 0;
     }
     switch (e.status) {
       case NetStatus.online:
-        me = me.copyWith(status: MeStatus.online, clearError: true);
+        me = me.copyWith(status: MeStatus.online, clearError: true, localOnly: e.local);
         _misses.clear();
         _dialAll();
         unawaited(_checkNearby());
       case NetStatus.starting:
-        me = me.copyWith(status: MeStatus.starting, clearError: true);
+        me = me.copyWith(status: MeStatus.starting, clearError: true, localOnly: false);
       case NetStatus.offline:
-        me = me.copyWith(status: MeStatus.offline, error: e.error ?? 'Cannot reach the connection server. Retrying…');
+        me = me.copyWith(status: MeStatus.offline, error: e.error ?? 'Cannot reach the connection server. Retrying…', localOnly: false);
       case NetStatus.error:
-        me = me.copyWith(status: MeStatus.error, error: e.error);
+        me = me.copyWith(status: MeStatus.error, error: e.error, localOnly: false);
     }
     _emit();
   }
@@ -1297,12 +1307,62 @@ class Engine {
           .where((d) => d.code.isNotEmpty && d.code != me.code)
           .take(20)
           .toList();
-      nearby = next;
+      _webNearby = next;
     } catch (_) {
-      nearby = const [];
+      _webNearby = const [];
     } finally {
+      _mergeNearby();
       _nearbyBusy = false;
       _emit();
+    }
+  }
+
+  /// Devices on this Wi-Fi first (files go there fastest), then the ones the nearby service knows.
+  void _mergeNearby() {
+    final lan = settings.discoverable ? [for (final n in _lanNearby) if (!n.hidden && n.code != me.code) n] : const <NearbyDevice>[];
+    final codes = {for (final n in lan) n.code};
+    nearby = [...lan, for (final n in _webNearby) if (!codes.contains(n.code)) n];
+  }
+
+  /// Whether [code] is on this Wi-Fi or hotspot right now.
+  bool isLocal(String code) => _lanNearby.any((n) => n.code == code);
+
+  /// Whether the open link to [code] goes straight over the local network.
+  bool isDirect(String code) => _links[code]?.pipe.direct ?? false;
+
+  /// The keys the local link needs to prove both ends (lib/net/lan.dart).
+  ({String? give, String? check}) linkKeys(String code) {
+    final d = devices[code];
+    return (give: d != null && d.paired ? d.pk : null, check: d?.vk);
+  }
+
+  /// The devices on the local network changed. A saved one that just showed up is called at once (over the local
+  /// link, as the network picks it); one already linked over the internet moves to the local link when nothing is
+  /// moving, which the side with the smaller code does so both do not try at once.
+  void _onLocal(List<NearbyDevice> list) {
+    if (_stopped || _offline) return;
+    _lanNearby = list;
+    _mergeNearby();
+    _emit();
+    if (me.status != MeStatus.online) return;
+    final t0 = now();
+    for (final n in list) {
+      final d = devices[n.code];
+      if (d == null || !d.paired || n.code == me.code) continue;
+      final link = _links[n.code];
+      if (link == null || !link.open) {
+        final dialing = _dialing[n.code];
+        if (dialing != null && !dialing.$1.direct) {
+          _dialing.remove(n.code);
+          dialing.$1.close();
+        }
+        _misses.remove(n.code);
+        _dial(n.code);
+      } else if (!link.pipe.direct && link.sending == null && link.receiving == null && me.code.compareTo(n.code) < 0 && t0 - (_upgraded[n.code] ?? 0) > 30000) {
+        _upgraded[n.code] = t0;
+        // Replaces the internet link once it opens (see _attach).
+        _attach(network.dial(peerId(n.code)), n.code, me.code);
+      }
     }
   }
 

@@ -23,16 +23,51 @@ abstract class Pipe {
 
   /// Called when the channel's buffer drains below 1 MB.
   set onBufferedLow(void Function()? fn);
+
+  /// A straight local link (same Wi-Fi or hotspot), not one over the internet.
+  bool get direct;
   void close();
 }
 
 enum NetStatus { starting, online, offline, error }
 
 class NetEvent {
-  const NetEvent(this.status, [this.error, this.idTaken = false]);
+  const NetEvent(this.status, [this.error, this.idTaken = false, this.local = false]);
   final NetStatus status;
   final String? error;
   final bool idTaken;
+
+  /// Online through the local network only (no internet): nearby devices can still be reached.
+  final bool local;
+}
+
+/// A network that also hears devices on the same Wi-Fi or hotspot.
+abstract class LocalPeers {
+  /// Everyone heard on the local network right now, each time the list changes (hidden ones included).
+  Stream<List<NearbyDevice>> get local;
+}
+
+/// The keys the engine holds for a saved device: [give] is the one this device gave it (to prove itself with),
+/// [check] the one it gave this device (to check it with). Both null for a device that is not saved.
+typedef LinkKeys = ({String? give, String? check});
+
+/// What this device tells others on the local network.
+typedef LanMe = ({String name, String platform, String id, bool hidden});
+
+/// AES-256-GCM for the local link (docs/PROTOCOL.md, "Local link"), done by the platform: Dart's own crypto is far
+/// too slow for file bytes. The nonce is 4 zero bytes and [counter] as 8 bytes big-endian; the frame [type] (one byte)
+/// is the associated data; the result is the ciphertext followed by the 16-byte tag.
+abstract class Sealer {
+  Future<Uint8List> seal(Uint8List key, int counter, int type, Uint8List data);
+
+  /// Throws when the bytes were changed or do not belong to this key and counter.
+  Future<Uint8List> open(Uint8List key, int counter, int type, Uint8List data);
+}
+
+/// The local link's network (lib/net/lan.dart): it can only reach devices it has heard.
+abstract class LocalNetwork implements Network, LocalPeers {
+  /// Whether [peerId] was heard on the local network lately.
+  bool has(String peerId);
 }
 
 /// The signalling layer: registers this device's peer id and opens pipes to other ids.

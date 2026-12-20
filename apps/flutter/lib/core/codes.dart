@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:math';
 
 /// Device codes: 8 characters from an alphabet without look-alikes (no 0/O, 1/I/L, U).
@@ -102,4 +103,33 @@ String nameOf(String code) {
     h = ((x & 0xffff) * 0x01000193 + (((x >> 16) * 0x01000193) % 0x10000) * 0x10000) % 0x100000000;
   }
   return '${_adjectives[h % _adjectives.length]} ${_animals[(h ~/ _adjectives.length) % _animals.length]}';
+}
+
+/// What a hotspot QR code carries besides the code: the hotspot to join and where this device listens on it.
+typedef HotspotInvite = ({String ssid, String pass, int security, List<String> addresses, int port});
+
+/// The QR code of a phone that made its own hotspot: the usual invite link, plus `w=` with the hotspot. DropKiwi on
+/// the other phone joins the hotspot and connects without internet; anything else just sees an invite link.
+String hotspotLink(String site, String code, HotspotInvite h) {
+  final w = base64Url.encode(utf8.encode(jsonEncode({'s': h.ssid, 'p': h.pass, 'x': h.security, 'a': h.addresses, 'u': h.port}))).replaceAll('=', '');
+  return '${qrText(site, code)}&w=$w';
+}
+
+/// The hotspot in a scanned link, or null when there is none (or it does not make sense).
+HotspotInvite? hotspotOf(String link) {
+  final m = RegExp(r'[#&]w=([A-Za-z0-9_-]+)').firstMatch(link);
+  if (m == null) return null;
+  try {
+    final raw = m.group(1)!;
+    final j = jsonDecode(utf8.decode(base64Url.decode(raw + '=' * ((4 - raw.length % 4) % 4))));
+    if (j is! Map) return null;
+    final ssid = j['s'], pass = j['p'], port = j['u'], addresses = j['a'];
+    if (ssid is! String || ssid.isEmpty || ssid.length > 32 || pass is! String || pass.length > 63) return null;
+    if (port is! int || port <= 0 || port > 65535 || addresses is! List) return null;
+    final ips = [for (final a in addresses.take(8)) if (a is String && RegExp(r'^\d{1,3}(\.\d{1,3}){3}$').hasMatch(a)) a];
+    final sec = j['x'];
+    return (ssid: ssid, pass: pass, security: sec is int ? sec : 1, addresses: ips, port: port);
+  } catch (_) {
+    return null;
+  }
 }

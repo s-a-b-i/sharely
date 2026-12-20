@@ -39,3 +39,18 @@ bool checkProof(String? key, Object? proof, String from, String to) {
   }
   return diff == 0;
 }
+
+/// The proof for a local (Wi-Fi or hotspot) link from [from] to [to]: like [makeProof], but tied to the TLS
+/// certificate the client saw ([fp]) and a fresh [nonce] from the server, so it cannot be replayed or relayed.
+String makeLinkProof(String key, String from, String to, String fp, String nonce) =>
+    _b64(Hmac(sha256, _unb64(key)).convert(utf8.encode('dklan|$from|$to|$fp|$nonce')).bytes);
+
+bool checkLinkProof(String? key, Object? proof, String from, String to, String fp, String nonce) {
+  if (!isKey(key) || proof is! String || proof.length != 43) return false;
+  final want = makeLinkProof(key!, from, to, fp, nonce);
+  var diff = 0;
+  for (var i = 0; i < want.length; i++) {
+    diff |= want.codeUnitAt(i) ^ proof.codeUnitAt(i);
+  }
+  return diff == 0;
+}

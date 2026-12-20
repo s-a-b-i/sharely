@@ -29,8 +29,18 @@ Future<void> main() async {
   final test = io.testParams();
   final kind = switch (test['kind']) { 'tv' => DeviceKind.tv, 'watch' => DeviceKind.watch, _ => await Native.kind() };
   final net = PeerJsNetwork(() => engine.settings);
+  // Devices on the same Wi-Fi or hotspot talk straight to each other (fast, and without internet). Not in the web
+  // test build, which runs against a local signalling server only.
+  final network = test['signal'] != null
+      ? net
+      : io.withLocal(
+          net,
+          store,
+          () => (name: engine.deviceName, platform: engine.platform, id: engine.id, hidden: !engine.settings.discoverable),
+          (code) => engine.linkKeys(code),
+        );
   engine = Engine(
-    network: net,
+    network: network,
     store: store,
     files: files,
     platform: _platformName(kind),
