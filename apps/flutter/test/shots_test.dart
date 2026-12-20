@@ -1,4 +1,6 @@
-// Pictures of every screen, to look at: `SHOTS=1 flutter test test/shots_test.dart` writes PNGs to build/shots.
+// Every screen at the sizes it really meets (a TV is only 960 x 540 points, a small phone with large text, a watch).
+// It always runs: anything that overflows ("BOTTOM OVERFLOWED BY 57 PIXELS") fails it. With
+// `SHOTS=1 flutter test test/shots_test.dart` it also writes PNGs to build/shots, to look at.
 // The engine is never started; its state is set by hand below, so nothing goes over a network.
 import 'dart:io';
 import 'dart:ui' as ui;
@@ -20,10 +22,13 @@ import 'fakes.dart';
 final _on = Platform.environment['SHOTS'] == '1';
 const _now = 1766150000000;
 
-Engine _engine({bool devices = true, bool busy = false, bool request = false, bool history = false}) {
-  final e = Engine(network: MemNetwork(MemHub()), store: MemStore(), files: MemFiles(), platform: 'DropKiwi app on Android', now: () => _now);
+Engine _engine({String platform = 'DropKiwi app on Android', bool devices = true, bool one = false, bool busy = false, bool request = false, bool history = false}) {
+  final e = Engine(network: MemNetwork(MemHub()), store: MemStore(), files: MemFiles(), platform: platform, now: () => _now);
   e.me = const Me(code: 'K7QM2XPA', name: 'Pixel 9 Pro', status: MeStatus.online);
-  if (devices) {
+  if (one) {
+    e.devices['FFFF7777'] = Device(code: 'FFFF7777', name: 'Google Pixel 7a', platform: 'DropKiwi app on Android', paired: true, pairedBack: true, online: true, lastSeen: _now);
+  }
+  if (devices && !one) {
     e.devices['AAAA2222'] = Device(code: 'AAAA2222', name: 'MacBook Air', platform: 'Chrome on macOS', paired: true, pairedBack: true, online: true, lastSeen: _now);
     e.devices['BBBB3333'] = Device(code: 'BBBB3333', name: "Sara's iPhone", platform: 'DropKiwi app on iOS', paired: true, pairedBack: true, online: true, lastSeen: _now);
     e.devices['CCCC4444'] = Device(code: 'CCCC4444', name: 'Living room TV', platform: 'DropKiwi app on Android TV', paired: true, lastSeen: _now - 7200000);
@@ -63,9 +68,11 @@ Future<void> _fonts() async {
   }
 }
 
-Future<void> _shot(WidgetTester tester, String name, Engine engine, {Size size = const Size(412, 915), bool dark = false, DeviceKind kind = DeviceKind.phone, Future<void> Function()? act}) async {
+Future<void> _shot(WidgetTester tester, String name, Engine engine,
+    {Size size = const Size(412, 915), bool dark = false, DeviceKind kind = DeviceKind.phone, double text = 1, Future<void> Function()? act}) async {
   tester.view.physicalSize = size * 2;
   tester.view.devicePixelRatio = 2;
+  tester.platformDispatcher.textScaleFactorTestValue = text;
   tester.platformDispatcher.platformBrightnessTestValue = dark ? Brightness.dark : Brightness.light;
   final hop = Hop(engine, kind);
   final palette = dark ? Palette.night : Palette.light;
@@ -97,20 +104,24 @@ Future<void> _shot(WidgetTester tester, String name, Engine engine, {Size size =
       await tester.pump(const Duration(milliseconds: 500));
     }
   }
+  final problem = tester.takeException();
   final boundary = key.currentContext!.findRenderObject()! as RenderRepaintBoundary;
-  await tester.runAsync(() async {
+  if (_on) {
+   await tester.runAsync(() async {
     final ui.Image img = await boundary.toImage(pixelRatio: 2);
     final png = await img.toByteData(format: ui.ImageByteFormat.png);
     Directory('build/shots').createSync(recursive: true);
     File('build/shots/$name.png').writeAsBytesSync(png!.buffer.asUint8List());
-  });
+   });
+  }
+  expect(problem, isNull, reason: '$name: something did not fit');
   await tester.pumpWidget(const SizedBox());
   await tester.pump(const Duration(seconds: 1));
 }
 
 void main() {
   setUpAll(() async {
-    if (_on) await _fonts();
+    await _fonts();
   });
 
   testWidgets('screens', (tester) async {
@@ -123,12 +134,37 @@ void main() {
       await _shot(tester, 'phone-files-$s', _engine(busy: true, history: true), dark: dark, act: () => tester.tap(find.bySemanticsLabel('Files')));
       await _shot(tester, 'phone-settings-$s', _engine(), dark: dark, act: () => tester.tap(find.bySemanticsLabel('Settings')));
       await _shot(tester, 'phone-send-$s', _engine(), dark: dark, act: () => tester.tap(find.bySemanticsLabel('Send').first));
-      await _shot(tester, 'phone-connect-$s', _engine(devices: false), dark: dark, act: () => tester.tap(find.bySemanticsLabel(RegExp('^Show it larger'))));
-      await _shot(tester, 'tv-home-$s', _engine(), size: const Size(960, 540), kind: DeviceKind.tv, dark: dark);
-      await _shot(tester, 'watch-$s', _engine(devices: false), size: const Size(225, 225), kind: DeviceKind.watch, dark: dark);
+      await _shot(tester, 'phone-connect-$s', _engine(platform: 'DropKiwi app on Android TV', devices: false), dark: dark, act: () => tester.tap(find.bySemanticsLabel(RegExp('^Show it larger'))));
+      await _shot(tester, 'tv-home-$s', _engine(platform: 'DropKiwi app on Android TV'), size: const Size(960, 540), kind: DeviceKind.tv, dark: dark);
+      await _shot(tester, 'tv-one-$s', _engine(platform: 'DropKiwi app on Android TV', one: true), size: const Size(960, 540), kind: DeviceKind.tv, dark: dark);
+      await _shot(tester, 'tv-empty-$s', _engine(platform: 'DropKiwi app on Android TV', devices: false), size: const Size(960, 540), kind: DeviceKind.tv, dark: dark);
+      await _shot(tester, 'tv-busy-$s', _engine(platform: 'DropKiwi app on Android TV', one: true, busy: true), size: const Size(960, 540), kind: DeviceKind.tv, dark: dark);
+      await _shot(tester, 'tv-settings-$s', _engine(platform: 'DropKiwi app on Android TV', one: true), size: const Size(960, 540), kind: DeviceKind.tv, dark: dark,
+          act: () => tester.tap(find.text('Settings').first));
+      await _shot(tester, 'tv-files-$s', _engine(platform: 'DropKiwi app on Android TV', one: true, history: true), size: const Size(960, 540), kind: DeviceKind.tv, dark: dark,
+          act: () => tester.tap(find.text('Files').first));
+      await _shot(tester, 'watch-$s', _engine(platform: 'DropKiwi app on Wear OS', devices: false), size: const Size(225, 225), kind: DeviceKind.watch, dark: dark);
     }
-    await _shot(tester, 'watch-request', _engine(request: true), size: const Size(225, 225), kind: DeviceKind.watch, dark: true);
+    await _shot(tester, 'watch-request', _engine(platform: 'DropKiwi app on Wear OS', request: true), size: const Size(225, 225), kind: DeviceKind.watch, dark: true);
     await _shot(tester, 'phone-narrow', _engine(busy: true), size: const Size(360, 640));
+    // A small phone with the largest common text size, and a 720p TV with large text.
+    await _shot(tester, 'phone-small-big-text', _engine(one: true), size: const Size(320, 568), text: 1.3);
+    await _shot(tester, 'phone-small-settings', _engine(one: true), size: const Size(320, 568), text: 1.3,
+        act: () => tester.tap(find.bySemanticsLabel('Settings')));
+    await _shot(tester, 'phone-small-connect', _engine(devices: false), size: const Size(320, 568), text: 1.3,
+        act: () => tester.tap(find.bySemanticsLabel(RegExp('^Show it larger'))));
+    // The remote's focus on a settings row: a rounded wash and ring, not a square outline.
+    await _shot(tester, 'tv-settings-focus', _engine(platform: 'DropKiwi app on Android TV', one: true), size: const Size(960, 540), kind: DeviceKind.tv, act: () async {
+      await tester.tap(find.text('Settings').first);
+      await tester.pump(const Duration(milliseconds: 600));
+      for (var i = 0; i < 3; i++) {
+        await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+        await tester.pump(const Duration(milliseconds: 200));
+      }
+    });
+    await _shot(tester, 'tv-big-text', _engine(platform: 'DropKiwi app on Android TV', one: true), size: const Size(960, 540), kind: DeviceKind.tv, text: 1.3);
+    await _shot(tester, 'watch-small', _engine(platform: 'DropKiwi app on Wear OS', request: true), size: const Size(192, 192), kind: DeviceKind.watch);
     addTearDown(tester.view.reset);
-  }, skip: !_on);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+  });
 }

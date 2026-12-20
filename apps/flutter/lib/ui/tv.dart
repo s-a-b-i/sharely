@@ -3,7 +3,6 @@
 // the top. Everything is reached with the D-pad; requests are accepted with the remote.
 import 'package:flutter/material.dart';
 
-import '../core/codes.dart';
 import '../core/engine.dart';
 import '../core/models.dart';
 import '../core/safe.dart';
@@ -56,7 +55,7 @@ class TvBar extends StatelessWidget {
           child: Row(mainAxisSize: MainAxisSize.min, children: [
             pill(Screen.home, 'Home', Ico.House),
             pill(Screen.files, 'Files', Ico.Folder),
-            pill(Screen.settings, 'Settings', Ico.Sliders),
+            pill(Screen.settings, 'Settings', Ico.Cog),
           ]),
         ),
         Expanded(
@@ -116,7 +115,7 @@ class TvHome extends StatelessWidget {
         (active != null
             ? '${active.title}${eta.isEmpty ? '' : ', $eta'}'
             : linked > 0
-                ? 'Files sent to this TV are saved in Downloads, in the DropKiwi folder.'
+                ? 'Files you receive go to ${engine.settings.saveLabel}.'
                 : 'Scan the code with the phone, or type it in DropKiwi there. You then accept it here.');
 
     return Padding(
@@ -131,40 +130,51 @@ class TvHome extends StatelessWidget {
               onTap: onStar,
               onCentre: onCentre,
               centreName: 'This TV',
-              centreIcon: Ico.Laptop,
+              centreIcon: deviceIcon(engine.platform),
             ),
           ),
         ),
         const SizedBox(width: 32),
         SizedBox(
           width: 340,
-          child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            Raised(
-              face: c.surface,
-              edge: c.edge,
-              radius: 36,
-              raise: 7,
-              padding: const EdgeInsets.all(20),
-              child: Column(children: [
-                Container(
-                  padding: const EdgeInsets.all(14),
-                  decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(24)),
-                  child: Qr(engine: engine, size: 176),
-                ),
-                const SizedBox(height: 14),
-                Text(me.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: Txt.item.copyWith(fontSize: 18, height: 24 / 18, color: c.text)),
-                const SizedBox(height: 2),
-                Text(formatCode(me.code), style: Txt.code.copyWith(fontSize: 24, height: 32 / 24, color: c.text)),
-              ]),
-            ),
-            const SizedBox(height: 22),
-            Text(heading, textAlign: TextAlign.center, style: Txt.heading.copyWith(color: c.text)),
-            const SizedBox(height: 4),
-            Text(sub, textAlign: TextAlign.center, maxLines: 3, overflow: TextOverflow.ellipsis, style: Txt.small.copyWith(color: c.muted)),
-            if (codes.isNotEmpty) ...[
-              const SizedBox(height: 16),
-              Center(child: Pill(codes.length > 1 ? 'Send to ${codes.length} devices' : 'Send files', icon: Ico.Send, height: 48, onTap: onSend)),
-            ],
+          // A TV is only about 540 points tall. The text and the button always keep their room; the QR card takes
+          // what is left and, when that is not enough (large text, a 720p TV), it scales down to fit.
+          child: Column(mainAxisSize: MainAxisSize.min, mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  Flexible(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: SizedBox(
+                        width: 340,
+                        child: Raised(
+                          face: c.surface,
+                          edge: c.edge,
+                          radius: 36,
+                          raise: 7,
+                          padding: const EdgeInsets.all(18),
+                          child: Column(children: [
+                            Container(
+                              padding: const EdgeInsets.all(12),
+                              decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(24)),
+                              child: Qr(engine: engine, size: 176),
+                            ),
+                            const SizedBox(height: 12),
+                            Text(me.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: Txt.item.copyWith(fontSize: 18, height: 24 / 18, color: c.text)),
+                            const SizedBox(height: 2),
+                            CodeRow(engine: engine, size: 24),
+                          ]),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 18),
+                  // A long device name makes the line a little smaller rather than cutting the name off.
+                  FittedBox(fit: BoxFit.scaleDown, child: Text(heading, textAlign: TextAlign.center, maxLines: 1, style: Txt.heading.copyWith(color: c.text))),
+                  const SizedBox(height: 4),
+                  Text(sub, textAlign: TextAlign.center, maxLines: 2, overflow: TextOverflow.ellipsis, style: Txt.small.copyWith(color: c.muted)),
+                  if (codes.isNotEmpty) ...[
+                    const SizedBox(height: 14),
+                    Center(child: Pill(codes.length > 1 ? 'Send to ${codes.length} devices' : 'Send files', icon: Ico.Send, height: 48, onTap: onSend)),
+                  ],
           ]),
         ),
       ]),

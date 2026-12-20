@@ -398,6 +398,17 @@ class _CityMapState extends State<CityMap> with TickerProviderStateMixin {
       // The picture is drawn at screen resolution; the old one stays until the new one is ready.
       _drawBack((w * dpr).round(), (h * dpr).round(), _scaled(town, dpr), c.dark, dpr, '$key|${c.dark}|$dpr');
       final lights = !context.still;
+      // Each name gets the width up to its nearest neighbour on about the same row, so on a small screen two names
+      // shorten with "…" instead of running into each other.
+      final names = [town.grid.mid, for (var i = 0; i < widget.stars.length && i < town.houses.length; i++) town.houses[i].at];
+      double room(Offset at) {
+        var w = 100.0;
+        for (final o in names) {
+          if (o != at && (o.dy - at.dy).abs() < 44) w = math.min(w, (o.dx - at.dx).abs() - 6);
+        }
+        return w.clamp(56.0, 100.0);
+      }
+
       return Stack(clipBehavior: Clip.none, children: [
         for (final layer in _Layer.values)
           Positioned.fill(
@@ -424,6 +435,7 @@ class _CityMapState extends State<CityMap> with TickerProviderStateMixin {
           ),
         _Place(
           at: town.grid.mid,
+          room: room(town.grid.mid),
           kind: HouseKind.me,
           icon: widget.centreIcon,
           text: widget.progress == null ? null : '${(widget.progress! * 100).toInt()}%',
@@ -445,6 +457,7 @@ class _CityMapState extends State<CityMap> with TickerProviderStateMixin {
             return _Place(
               key: ValueKey(s.code),
               at: town.houses[i].at,
+              room: room(town.houses[i].at),
               kind: _kindOf(s),
               icon: deviceIcon(s.platform),
               text: null,
@@ -690,6 +703,7 @@ class _Place extends StatefulWidget {
     required this.icon,
     required this.text,
     required this.name,
+    this.room = 100,
     this.far,
     required this.on,
     required this.checked,
@@ -701,6 +715,7 @@ class _Place extends StatefulWidget {
     required this.onTap,
   });
   final Offset at;
+  final double room;
   final HouseKind kind;
   final Glyph icon;
   final String? text, far;
@@ -762,10 +777,14 @@ class _PlaceState extends State<_Place> with TickerProviderStateMixin {
     final low = widget.quiet ? c.edge : (c.dark ? const Color(0xFF4A3F86) : const Color(0xFFB3A3EE));
     final nameStyle = withWeight(Txt.small, 700).copyWith(fontSize: 12, height: 16 / 12);
     return Positioned(
-      left: widget.at.dx - 50,
+      left: widget.at.dx - widget.room / 2,
       top: widget.at.dy - above,
-      width: 100,
-      child: Semantics(
+      width: widget.room,
+      // The map is a drawing that already scales with the screen: its names grow only a little with large text, or
+      // they would cover each other. The full names are in the heading and the send list, and read out as they are.
+      child: MediaQuery.withClampedTextScaling(
+        maxScaleFactor: 1.1,
+        child: Semantics(
         button: !widget.checkbox,
         checked: widget.checkbox ? widget.checked : null,
         label: widget.label,
@@ -840,6 +859,7 @@ class _PlaceState extends State<_Place> with TickerProviderStateMixin {
           ),
         ),
       ),
+      )
     );
   }
 }

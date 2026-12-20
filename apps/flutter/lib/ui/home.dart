@@ -6,7 +6,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../app.dart';
-import '../core/codes.dart';
 import '../core/engine.dart';
 import '../core/models.dart';
 import '../core/safe.dart';
@@ -20,6 +19,7 @@ import 'news.dart';
 import 'settings.dart';
 import 'sheets.dart';
 import 'tv.dart';
+import 'welcome.dart';
 
 enum Screen { home, files, settings }
 
@@ -60,7 +60,16 @@ class _MainState extends State<Main> {
     });
     hop.shared.addListener(_onShared);
     hop.linkProblem.addListener(_onLinkProblem);
-    WidgetsBinding.instance.addPostFrameCallback((_) => _onLinkProblem());
+    storageNotice.addListener(_onStorage);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _onLinkProblem();
+      if (mounted) welcomeOnce(context, hop);
+    });
+  }
+
+  void _onStorage() {
+    final text = storageNotice.value;
+    if (text != null && mounted) toast(context, text, long: true);
   }
 
   @override
@@ -69,6 +78,7 @@ class _MainState extends State<Main> {
     _news?.cancel();
     _hop?.shared.removeListener(_onShared);
     _hop?.linkProblem.removeListener(_onLinkProblem);
+    storageNotice.removeListener(_onStorage);
     super.dispose();
   }
 
@@ -345,8 +355,10 @@ class _Home extends StatelessWidget {
               height: 60,
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 20),
-                child: Row(children: [
-                  const Expanded(child: Align(alignment: Alignment.centerLeft, child: Logo())),
+                child: LayoutBuilder(builder: (context, bar) => Row(children: [
+                  // The wordmark gives way on a narrow phone with large text, so nothing runs off the side.
+                  const Expanded(child: Align(alignment: Alignment.centerLeft, child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Logo()))),
+                  const SizedBox(width: 10),
                   // Only worth saying when it is not so.
                   if (me.status != MeStatus.online)
                     Text(me.status == MeStatus.starting ? 'Connecting…' : 'Offline', style: Txt.small.copyWith(color: me.status == MeStatus.starting ? c.warn : c.bad))
@@ -362,10 +374,11 @@ class _Home extends StatelessWidget {
                       child: Row(mainAxisSize: MainAxisSize.min, children: [
                         Icon24(Ico.Place, size: 15, color: c.accent),
                         const SizedBox(width: 5),
-                        Text(engine.settings.location ? 'Hide distances' : 'Show distances', style: withWeight(Txt.small, 700).copyWith(color: c.accent)),
+                        Text(bar.maxWidth < 340 ? 'Distances' : (engine.settings.location ? 'Hide distances' : 'Show distances'),
+                            style: withWeight(Txt.small, 700).copyWith(color: c.accent)),
                       ]),
                     ),
-                ]),
+                ])),
               ),
             ),
           ),
@@ -377,6 +390,7 @@ class _Home extends StatelessWidget {
             progress: running.isEmpty ? null : running.fold<int>(0, (a, t) => a + t.done) / (total < 1 ? 1 : total),
             onTap: onStar,
             onCentre: onCentre,
+            centreIcon: deviceIcon(engine.platform),
           ),
         ),
         if (shared != null)
@@ -470,7 +484,6 @@ class _ThisPhone extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.c;
-    final code = formatCode(engine.me.code);
     return Padding(
       padding: const EdgeInsets.fromLTRB(18, 14, 18, 0),
       child: ConstrainedBox(
@@ -494,10 +507,9 @@ class _ThisPhone extends StatelessWidget {
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text(engine.me.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: Txt.item.copyWith(fontSize: 18, height: 24 / 18, color: c.text)),
                 const SizedBox(height: 3),
-                Text(code, style: Txt.code.copyWith(color: c.muted)),
+                CodeRow(engine: engine, color: c.muted, center: false),
               ]),
             ),
-            RoundButton(Ico.Copy, 'Copy code', tint: c.text, back: c.surface, edge: c.edge, onTap: () => copyText(context, code)),
           ]),
         ),
       ),
@@ -608,11 +620,11 @@ class _BottomBarState extends State<_BottomBar> with SingleTickerProviderStateMi
                       height: 54,
                       decoration: const BoxDecoration(color: violet, shape: BoxShape.circle),
                       alignment: Alignment.center,
-                      child: const Icon24(Ico.Plus, size: 25, color: Colors.white),
+                      child: const Icon24(Ico.Devices, size: 25, color: Colors.white),
                     ),
                   ),
                   const SizedBox(width: 6),
-                  _BarItem('Settings', Ico.Sliders, widget.screen == Screen.settings, () => widget.go(Screen.settings)),
+                  _BarItem('Settings', Ico.Cog, widget.screen == Screen.settings, () => widget.go(Screen.settings)),
                 ]),
               ),
             ),
