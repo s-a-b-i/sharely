@@ -42,6 +42,7 @@ class _MainState extends State<Main> {
   /// Null: nobody has chosen yet, so a device that is alone is chosen.
   List<String>? _picks;
   StreamSubscription<void>? _changes;
+  StreamSubscription<EngineEvent>? _news;
   String? _declined;
   Hop? _hop;
 
@@ -53,6 +54,10 @@ class _MainState extends State<Main> {
     if (_hop != null) return;
     final hop = _hop = HopScope.of(context);
     _changes = engine.changes.listen((_) => _watchDecline());
+    _news = engine.events.listen((e) {
+      final text = identityNews(e);
+      if (text != null && mounted) toast(context, text, long: true);
+    });
     hop.shared.addListener(_onShared);
     hop.linkProblem.addListener(_onLinkProblem);
     WidgetsBinding.instance.addPostFrameCallback((_) => _onLinkProblem());
@@ -61,6 +66,7 @@ class _MainState extends State<Main> {
   @override
   void dispose() {
     _changes?.cancel();
+    _news?.cancel();
     _hop?.shared.removeListener(_onShared);
     _hop?.linkProblem.removeListener(_onLinkProblem);
     super.dispose();
@@ -124,7 +130,9 @@ class _MainState extends State<Main> {
       if (sent && mounted) setState(() => _picks = null);
       return;
     }
-    hop.sendShared(codes);
+    final to = await followMoved(context, engine, codes);
+    if (!mounted) return;
+    hop.sendShared(to);
     setState(() => _picks = null);
   }
 
@@ -283,8 +291,7 @@ class _Home extends StatelessWidget {
           moving: engine.transfers.values.where((t) => t.peer == d.code && t.status == Status.active).firstOrNull,
           way: d.place == null ? null : me.place?.to(d.place!),
         ),
-      for (final n in engine.nearby)
-        if (engine.devices[n.code]?.paired != true) Star(code: n.code, name: n.name, platform: n.platform, linked: false, nearby: true),
+      for (final n in engine.nearbyNew) Star(code: n.code, name: n.name, platform: n.platform, linked: false, nearby: true),
     ];
     final linked = all.where((s) => s.linked).length;
     final more = all.length - maxStars;

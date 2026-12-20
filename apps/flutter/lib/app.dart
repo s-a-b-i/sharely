@@ -112,6 +112,8 @@ class Hop with WidgetsBindingObserver {
         Native.notify(t.id, t.text != null ? 'Text from ${t.peerName}' : 'Received ${t.title}', text: t.text ?? 'From ${t.peerName}', open: one);
       case 'failed' when t != null:
         Native.notify(t.id, '${t.title} did not arrive', text: t.error);
+      case 'renewed' when e.code != null:
+        Native.notify('renewed', 'This phone has a new code', text: 'The old one was in use on another device too. New code: ${formatCode(e.code!)}.');
     }
   }
 

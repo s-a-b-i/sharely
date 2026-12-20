@@ -101,8 +101,7 @@ class TvHome extends StatelessWidget {
           moving: engine.transfers.values.where((t) => t.peer == d.code && t.status == Status.active).firstOrNull,
           way: d.place == null ? null : me.place?.to(d.place!),
         ),
-      for (final n in engine.nearby)
-        if (engine.devices[n.code]?.paired != true) Star(code: n.code, name: n.name, platform: n.platform, linked: false, nearby: true),
+      for (final n in engine.nearbyNew) Star(code: n.code, name: n.name, platform: n.platform, linked: false, nearby: true),
     ];
     final linked = stars.where((s) => s.linked).length;
     final heading = active != null

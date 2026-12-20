@@ -147,6 +147,57 @@ class _WhoPillState extends State<_WhoPill> with TickerProviderStateMixin {
 
 /// Who and what to send. [held]: something from another app is waiting already, so only who is asked. Returns
 /// whether anything was sent.
+/// Before sending: a picked device that is offline but shows up nearby under a new code ([Engine.movedTo]) is offered at
+/// that code. The nearby list cannot prove who is behind it, so the user decides; a device that holds a key from this
+/// one still has to prove itself before anything goes there ([Engine.followDevice]). Returns the codes to send to.
+Future<List<String>> followMoved(BuildContext context, Engine engine, List<String> codes) async {
+  final out = <String>[];
+  for (final code in codes) {
+    final d = engine.devices[code];
+    final to = d == null ? null : engine.movedTo(d);
+    if (d == null || to == null || !context.mounted) {
+      out.add(code);
+      continue;
+    }
+    final yes = await openSheet<bool>(context, (_) => _MovedSheet(name: d.label, from: code, to: to)) ?? false;
+    out.add(yes ? engine.followDevice(code) : code);
+  }
+  return out;
+}
+
+class _MovedSheet extends StatelessWidget {
+  const _MovedSheet({required this.name, required this.from, required this.to});
+  final String name, from, to;
+  @override
+  Widget build(BuildContext context) {
+    final c = context.c;
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
+      Text('Did $name change its code?', style: Txt.heading.copyWith(color: c.text)),
+      Padding(
+        padding: const EdgeInsets.only(top: 6, bottom: 20),
+        child: Text('$name is offline at ${formatCode(from)}, but a device on your network says it is $name with the code ${formatCode(to)}. Send there instead?',
+            style: Txt.body.copyWith(color: c.muted)),
+      ),
+      Row(children: [
+        Expanded(child: Pill('Keep waiting', look: Look.soft, expand: true, onTap: () => Navigator.pop(context, false))),
+        const SizedBox(width: 12),
+        Expanded(child: Pill('Use the new code', expand: true, onTap: () => Navigator.pop(context, true))),
+      ]),
+    ]);
+  }
+}
+
+/// What the screens say when a device's code changed (see [EngineEvent]); null for other events.
+String? identityNews(EngineEvent e) {
+  final d = e.device;
+  return switch (e.type) {
+    'moved' when d != null => '${d.label} has a new code: ${formatCode(d.code)}. Your list uses it now.',
+    'notSame' when d != null && e.code != null => '${formatCode(e.code!)} could not prove it is ${d.label}, so nothing goes there.',
+    'renewed' when e.code != null => 'This code was in use on another device too, so this one has a new code: ${formatCode(e.code!)}.',
+    _ => null,
+  };
+}
+
 Future<bool> openSendSheet(BuildContext context, {required List<String> codes, required ValueChanged<String> toggle, VoidCallback? held}) async {
   final sent = await openSheet<bool>(context, (_) => _SendSheet(codes: codes, toggle: toggle, held: held));
   return sent ?? false;
@@ -179,7 +230,8 @@ class _SendSheetState extends State<_SendSheet> {
   }
 
   Future<void> _pick(Engine engine, String what) async {
-    final to = [..._codes];
+    final to = await followMoved(context, engine, [..._codes]);
+    if (!mounted) return;
     setState(() => _preparing = true);
     List<OutItem> list;
     try {
@@ -219,8 +271,10 @@ class _SendSheetState extends State<_SendSheet> {
         body = [
           Field(controller: _text, hint: 'Write or paste a link or text', lines: 4, autofocus: true, onChanged: (_) => setState(() {})),
           const SizedBox(height: 14),
-          Pill('Send', icon: Ico.Send, expand: true, enabled: _text.text.trim().isNotEmpty && _codes.isNotEmpty, onTap: () {
-            engine.sendTextTo(_codes, _text.text);
+          Pill('Send', icon: Ico.Send, expand: true, enabled: _text.text.trim().isNotEmpty && _codes.isNotEmpty, onTap: () async {
+            final to = await followMoved(context, engine, _codes);
+            if (!context.mounted) return;
+            engine.sendTextTo(to, _text.text);
             Navigator.pop(context, true);
           }),
         ];
@@ -229,8 +283,10 @@ class _SendSheetState extends State<_SendSheet> {
       } else if (widget.held != null) {
         body = [
           const SizedBox(height: 12),
-          Pill(_codes.length > 1 ? 'Send to ${_codes.length} devices' : 'Send', icon: Ico.Send, expand: true, onTap: () {
-            hop.sendShared(_codes);
+          Pill(_codes.length > 1 ? 'Send to ${_codes.length} devices' : 'Send', icon: Ico.Send, expand: true, onTap: () async {
+            final to = await followMoved(context, engine, _codes);
+            if (!context.mounted) return;
+            hop.sendShared(to);
             Navigator.pop(context, true);
           }),
         ];

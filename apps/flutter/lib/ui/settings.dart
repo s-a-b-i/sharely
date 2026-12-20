@@ -89,7 +89,7 @@ class SettingsScreen extends StatelessWidget {
                 _Choice('DropKiwi website', s.site.replaceFirst('https://', '').trim().isEmpty ? 'Not set' : s.site.replaceFirst('https://', ''), Ico.Globe,
                     () => openSheet<void>(context, (_) => _SiteSheet(engine: engine))),
                 _Choice('Connection server', s.signalHost.trim().isEmpty ? 'The public one' : s.signalHost, Ico.Server, () => openSheet<void>(context, (_) => _ServerSheet(engine: engine))),
-                _Choice('New code for this phone', 'Saved devices then have to add it again', Ico.Qr, () => openSheet<void>(context, (_) => _CodeSheet(engine: engine))),
+                _Choice('New code for this phone', 'Saved devices follow it by themselves', Ico.Qr, () => openSheet<void>(context, (_) => _CodeSheet(engine: engine))),
               ]),
               const SizedBox(height: 16),
               Padding(
@@ -332,7 +332,8 @@ class _CodeSheet extends StatelessWidget {
       Text('Make a new code?', style: Txt.heading.copyWith(color: c.text)),
       Padding(
         padding: const EdgeInsets.only(top: 6, bottom: 20),
-        child: Text('Devices that saved this phone have to add it again with the new code.', style: Txt.body.copyWith(color: c.muted)),
+        child: Text('Devices that saved this phone switch to the new code by themselves the next time it reaches them. Others have to add it again.',
+            style: Txt.body.copyWith(color: c.muted)),
       ),
       Row(children: [
         Expanded(child: Pill('Keep it', look: Look.soft, expand: true, onTap: () => Navigator.pop(context))),
