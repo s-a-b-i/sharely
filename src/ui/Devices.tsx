@@ -442,7 +442,7 @@ function NewCodeButton() {
       className="text-muted"
       onClick={() => {
         void dialog
-          .confirm({ title: 'Make a new code?', message: 'Devices that saved the current code will have to add this device again.', confirmLabel: 'Make new code' })
+          .confirm({ title: 'Make a new code?', message: 'Devices that saved this one switch to the new code by themselves the next time it reaches them. Others have to add it again.', confirmLabel: 'Make new code' })
           .then((yes) => {
             if (yes) void client.call('newCode');
           });

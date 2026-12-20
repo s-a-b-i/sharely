@@ -1,4 +1,5 @@
 /** The website's engine host: localStorage for state, OPFS for received files, browser downloads to save them. */
+import { formatCode } from '../core/codes';
 import type { Host } from '../core/engine';
 import { getStored, removeStored } from '../core/sink';
 import { playSound, soundFor } from '../core/sound';
@@ -52,6 +53,9 @@ export function webHost(toast: Toast, soundsOn: () => boolean): Host {
       // Sent and received show the completion animation (src/ui/Celebration.tsx) instead of a text toast.
       else if (e.type === 'failed') text = e.transfer.error || 'Transfer failed';
       else if (e.type === 'pair') text = `${e.device.name} wants to connect`;
+      else if (e.type === 'moved') text = `${e.device.alias || e.device.name} has a new code: ${formatCode(e.device.code)}. Your list uses it now.`;
+      else if (e.type === 'notSame') text = `${formatCode(e.code)} could not prove it is ${e.device.alias || e.device.name}, so nothing goes there.`;
+      else if (e.type === 'renewed') text = `This code was in use on another device too, so this one has a new code: ${formatCode(e.code)}.`;
       if (!text) return;
       // A connect request is a question in the middle of the screen already.
       if (e.type !== 'pair') toast(text);

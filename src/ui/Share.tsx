@@ -12,6 +12,8 @@ import { turnOnLocation } from './location';
 import { DeviceMap, maxStars, starsOf } from './DeviceMap';
 import { AddDevice } from './Devices';
 import { itemsFromDrop, itemsFromInput, textFromDrop } from './files';
+import { followMoved } from './follow';
+import { useDialog } from './Dialog';
 import { Pile } from './Preview';
 import { Rise } from './Rise';
 
@@ -52,6 +54,7 @@ function Who({ paired, codes, toggle }: { paired: Device[]; codes: string[]; tog
  */
 export function Share({ state, initial, shared, onShared, initialTo, onDevices, onSettings, onCode, card, quick, files: list }: { state: EngineState; initial?: OutItem[]; shared: Held | null; onShared: () => void; initialTo?: string; onDevices: () => void; onSettings: () => void; onCode: () => void; card: ReactNode; quick: ReactNode; files: ReactNode }) {
   const client = useClient();
+  const dialog = useDialog();
   const large = useLargeScreen();
   const [mine, setMine] = useState<Held | null>(() => (initial?.length ? { items: initial, text: '' } : null));
   const [open, setOpen] = useState<'send' | 'add' | null>(initialTo ? 'send' : null);
@@ -96,9 +99,10 @@ export function Share({ state, initial, shared, onShared, initialTo, onDevices, 
     setOpen(null);
     setWriting(false);
   };
-  const send = async (to: string[], what: Held) => {
+  const send = async (picked: string[], what: Held) => {
     setNote('');
     setPicks(null);
+    const to = await followMoved(client, state.devices, picked, dialog.confirm);
     // Each device gets its own transfer; they run side by side.
     const results = await Promise.allSettled(
       to.map(async (code) => {
