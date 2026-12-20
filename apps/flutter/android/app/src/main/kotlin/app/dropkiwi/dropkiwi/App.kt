@@ -60,6 +60,9 @@ class App : Application() {
     /** Open content URIs, read in blocks while they are sent. */
     private val open = HashMap<String, Pair<ParcelFileDescriptor, FileInputStream>>()
 
+    /** The local link's native half: sealing, multicast lock, hotspots. */
+    lateinit var local: Local
+
     /** What another app shared, until the Dart side takes it. */
     var shared: Map<String, Any?>? = null
 
@@ -68,6 +71,7 @@ class App : Application() {
         Notes.channels(this)
         engine = FlutterEngine(this)
         channel = MethodChannel(engine.dartExecutor.binaryMessenger, "dropkiwi/native")
+        local = Local(this, engine.dartExecutor.binaryMessenger)
         channel.setMethodCallHandler { call, result ->
             when (call.method) {
                 "kind" -> result.success(kind())

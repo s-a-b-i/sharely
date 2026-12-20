@@ -46,6 +46,7 @@ class MainActivity : FlutterActivity() {
                     "scan" -> scan(result)
                     "askNotifications" -> askNotifications(result)
                     "askAllFiles" -> askAllFiles(result)
+                    "askNearby" -> askNearby(result)
                     else -> result.notImplemented()
                 }
             }
@@ -80,6 +81,15 @@ class MainActivity : FlutterActivity() {
         requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), ASK_NOTES)
     }
 
+    /** What a phone needs to make its own hotspot: Nearby devices on Android 13+, Location before. */
+    private fun askNearby(result: MethodChannel.Result) {
+        val need = if (Build.VERSION.SDK_INT >= 33) Manifest.permission.NEARBY_WIFI_DEVICES else Manifest.permission.ACCESS_FINE_LOCATION
+        if (checkSelfPermission(need) == PackageManager.PERMISSION_GRANTED) return result.success(true)
+        permissionWait?.success(false)
+        permissionWait = result
+        requestPermissions(arrayOf(need), ASK_NEARBY)
+    }
+
     /** Android 11 and later: the system's "All files access" page for DropKiwi; the answer comes when the user is back. */
     private fun askAllFiles(result: MethodChannel.Result) {
         if (app.allFiles()) return result.success(true)
@@ -104,7 +114,7 @@ class MainActivity : FlutterActivity() {
     @Deprecated("The Flutter embedding still delivers results here")
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (requestCode != ASK_NOTES && requestCode != ASK_FILES) return
+        if (requestCode != ASK_NOTES && requestCode != ASK_FILES && requestCode != ASK_NEARBY) return
         val ok = grantResults.isNotEmpty() && grantResults.all { it == PackageManager.PERMISSION_GRANTED }
         permissionWait?.let { permissionWait = null; it.success(ok) }
     }
@@ -219,5 +229,6 @@ class MainActivity : FlutterActivity() {
         private const val PICK = 7101
         private const val ASK_NOTES = 7100
         private const val ASK_FILES = 7102
+        private const val ASK_NEARBY = 7103
     }
 }
