@@ -16,11 +16,62 @@ import 'lots.dart';
 
 /// A device on the map: a saved one, or one found on the same Wi-Fi.
 class Star {
-  const Star({required this.code, required this.name, required this.platform, required this.linked, required this.nearby, this.moving, this.way});
+  const Star({required this.code, required this.name, required this.platform, required this.linked, required this.nearby, this.moving, this.way, this.here = false, this.place});
   final String code, name, platform;
   final bool linked, nearby;
   final Transfer? moving;
   final Way? way;
+
+  /// In this device's own building: within 150 m by location, or on the same Wi-Fi or hotspot.
+  final bool here;
+
+  /// Where it is, when it shares that; devices at the same place share a building.
+  final Place? place;
+}
+
+/// Who shares a building. Devices [Star.here] share this device's building; the others share one when their places
+/// lie within 150 m of each other (each with each, through a chain); everyone else has a house of their own. Groups
+/// keep the order the devices came in.
+({List<Star> here, List<List<Star>> groups}) gather(List<Star> stars) {
+  final here = <Star>[];
+  final groups = <List<Star>>[];
+  for (final s in stars) {
+    if (s.here) {
+      here.add(s);
+      continue;
+    }
+    final p = s.place;
+    final joins = p == null ? const <List<Star>>[] : groups.where((g) => g.any((o) => o.place != null && o.place!.to(p).here)).toList();
+    if (joins.isEmpty) {
+      groups.add([s]);
+    } else {
+      // It may bring two groups together.
+      final first = joins.first..add(s);
+      for (final g in joins.skip(1)) {
+        first.addAll(g);
+        groups.remove(g);
+      }
+    }
+  }
+  return (here: here, groups: groups);
+}
+
+/// The one a shared house stands for: the one files move to, then a chosen one, then a connected one.
+Star _lead(List<Star> g, List<String> chosen) =>
+    g.firstWhere((s) => s.moving != null, orElse: () => g.firstWhere((s) => chosen.contains(s.code), orElse: () => g.firstWhere((s) => s.linked, orElse: () => g.first)));
+
+/// Where the k-th of [n] signs sits around a shared house: in rows of three over the roof.
+Offset _fan(int k, int n) {
+  final row = k ~/ 3;
+  final inRow = math.min(3, n - row * 3);
+  return Offset((k % 3 - (inRow - 1) / 2) * 54, -row * 58.0);
+}
+
+/// Where the k-th device in this device's building sits: to the left and right of its sign, four to a row.
+Offset _beside(int k) {
+  final row = k ~/ 4;
+  final m = k % 4;
+  return Offset((m.isEven ? -1 : 1) * (58 + (m ~/ 2) * 54.0), -row * 58.0);
 }
 
 const maxStars = 8;
@@ -276,12 +327,27 @@ class _CityMapState extends State<CityMap> with TickerProviderStateMixin {
 
   _Town? _town;
   String _townKey = '';
+
+  // The map can be dragged and pinched. It zooms into this device's building by itself when every device is in it.
+  final _view = TransformationController();
+  late final _zoom = AnimationController(vsync: this, duration: const Duration(milliseconds: 520));
+  Matrix4Tween? _zoomTween;
+  String _aimKey = '';
+  bool _moved = false;
   ui.Image? _back;
   String _backKey = '';
 
   @override
   void initState() {
     super.initState();
+    _zoom.addListener(() {
+      final t = _zoomTween;
+      if (t != null) _view.value = t.transform(Curves.easeOutCubic.transform(_zoom.value));
+    });
+    _view.addListener(() {
+      final moved = !_zoom.isAnimating && _view.value != _aimed;
+      if (moved != _moved && mounted) setState(() => _moved = moved);
+    });
     // A restarted ticker counts from zero again: the clock goes on from where it stopped, so bursts keep their timing.
     _ticker = createTicker((t) {
       _clock.value = _base + t;
@@ -352,12 +418,35 @@ class _CityMapState extends State<CityMap> with TickerProviderStateMixin {
   void dispose() {
     _ticker.dispose();
     _clock.dispose();
+    _zoom.dispose();
+    _view.dispose();
     _grown.dispose();
     for (final c in _on.values) {
       c.dispose();
     }
     _back?.dispose();
     super.dispose();
+  }
+
+  /// The map's own view: the whole city, or inside this building. Dragging, pinching or zooming into a shared
+  /// building leaves it; the recentre button goes back to it.
+  Matrix4 _aimed = Matrix4.identity();
+
+  /// Scale [s] with [p] moved to [to].
+  static Matrix4 _focus(Offset p, double s, Offset to) => Matrix4.identity()
+    ..translateByDouble(to.dx - p.dx * s, to.dy - p.dy * s, 0, 1)
+    ..scaleByDouble(s, s, 1, 1);
+
+  void _go(Matrix4 to, {bool home = false}) {
+    if (home) _aimed = to;
+    if (context.still) {
+      _view.value = to;
+      return;
+    }
+    _zoomTween = Matrix4Tween(begin: _view.value.clone(), end: to);
+    _zoom.forward(from: 0).whenComplete(() {
+      if (mounted) setState(() => _moved = _view.value != _aimed);
+    });
   }
 
   void _drawBack(int w, int h, _Town town, bool dark, double dpr, String key) {
@@ -381,8 +470,10 @@ class _CityMapState extends State<CityMap> with TickerProviderStateMixin {
     return LayoutBuilder(builder: (context, box) {
       final w = box.maxWidth;
       final h = box.maxHeight;
+      final (:here, :groups) = gather(widget.stars);
+      final leads = [for (final g in groups) _lead(g, widget.chosen)];
       final spots = [
-        for (final s in widget.stars)
+        for (final s in leads)
           () {
             final way = (s.way != null && !s.way!.here) ? s.way : null;
             return _Spot(s.code, _kindOf(s), way == null ? null : (way.deg / 5).round() * 5, way == null ? 0 : (way.km < 10 ? (way.km * 10).round() / 10 : way.km.roundToDouble()));
@@ -394,13 +485,37 @@ class _CityMapState extends State<CityMap> with TickerProviderStateMixin {
         _town = _plan(spots, w, h, 1);
       }
       final town = _town!;
+      // Every device is in this one's building: look into it. Otherwise the whole city.
+      final inside = here.isNotEmpty && groups.isEmpty;
+      final aimKey = '$inside|${w.round()}x${h.round()}';
+      if (aimKey != _aimKey) {
+        final first = _aimKey.isEmpty;
+        _aimKey = aimKey;
+        // As close as fits: every sign in the building, with its name, stays on screen.
+        final reach = [for (var k = 0; k < here.length; k++) _beside(k).dx.abs()].fold(0.0, math.max) + 32;
+        final fit = math.min(1.7, math.max(1.0, (w / 2 - 10) / reach));
+        final to = inside ? _focus(town.grid.mid, fit, Offset(w / 2, h * 0.58)) : Matrix4.identity();
+        if (first) {
+          _aimed = to;
+          _view.value = to;
+        } else {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted) _go(to, home: true);
+          });
+        }
+      }
+      final index = {
+        for (var i = 0; i < groups.length; i++)
+          for (final s in groups[i]) s.code: i,
+        for (final s in here) s.code: -1,
+      };
       final dpr = MediaQuery.devicePixelRatioOf(context);
       // The picture is drawn at screen resolution; the old one stays until the new one is ready.
       _drawBack((w * dpr).round(), (h * dpr).round(), _scaled(town, dpr), c.dark, dpr, '$key|${c.dark}|$dpr');
       final lights = !context.still;
       // Each name gets the width up to its nearest neighbour on about the same row, so on a small screen two names
       // shorten with "…" instead of running into each other.
-      final names = [town.grid.mid, for (var i = 0; i < widget.stars.length && i < town.houses.length; i++) town.houses[i].at];
+      final names = [town.grid.mid, for (var i = 0; i < leads.length && i < town.houses.length; i++) town.houses[i].at];
       double room(Offset at) {
         var w = 100.0;
         for (final o in names) {
@@ -409,7 +524,7 @@ class _CityMapState extends State<CityMap> with TickerProviderStateMixin {
         return w.clamp(56.0, 100.0);
       }
 
-      return Stack(clipBehavior: Clip.none, children: [
+      final map = Stack(clipBehavior: Clip.none, children: [
         for (final layer in _Layer.values)
           Positioned.fill(
             child: RepaintBoundary(
@@ -417,10 +532,13 @@ class _CityMapState extends State<CityMap> with TickerProviderStateMixin {
                 painter: _MapPainter(
                   layer: layer,
                   town: town,
-                  stars: widget.stars,
+                  stars: leads,
+                  index: index,
                   chosen: widget.chosen,
                   progress: widget.progress,
-                  on: [for (final s in widget.stars) _on[s.code]!],
+                  on: [
+                    for (final g in groups) [for (final s in g) _on[s.code]!],
+                  ],
                   grown: _grown,
                   clock: lights ? _clock : null,
                   shots: _shots,
@@ -440,25 +558,73 @@ class _CityMapState extends State<CityMap> with TickerProviderStateMixin {
           icon: widget.centreIcon,
           text: widget.progress == null ? null : '${(widget.progress! * 100).toInt()}%',
           name: widget.centreName,
+          far: here.isEmpty ? null : '${here.length} more here',
           on: true,
           checked: false,
           quiet: false,
           sketch: false,
           big: true,
-          label: widget.progress != null ? '${(widget.progress! * 100).toInt()} percent, show details' : "Show this device's QR code",
+          label: (widget.progress != null ? '${(widget.progress! * 100).toInt()} percent, show details' : "Show this device's QR code") +
+              (here.isEmpty ? '' : ', ${here.length} more in this building'),
           onTap: widget.onCentre,
         ),
         if (widget.stars.any((s) => s.way?.here == false))
           Positioned(top: 0, left: 0, right: 0, child: Center(child: Text('N', style: withWeight(Txt.small, 700).copyWith(fontSize: 12, height: 15 / 12, color: c.accent)))),
-        for (var i = 0; i < widget.stars.length && i < town.houses.length; i++)
-          () {
-            final s = widget.stars[i];
-            final picked = widget.chosen.contains(s.code);
-            return _Place(
-              key: ValueKey(s.code),
+        // Devices in this building: their signs beside this one's.
+        for (var k = 0; k < here.length; k++) _sign(here[k], town.grid.mid + _beside(k), HouseKind.me, bare: true),
+        for (var i = 0; i < groups.length && i < town.houses.length; i++)
+          if (groups[i].length == 1)
+            _sign(groups[i].single, town.houses[i].at, _kindOf(groups[i].single), room: room(town.houses[i].at))
+          else ...[
+            // A shared building: a sign for each, and one name that says how many, and zooms in when tapped.
+            for (var k = 0; k < groups[i].length; k++) _sign(groups[i][k], town.houses[i].at + _fan(k, groups[i].length), _kindOf(leads[i]), bare: true),
+            _Count(
+              key: ValueKey('n${leads[i].code}'),
               at: town.houses[i].at,
               room: room(town.houses[i].at),
-              kind: _kindOf(s),
+              text: '${groups[i].length} devices',
+              far: leads[i].way?.text,
+              label: '${groups[i].length} devices in one building: ${groups[i].map((s) => s.name).join(', ')}. Zoom in',
+              onTap: () => _go(_focus(town.houses[i].at, 2, Offset(w / 2, h * 0.6))),
+            ),
+          ],
+      ]);
+      return Stack(children: [
+        Positioned.fill(
+          child: InteractiveViewer(
+            transformationController: _view,
+            minScale: 1,
+            maxScale: 2.6,
+            boundaryMargin: EdgeInsets.symmetric(horizontal: w * 0.3, vertical: h * 0.25),
+            onInteractionStart: (_) => _zoom.stop(),
+            child: SizedBox(width: w, height: h, child: map),
+          ),
+        ),
+        // Back to where the map was, once it has been dragged or zoomed.
+        Positioned(
+          right: 14,
+          bottom: 10,
+          child: IgnorePointer(
+            ignoring: !_moved,
+            child: AnimatedOpacity(
+              opacity: _moved ? 1 : 0,
+              duration: context.still ? Duration.zero : const Duration(milliseconds: 180),
+              child: RoundButton(Ico.Locate, 'Back to the whole map', back: c.surface, size: 40, edge: c.edge, onTap: () => _go(_aimed)),
+            ),
+          ),
+        ),
+      ]);
+    });
+  }
+
+  Widget _sign(Star s, Offset at, HouseKind kind, {bool bare = false, double room = 100}) {
+    final picked = widget.chosen.contains(s.code);
+    return _Place(
+              key: ValueKey(s.code),
+              at: at,
+              room: bare ? 52 : room,
+              bare: bare,
+              kind: kind,
               icon: deviceIcon(s.platform),
               text: null,
               name: s.moving != null ? '${s.name.split(' ').first} ${(s.moving!.progress * 100).toInt()}%' : s.name,
@@ -476,9 +642,52 @@ class _CityMapState extends State<CityMap> with TickerProviderStateMixin {
                       : 'Send to ${s.name}, not connected',
               onTap: () => widget.onTap(s),
             );
-          }(),
-      ]);
-    });
+  }
+}
+
+/// The name under a shared building: how many devices are in it. Tapping it zooms in.
+class _Count extends StatelessWidget {
+  const _Count({super.key, required this.at, required this.room, required this.text, required this.far, required this.label, required this.onTap});
+  final Offset at;
+  final double room;
+  final String text, label;
+  final String? far;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.c;
+    return Positioned(
+      left: at.dx - room / 2,
+      top: at.dy + 14,
+      width: room,
+      child: MediaQuery.withClampedTextScaling(
+        maxScaleFactor: 1.1,
+        child: Semantics(
+          button: true,
+          label: label,
+          child: ExcludeSemantics(
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: onTap,
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 1),
+                  decoration: BoxDecoration(color: violet, borderRadius: BorderRadius.circular(99)),
+                  child: Text(text, maxLines: 1, overflow: TextOverflow.ellipsis, style: withWeight(Txt.small, 700).copyWith(fontSize: 12, height: 16 / 12, color: Colors.white)),
+                ),
+                if (far != null)
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 6),
+                    decoration: BoxDecoration(color: c.page.withValues(alpha: 0.9), borderRadius: BorderRadius.circular(99)),
+                    child: Text(far!, maxLines: 1, style: Txt.small.copyWith(fontSize: 11, height: 14 / 11, color: c.ok)),
+                  ),
+              ]),
+            ),
+          ),
+        ),
+      ),
+    );
   }
 }
 
@@ -491,6 +700,7 @@ class _MapPainter extends CustomPainter {
   _MapPainter({
     required this.town,
     required this.stars,
+    required this.index,
     required this.chosen,
     required this.progress,
     required this.on,
@@ -508,10 +718,16 @@ class _MapPainter extends CustomPainter {
   /// lights every frame. Painted separately, a frame of lights does not redraw the whole city.
   final _Layer layer;
   final _Town town;
+  /// One per house: the device it stands for.
   final List<Star> stars;
+
+  /// Which house each device is in; -1 for this device's own building.
+  final Map<String, int> index;
   final List<String> chosen;
   final double? progress;
-  final List<AnimationController> on;
+
+  /// Per house, how far each device in it is chosen; the house shows the most.
+  final List<List<AnimationController>> on;
   final AnimationController grown;
   final ValueNotifier<Duration>? clock;
   final List<_Shot> shots;
@@ -532,7 +748,7 @@ class _MapPainter extends CustomPainter {
     final busy = dark ? const Color(0xFFD8CFFF) : const Color(0xFF3F22C4);
     final spark = dark ? const Color(0xFFA594FF) : const Color(0xFF6C4CF5);
 
-    double onOf(int i) => i < on.length ? on[i].value : 0;
+    double onOf(int i) => i < on.length ? on[i].fold(0.0, (a, c) => math.max(a, c.value)) : 0;
     // An extra layer (a whole screen to draw into) only while the map fades in.
     void fade() => alpha < 1 ? canvas.saveLayer(Offset.zero & size, Paint()..color = Color.fromRGBO(0, 0, 0, alpha)) : canvas.save();
 
@@ -632,7 +848,7 @@ class _MapPainter extends CustomPainter {
               light(t.incoming ? h.back : h.street, age / 1.05, 3.1, 7, t.incoming ? green : busy);
               if (!t.incoming) ripple(h.at, (age - 1.05) / 0.45, 10, 0.5, violet);
             }
-          } else if (chosen.contains(s.code)) {
+          } else if (onOf(i) > 0.5) {
             final age = ((now / 2 + i * 0.31) % 1) * 2;
             light(h.street, age / 1.2, 1.9, 7, Colors.white);
             ripple(h.at, (age - 1.2) / 0.75, 12, 0.5, violet);
@@ -643,15 +859,15 @@ class _MapPainter extends CustomPainter {
         }
         shots.removeWhere((s) => (ck.value - s.start).inMilliseconds > 1400);
         for (final sh in shots) {
-          final i = stars.indexWhere((s) => s.code == sh.code);
-          if (i < 0 || i >= town.houses.length) continue;
-          final h = town.houses[i];
+          final i = index[sh.code];
+          if (i == null || i >= town.houses.length || (i < 0 && !sh.done)) continue;
           final t = (ck.value - sh.start).inMicroseconds / 1e6;
           if (!sh.done) {
+            final h = town.houses[i];
             light(h.street, t / 0.42, 4, 10, violet);
             ripple(h.at, (t - 0.38) / 0.75, 24, 0.9, violet);
           } else {
-            final at = sh.incoming ? grid.mid : h.at;
+            final at = sh.incoming || i < 0 ? grid.mid : town.houses[i].at;
             for (final late in const [0.0, 0.16, 0.32]) {
               ripple(at, t - late, 34, 0.9, green);
             }
@@ -704,6 +920,7 @@ class _Place extends StatefulWidget {
     required this.text,
     required this.name,
     this.room = 100,
+    this.bare = false,
     this.far,
     required this.on,
     required this.checked,
@@ -721,6 +938,9 @@ class _Place extends StatefulWidget {
   final String? text, far;
   final String name, label;
   final bool on, checked, quiet, sketch, big, checkbox;
+
+  /// Only the sign: one of several on a shared building, which has one name for all.
+  final bool bare;
   final VoidCallback onTap;
 
   @override
@@ -837,6 +1057,15 @@ class _PlaceState extends State<_Place> with TickerProviderStateMixin {
                               ),
                           ]),
                         ),
+                        if (widget.bare)
+                          // A short name under the sign, so each one in a shared building can be told apart.
+                          Container(
+                            margin: const EdgeInsets.only(top: 3),
+                            padding: const EdgeInsets.symmetric(horizontal: 5),
+                            decoration: BoxDecoration(color: c.page.withValues(alpha: 0.9), borderRadius: BorderRadius.circular(99)),
+                            child: Text(widget.name.split(' ').first, maxLines: 1, overflow: TextOverflow.ellipsis, style: nameStyle.copyWith(fontSize: 10, height: 13 / 10, color: widget.checked ? c.accent : (widget.quiet ? c.muted : c.text))),
+                          )
+                        else ...[
                         SizedBox(height: widget.kind.tall + 24),
                         Container(
                           padding: const EdgeInsets.symmetric(horizontal: 6),
@@ -850,6 +1079,7 @@ class _PlaceState extends State<_Place> with TickerProviderStateMixin {
                             decoration: BoxDecoration(color: c.page.withValues(alpha: 0.9), borderRadius: BorderRadius.circular(99)),
                             child: Text(widget.far!, maxLines: 1, style: Txt.small.copyWith(fontSize: 11, height: 14 / 11, color: c.ok)),
                           ),
+                        ],
                       ]),
                     );
                   },
