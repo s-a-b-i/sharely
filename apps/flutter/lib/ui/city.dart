@@ -2,10 +2,11 @@
 // in a small city. This device is the tall one in the middle, and a street leads to every other. House and street take
 // on full colour when the device is chosen; while files go there the street fills up, lights run along it and the
 // windows light up.
+import 'dart:async';
 import 'dart:math' as math;
-import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/physics.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:path_drawing/path_drawing.dart';
 
@@ -328,26 +329,74 @@ class _CityMapState extends State<CityMap> with TickerProviderStateMixin {
   _Town? _town;
   String _townKey = '';
 
-  // The map can be dragged and pinched. It zooms into this device's building by itself when every device is in it.
-  final _view = TransformationController();
-  late final _zoom = AnimationController(vsync: this, duration: const Duration(milliseconds: 520));
-  Matrix4Tween? _zoomTween;
+  // The map can be dragged and pinched, without end: the city goes on in every direction, and houses rise as they
+  // come into view. It zooms into this device's building by itself when every device is in it.
+  final _look = ValueNotifier<_Look>((pan: Offset.zero, scale: 1.0));
+  _Look _home = (pan: Offset.zero, scale: 1.0);
+  late final _aim = AnimationController(vsync: this, duration: const Duration(milliseconds: 480));
+  _Look _aimFrom = (pan: Offset.zero, scale: 1.0), _aimTo = (pan: Offset.zero, scale: 1.0);
+  late final Ticker _drive;
+  final _cityTick = ValueNotifier<int>(0);
+  final _watch = Stopwatch()..start();
+  final _seen = _Seen();
+  FrictionSimulation? _flingX, _flingY;
+  Duration _flingStart = Duration.zero;
+  bool _touching = false;
+  _Look _startLook = (pan: Offset.zero, scale: 1.0);
+  Offset _startFocal = Offset.zero;
   String _aimKey = '';
   bool _moved = false;
-  ui.Image? _back;
-  String _backKey = '';
+  City? _city;
+  String _cityKey = '';
+  // How far the map goes: the middle of the screen stays near the devices, so they never leave the view.
+  Rect _limit = Rect.zero;
+  Size _size = Size.zero;
+
+  /// [pan] with the middle of the screen pulled back inside the limit.
+  Offset _clamp(Offset pan, double scale) {
+    final mid = (_size.center(Offset.zero) - pan) / scale;
+    final m = Offset(mid.dx.clamp(_limit.left, _limit.right), mid.dy.clamp(_limit.top, _limit.bottom));
+    return _size.center(Offset.zero) - m * scale;
+  }
+
+  /// Past the limit the map still follows the finger, less and less, as a list does at its end.
+  static double _band(double over, double size) => over * size * 0.55 / (size + 0.55 * over.abs());
 
   @override
   void initState() {
     super.initState();
-    _zoom.addListener(() {
-      final t = _zoomTween;
-      if (t != null) _view.value = t.transform(Curves.easeOutCubic.transform(_zoom.value));
+    _aim.addListener(() {
+      final t = Curves.easeOutCubic.transform(_aim.value);
+      _look.value = (pan: Offset.lerp(_aimFrom.pan, _aimTo.pan, t)!, scale: _aimFrom.scale + (_aimTo.scale - _aimFrom.scale) * t);
     });
-    _view.addListener(() {
-      final moved = !_zoom.isAnimating && _view.value != _aimed;
+    _look.addListener(() {
+      _kick();
+      final moved = (_look.value.pan - _home.pan).distance > 1 || (_look.value.scale - _home.scale).abs() > 0.01;
       if (moved != _moved && mounted) setState(() => _moved = moved);
     });
+    // Frames for the city while it moves or houses are still rising; it stops on its own after that.
+    _drive = createTicker((elapsed) {
+      _lastDrive = elapsed;
+      final fx = _flingX, fy = _flingY;
+      if (fx != null && fy != null) {
+        final t = (elapsed - _flingStart).inMicroseconds / 1e6;
+        final pan = Offset(fx.x(t), fy.x(t));
+        final scale = _look.value.scale;
+        final held = _clamp(pan, scale);
+        final over = pan - held;
+        _look.value = (pan: held + Offset(_band(over.dx, _size.width), _band(over.dy, _size.height)), scale: scale);
+        // A flick that reaches the limit stops there and springs back.
+        if (over.distance > 24 || (fx.isDone(t) && fy.isDone(t))) {
+          _flingX = _flingY = null;
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted) _settle();
+          });
+        }
+      }
+      _cityTick.value++;
+      if (!_touching && _flingX == null && !_aim.isAnimating && _watch.elapsed - _seen.last > _Seen.rise) _drive.stop();
+    });
+    _seen.onBorn = _kick;
     // A restarted ticker counts from zero again: the clock goes on from where it stopped, so bursts keep their timing.
     _ticker = createTicker((t) {
       _clock.value = _base + t;
@@ -374,12 +423,9 @@ class _CityMapState extends State<CityMap> with TickerProviderStateMixin {
     _syncOn();
   }
 
-  /// Something on the map moves: lights on connected, nearby, chosen or busy streets, or a burst. Otherwise the clock
-  /// stops, and the map is not drawn again until something changes.
-  bool get _alive =>
-      mounted &&
-      !context.still &&
-      (_shots.isNotEmpty || widget.stars.any((s) => s.moving != null || s.linked || s.nearby || widget.chosen.contains(s.code)));
+  /// Something on the map always moves: the pulse around this device, and lights on the streets. With animations off
+  /// on this device the clock stops, and the map is drawn still.
+  bool get _alive => mounted && !context.still;
 
   void _wake() {
     if (_alive && !_ticker.isActive) _ticker.start();
@@ -418,51 +464,81 @@ class _CityMapState extends State<CityMap> with TickerProviderStateMixin {
   void dispose() {
     _ticker.dispose();
     _clock.dispose();
-    _zoom.dispose();
-    _view.dispose();
+    _aim.dispose();
+    _drive.dispose();
+    _look.dispose();
+    _cityTick.dispose();
+    _city?.dispose();
     _grown.dispose();
     for (final c in _on.values) {
       c.dispose();
     }
-    _back?.dispose();
     super.dispose();
   }
 
-  /// The map's own view: the whole city, or inside this building. Dragging, pinching or zooming into a shared
-  /// building leaves it; the recentre button goes back to it.
-  Matrix4 _aimed = Matrix4.identity();
+  void _kick() {
+    if (mounted && !_drive.isActive) _drive.start();
+  }
 
-  /// Scale [s] with [p] moved to [to].
-  static Matrix4 _focus(Offset p, double s, Offset to) => Matrix4.identity()
-    ..translateByDouble(to.dx - p.dx * s, to.dy - p.dy * s, 0, 1)
-    ..scaleByDouble(s, s, 1, 1);
+  /// Scale [s] with map point [p] moved to [to] on the screen.
+  static _Look _focus(Offset p, double s, Offset to) => (pan: to - p * s, scale: s);
 
-  void _go(Matrix4 to, {bool home = false}) {
-    if (home) _aimed = to;
+  /// Moves the view to [to]; with [home], that is where the recentre button goes back to.
+  void _go(_Look to, {bool home = false}) {
+    if (home) _home = to;
+    _flingX = _flingY = null;
     if (context.still) {
-      _view.value = to;
+      _look.value = to;
       return;
     }
-    _zoomTween = Matrix4Tween(begin: _view.value.clone(), end: to);
-    _zoom.forward(from: 0).whenComplete(() {
-      if (mounted) setState(() => _moved = _view.value != _aimed);
-    });
+    _aimFrom = _look.value;
+    _aimTo = to;
+    _aim.forward(from: 0);
   }
 
-  void _drawBack(int w, int h, _Town town, bool dark, double dpr, String key) {
-    if (key == _backKey) return;
-    _backKey = key;
-    city(w, h, town.grid, [const Lot(0, 0), ...town.houses.map((x) => x.lot)], town.houses.map((x) => x.turns).toList(), dark, 0.66 * dpr).then((img) {
-      if (!mounted || _backKey != key) {
-        img.dispose();
-        return;
-      }
-      setState(() {
-        _back?.dispose();
-        _back = img;
-      });
-    });
+  void _onScaleStart(ScaleStartDetails d) {
+    _aim.stop();
+    _flingX = _flingY = null;
+    _touching = true;
+    _startLook = _look.value;
+    _startFocal = d.localFocalPoint;
+    _kick();
   }
+
+  void _onScaleUpdate(ScaleUpdateDetails d) {
+    final scale = (_startLook.scale * d.scale).clamp(1.0, 2.6);
+    // The point of the map under the fingers stays under them.
+    final under = (_startFocal - _startLook.pan) / _startLook.scale;
+    final pan = d.localFocalPoint - under * scale;
+    final held = _clamp(pan, scale);
+    final over = pan - held;
+    _look.value = (pan: held + Offset(_band(over.dx, _size.width), _band(over.dy, _size.height)), scale: scale);
+  }
+
+  /// Back inside the limit after a drag or a flick that went past it.
+  void _settle() {
+    final v = _look.value;
+    final to = _clamp(v.pan, v.scale);
+    if ((to - v.pan).distance > 0.5) _go((pan: to, scale: v.scale));
+  }
+
+  void _onScaleEnd(ScaleEndDetails d) {
+    _touching = false;
+    final v = d.velocity.pixelsPerSecond;
+    // A flick carries on and slows down, as a scrolled list does.
+    if (!context.still && d.pointerCount <= 1 && v.distance > 80) {
+      final p = _look.value.pan;
+      _flingX = FrictionSimulation(0.12, p.dx, v.dx);
+      _flingY = FrictionSimulation(0.12, p.dy, v.dy);
+      // The ticker counts from zero each time it starts.
+      _flingStart = _drive.isActive ? _lastDrive : Duration.zero;
+      _kick();
+    } else {
+      _settle();
+    }
+  }
+
+  Duration _lastDrive = Duration.zero;
 
   @override
   Widget build(BuildContext context) {
@@ -494,10 +570,10 @@ class _CityMapState extends State<CityMap> with TickerProviderStateMixin {
         // As close as fits: every sign in the building, with its name, stays on screen.
         final reach = [for (var k = 0; k < here.length; k++) _beside(k).dx.abs()].fold(0.0, math.max) + 32;
         final fit = math.min(1.7, math.max(1.0, (w / 2 - 10) / reach));
-        final to = inside ? _focus(town.grid.mid, fit, Offset(w / 2, h * 0.58)) : Matrix4.identity();
+        final _Look to = inside ? _focus(town.grid.mid, fit, Offset(w / 2, h * 0.58)) : (pan: Offset.zero, scale: 1.0);
         if (first) {
-          _aimed = to;
-          _view.value = to;
+          _home = to;
+          _look.value = to;
         } else {
           WidgetsBinding.instance.addPostFrameCallback((_) {
             if (mounted) _go(to, home: true);
@@ -510,8 +586,20 @@ class _CityMapState extends State<CityMap> with TickerProviderStateMixin {
         for (final s in here) s.code: -1,
       };
       final dpr = MediaQuery.devicePixelRatioOf(context);
-      // The picture is drawn at screen resolution; the old one stays until the new one is ready.
-      _drawBack((w * dpr).round(), (h * dpr).round(), _scaled(town, dpr), c.dark, dpr, '$key|${c.dark}|$dpr');
+      // The city around the devices: made again only when they move to other lots, or the colours change.
+      final cityKey = '$key|${c.dark}';
+      if (cityKey != _cityKey || _city == null) {
+        _cityKey = cityKey;
+        final old = _city;
+        if (old != null) WidgetsBinding.instance.addPostFrameCallback((_) => old.dispose());
+        _city = City(town.grid, [const Lot(0, 0), ...town.houses.map((x) => x.lot)], town.houses.map((x) => x.turns).toList(), c.dark, 0.66);
+      }
+      _seen.still = context.still;
+      // Every device, with room around it: the middle of the screen can go this far and no further.
+      final spots2 = [town.grid.mid, for (final x in town.houses) x.at];
+      final xs = spots2.map((o) => o.dx), ys = spots2.map((o) => o.dy);
+      _size = Size(w, h);
+      _limit = Rect.fromLTRB(xs.reduce(math.min), ys.reduce(math.min), xs.reduce(math.max), ys.reduce(math.max)).inflate(math.min(w, h) * 0.32);
       final lights = !context.still;
       // Each name gets the width up to its nearest neighbour on about the same row, so on a small screen two names
       // shorten with "…" instead of running into each other.
@@ -542,7 +630,6 @@ class _CityMapState extends State<CityMap> with TickerProviderStateMixin {
                   grown: _grown,
                   clock: lights ? _clock : null,
                   shots: _shots,
-                  back: _back,
                   dpr: dpr,
                   dark: c.dark,
                   // Only the lights follow the clock; the streets and houses repaint when they change.
@@ -589,14 +676,30 @@ class _CityMapState extends State<CityMap> with TickerProviderStateMixin {
             ),
           ],
       ]);
-      return Stack(children: [
+      return ClipRect(
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onScaleStart: _onScaleStart,
+          onScaleUpdate: _onScaleUpdate,
+          onScaleEnd: _onScaleEnd,
+          child: Stack(children: [
+        // The endless city behind: drawn for what is in view, wherever the map has been dragged.
         Positioned.fill(
-          child: InteractiveViewer(
-            transformationController: _view,
-            minScale: 1,
-            maxScale: 2.6,
-            boundaryMargin: EdgeInsets.symmetric(horizontal: w * 0.3, vertical: h * 0.25),
-            onInteractionStart: (_) => _zoom.stop(),
+          child: RepaintBoundary(
+            child: CustomPaint(
+              painter: _CityPainter(city: _city!, look: _look, seen: _seen, now: () => _watch.elapsed, grown: _grown, repaint: Listenable.merge([_cityTick, _look, _grown])),
+            ),
+          ),
+        ),
+        Positioned.fill(
+          child: ValueListenableBuilder<_Look>(
+            valueListenable: _look,
+            builder: (context, look, child) => Transform(
+              transform: Matrix4.identity()
+                ..translateByDouble(look.pan.dx, look.pan.dy, 0, 1)
+                ..scaleByDouble(look.scale, look.scale, 1, 1),
+              child: child,
+            ),
             child: SizedBox(width: w, height: h, child: map),
           ),
         ),
@@ -609,11 +712,13 @@ class _CityMapState extends State<CityMap> with TickerProviderStateMixin {
             child: AnimatedOpacity(
               opacity: _moved ? 1 : 0,
               duration: context.still ? Duration.zero : const Duration(milliseconds: 180),
-              child: RoundButton(Ico.Locate, 'Back to the whole map', back: c.surface, size: 40, edge: c.edge, onTap: () => _go(_aimed)),
+              child: RoundButton(Ico.Locate, 'Back to the whole map', back: c.surface, size: 40, edge: c.edge, onTap: () => _go(_home)),
             ),
           ),
         ),
-      ]);
+          ]),
+        ),
+      );
     });
   }
 
@@ -691,8 +796,126 @@ class _Count extends StatelessWidget {
   }
 }
 
-/// The plan in device pixels, for the picture behind.
-_Town _scaled(_Town t, double k) => _Town(Grid(t.grid.mid * k, t.grid.a * k, t.grid.b * k), t.houses);
+typedef _Look = ({Offset pan, double scale});
+
+/// Which lots of the endless city have been in view, and since when: a lot that comes into view rises from the ground;
+/// one that was there from the start rises with the map, once.
+class _Seen {
+  static const rise = Duration(milliseconds: 760);
+  final born = <int, Duration>{};
+  bool started = false;
+  bool still = false;
+  Duration last = Duration.zero;
+  void Function() onBorn = _nothing;
+  static void _nothing() {}
+}
+
+/// The endless city, in view. Ground first, then the houses from the back to the front.
+class _CityPainter extends CustomPainter {
+  _CityPainter({required this.city, required this.look, required this.seen, required this.now, required this.grown, required Listenable repaint}) : super(repaint: repaint);
+  final City city;
+  final ValueNotifier<_Look> look;
+  final _Seen seen;
+  final Duration Function() now;
+  final AnimationController grown;
+
+  static const _first = Duration(days: -1);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final v = look.value;
+    final g = city.grid;
+    final t0 = now();
+    final grow = grown.value.clamp(0.0, 1.0);
+    if (grow <= 0) return;
+    // The city behind is quieter than the devices' own houses: it is there to look at, not to tap.
+    canvas.saveLayer(Offset.zero & size, Paint()..color = Color.fromRGBO(0, 0, 0, city.dark ? 0.8 : 0.6));
+    canvas.translate(v.pan.dx, v.pan.dy);
+    canvas.scale(v.scale);
+    // What of the map is in view, with room for the tall houses just below the bottom edge.
+    final view = Rect.fromLTWH(-v.pan.dx / v.scale, -v.pan.dy / v.scale, size.width / v.scale, size.height / v.scale);
+    final reach = Rect.fromLTRB(view.left - g.a, view.top - g.b, view.right + g.a, view.bottom + g.b + city.tallest);
+    double ii(Offset p) => ((p.dx - g.mid.dx) / g.a + (p.dy - g.mid.dy) / g.b) / 2;
+    double jj(Offset p) => ((p.dy - g.mid.dy) / g.b - (p.dx - g.mid.dx) / g.a) / 2;
+    final corners = [reach.topLeft, reach.topRight, reach.bottomLeft, reach.bottomRight];
+    final i0 = corners.map(ii).reduce(math.min).floor(), i1 = corners.map(ii).reduce(math.max).ceil();
+    final j0 = corners.map(jj).reduce(math.min).floor(), j1 = corners.map(jj).reduce(math.max).ceil();
+    final lots = <(int, int, int)>[];
+    for (var i = i0; i <= i1; i++) {
+      for (var j = j0; j <= j1; j++) {
+        if (reach.contains(g.at(Lot(i.toDouble(), j.toDouble())))) lots.add((i + j, i, j));
+      }
+    }
+    lots.sort((a, b) => a.$1 != b.$1 ? a.$1.compareTo(b.$1) : a.$2.compareTo(b.$2));
+
+    // How far up each lot is: 1 once it has risen.
+    var fresh = false;
+    final keep = <int>{};
+    final up = <double>[];
+    for (final (_, i, j) in lots) {
+      final k = City.key(i, j);
+      keep.add(k);
+      final born = seen.born.putIfAbsent(k, () {
+        if (!seen.started || seen.still) return _first;
+        fresh = true;
+        // A small delay of its own, so that a row of new houses rises as a wave, not as one block.
+        return t0 + Duration(milliseconds: (KRandom(k).nextFloat() * 170).round());
+      });
+      if (born == _first) {
+        up.add(grow);
+      } else {
+        final t = ((t0 - born).inMicroseconds / _Seen.rise.inMicroseconds).clamp(0.0, 1.0);
+        up.add(Curves.easeOutBack.transform(t));
+      }
+    }
+    seen.started = true;
+    if (fresh) {
+      seen.last = t0 + const Duration(milliseconds: 170);
+      // Not from inside painting: the next frames are asked for after it.
+      scheduleMicrotask(seen.onBorn);
+    }
+
+    for (var n = 0; n < lots.length; n++) {
+      final f = up[n];
+      if (f <= 0) continue;
+      final (_, i, j) = lots[n];
+      final art = city.art(i, j);
+      if (f >= 1) {
+        canvas.drawPicture(art.ground);
+      } else {
+        final s = 0.7 + 0.3 * math.min(1.0, f);
+        canvas.save();
+        canvas.translate(art.base.dx, art.base.dy);
+        canvas.scale(s, s);
+        canvas.translate(-art.base.dx, -art.base.dy);
+        canvas.drawPicture(art.ground);
+        canvas.restore();
+      }
+    }
+    for (var n = 0; n < lots.length; n++) {
+      final f = up[n];
+      final house = city.art(lots[n].$2, lots[n].$3).house;
+      if (f <= 0 || house == null) continue;
+      if (f == 1) {
+        canvas.drawPicture(house);
+        continue;
+      }
+      // Rising from the ground: the house grows up from its lot, a little past its height, and settles.
+      final base = city.art(lots[n].$2, lots[n].$3).base;
+      canvas.save();
+      canvas.translate(base.dx, base.dy);
+      canvas.scale(1, f);
+      canvas.translate(-base.dx, -base.dy);
+      canvas.drawPicture(house);
+      canvas.restore();
+    }
+    canvas.restore();
+    city.forgetFar(keep);
+  }
+
+  @override
+  bool shouldRepaint(_CityPainter o) => o.city != city || o.look != look;
+}
 
 enum _Layer { ground, lights, houses }
 
@@ -707,7 +930,6 @@ class _MapPainter extends CustomPainter {
     required this.grown,
     required this.clock,
     required this.shots,
-    required this.back,
     required this.dpr,
     required this.dark,
     required this.layer,
@@ -731,7 +953,6 @@ class _MapPainter extends CustomPainter {
   final AnimationController grown;
   final ValueNotifier<Duration>? clock;
   final List<_Shot> shots;
-  final ui.Image? back;
   final double dpr;
   final bool dark;
 
@@ -755,12 +976,6 @@ class _MapPainter extends CustomPainter {
     if (layer == _Layer.ground) {
       // Ground and streets.
       fade();
-      if (back != null) {
-        canvas.save();
-        canvas.scale(1 / dpr);
-        canvas.drawImage(back!, Offset.zero, Paint()..color = Color.fromRGBO(0, 0, 0, dark ? 0.8 : 0.6));
-        canvas.restore();
-      }
       Path line(List<Offset> pts) {
         final p = Path()..moveTo(pts[0].dx, pts[0].dy);
         for (final q in pts.skip(1)) {
@@ -810,6 +1025,20 @@ class _MapPainter extends CustomPainter {
       final ck = clock;
       if (ck != null && g >= 0.9) {
         final now = (ck.value.inMicroseconds / 1e6) % 60;
+        // This device sends out a slow pulse along the ground: two rings, half a beat apart, that spread and fade.
+        const beat = 2.5; // divides the 60 s the clock wraps at, so the rings never jump
+        for (final lag in const [0.0, beat / 2]) {
+          final t = ((now + lag) % beat) / beat;
+          final e = Curves.easeOutCubic.transform(t);
+          final r = grid.a * (0.7 + 2.1 * e);
+          final ring = Rect.fromCenter(center: grid.mid, width: r * 2, height: r * 2 * grid.b / grid.a);
+          final fade = (1 - t) * (1 - t);
+          canvas.drawOval(ring, Paint()..color = spark.withValues(alpha: 0.16 * fade));
+          canvas.drawOval(ring, Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 1.6
+            ..color = spark.withValues(alpha: 0.7 * fade));
+        }
         Offset spot(List<Offset> l, double u) {
           final f = u.clamp(0.0, 1.0) * (l.length - 1);
           final a = l[f.toInt()];
