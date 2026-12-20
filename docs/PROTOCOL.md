@@ -14,25 +14,39 @@ Three layers:
 - When reading a typed code, accept lower case, spaces and dashes, map `O` to `0` and `I`/`L` to `1`, then reject anything that is not 8 alphabet characters. An invite link carries the code as `#c=CODE` (`https://<site>/#c=K7QM2XPA`).
 - The **peer id** on the signalling server is `hopdrop-v1-` followed by the code in lower case: `hopdrop-v1-k7qm2xpa`.
 - Each device also has a display **name** (for example `Ali's iPhone`) and a **platform** string (for example `DropKiwi app on Android`, `Chrome on Windows`). Both are at most 60 characters.
+- The code stays until it is invalid. It changes only when the user makes a new one, or when the signalling server refuses it for more than 2 minutes (another device runs with the same stored identity, for example a copied browser profile or an app backup restored on a second phone). In that case the device also makes a new device id (below) and tells its user.
+- Every device has a lasting **device id**: 16 random bytes in base64url without padding (22 characters), stored permanently. It stays when the code changes. Accept ids matching `^[A-Za-z0-9_-]{16,64}$`.
+- The **token** sent to the signalling server is random, stored permanently and the same on every connect. The server then gives the code back at once after a restart; with a new token each time it refuses the code (`ID-TAKEN`) until the old connection times out.
+
+### Following a new code
+
+An id alone proves nothing: anyone can send one. So every two saved devices swap a secret key once, and a device proves it is the same one with it.
+
+- **Key**: 32 random bytes, base64url without padding (43 characters). A device makes one key per saved device and sends it once over the encrypted data channel: `{ "t": "key", "k": "<key>" }`. The receiver stores it with that saved device (as the key that checks it).
+- **Proof**: `base64url(HMAC-SHA256(key, "dk1|<sender code>|<receiver code>"))` without padding, made with the key the sender gave the receiver. Example: key = bytes 0..31 (`AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8`), sender `K7QM2XPA`, receiver `N3JW8BJ8` gives `k3r4b1Pm2ZbjLPWLwAVUZFrncEmR0JiHfhHcmCkRTHc`.
+- A hello from a code you have not saved, with a proof that one of your saved devices' keys checks, is that saved device under a new code: move its entry (your name for it, its keys, waiting transfers) to the new code and tell the user. A proof that no key checks changes nothing.
+- A device with a new code calls its saved devices as usual, so they follow as soon as each is reached.
+- Nearby discovery also carries the id. A saved device that is offline but appears nearby with its id under another code is offered to the user at that code ("Did Office PC change its code?"). After a yes, a device that holds a key from it still has to prove itself before anything is sent there; without a key the user's yes moves it.
 
 ## 1. Nearby discovery
 
 `POST https://<hopdrop website>/api/nearby`, JSON body:
 
 ```json
-{ "code": "K7QM2XPA", "name": "Ali's iPhone", "platform": "DropKiwi app on iOS" }
+{ "code": "K7QM2XPA", "name": "Ali's iPhone", "platform": "DropKiwi app on iOS", "id": "Q2xv-c2VkIGlkIGhlcmU" }
 ```
 
-Response:
+Response (`id` only for devices that sent one; a hint, never trusted on its own):
 
 ```json
-{ "devices": [{ "code": "N3JW8BJ8", "name": "Office PC", "platform": "Chrome on Windows" }] }
+{ "devices": [{ "code": "N3JW8BJ8", "name": "Office PC", "platform": "Chrome on Windows", "id": "T2ZmaWNlIFBDIGlkIDE" }] }
 ```
 
 - The server groups devices by public address (IPv4 as is, IPv6 by its /64 prefix), so it returns the other devices on the same network. It stores a salted hash of the address, never the address itself.
 - Check in every 12 seconds while the app is on screen and connected to the signalling server, and every 36 seconds while it is in the background. An entry expires 45 seconds after its last check-in (60 seconds on the DropKiwi website's service, which writes a device again at most every 25 seconds).
 - When the app closes, or the user turns discovery off, send `{ "code": "...", "leave": true }`.
 - Leave out devices that are already saved. Show the others as "nearby" with a Connect action. Connect is the same as adding the device by code (section 3): the other side still has to accept.
+- A check-in with an id removes older entries with the same id under another code (the device changed its code).
 - The service is optional. Without it, pairing by code or QR code works exactly the same. Self-hosted version: `server/nearby.mjs`; the rules: `netlify/nearby-core.mjs`.
 
 ## 2. Signalling (PeerJS)
@@ -57,8 +71,10 @@ The data channel is reliable and ordered. **Text frames** are JSON control messa
 Right after the channel opens, both sides send:
 
 ```json
-{ "t": "hello", "v": 1, "name": "Ali's iPhone", "platform": "DropKiwi app on iOS", "paired": true, "app": "1.0.0" }
+{ "t": "hello", "v": 1, "name": "Ali's iPhone", "platform": "DropKiwi app on iOS", "paired": true, "app": "1.0.0", "id": "Q2xv-c2VkIGlkIGhlcmU", "knows": true, "proof": "..." }
 ```
+
+`id`, `knows` (the sender holds a key from the receiver) and `proof` are described under "Following a new code". A device that receives a hello with an `id` and `knows: false` from a device it has saved sends it a key. Older devices leave the three out and ignore `key` messages.
 
 An optional `site` (`"https://dropkiwi.example"`) is the address of the website, sent by devices that know it. A device without an address takes it from a saved device, for its QR code and nearby discovery.
 
@@ -112,3 +128,9 @@ Apps should use the same codes, peer ids, signalling server and nearby endpoint.
 - `{ "t": "away", "on": true }`: the sender's page went to the background (`false`: it is back). Phones pause such a page after a while. If the connection then breaks, show the device as "in the background", not as offline.
 - `{ "t": "leave" }`: the sender closes for real. Show it as offline at once.
 - A device that answers a call but cannot be reached directly is online behind a network that blocks it; say so instead of "offline".
+
+## One device in the website and the extension
+
+The DropKiwi website and the DropKiwi extension in the same browser are one device: one code, one device id, one list and one history. Only one of them is connected at a time; the other shows "Use it here". They talk over Chrome's site-to-extension messaging (the extension's `externally_connectable` lists the website's address; the website knows the extension's id from `VITE_EXTENSION_IDS` at build time). The messages are in `src/core/twin.ts`. The first time they meet, the side with more saved devices keeps its code and id, and both lists and histories are joined; saved devices of the other side follow by the proof above. With transfers running, "Use it here" asks whether to move when they finish or now (they stop). Files received in one place stay stored there.
+
+Different browsers and different apps on one computer or phone cannot recognise each other (browsers do not reveal a hardware address), so each one is its own device.
