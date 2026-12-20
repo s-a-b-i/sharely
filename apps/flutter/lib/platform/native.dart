@@ -125,7 +125,7 @@ class Native {
     if (what == 'folder') {
       final dir = await FilePicker.pickDirectory();
       if (dir == null || kIsWeb || dir.scheme != 'file') return const [];
-      return _folder(dir.toFilePath());
+      return folderItems(dir.toFilePath());
     }
     final type = switch (what) { 'image' => FileType.image, 'video' => FileType.video, 'audio' => FileType.audio, _ => FileType.any };
     final picked = await FilePicker.pickFiles(type: type);
@@ -134,7 +134,8 @@ class Native {
     ];
   }
 
-  static Future<List<OutItem>> _folder(String path) async {
+  /// Every file in a folder and its subfolders, keeping the folder's own name in their paths.
+  static Future<List<OutItem>> folderItems(String path) async {
     final root = Directory(path);
     final parent = root.parent.path;
     final out = <OutItem>[];
@@ -193,9 +194,89 @@ class Native {
 
   static Future<void> clearNotes() => _call<void>(_app, 'clearNotes');
 
+  /// This device's storage and any memory card or USB drive in it. Empty off Android.
+  static Future<List<Volume>> volumes() async {
+    if (!android) return const [];
+    try {
+      final list = await _call<List<Object?>>(_app, 'volumes') ?? const [];
+      return [for (final m in list.whereType<Map<dynamic, dynamic>>()) Volume.of(m)];
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  /// Whether DropKiwi may read and write anywhere in storage ("All files access").
+  static Future<bool> allFiles() async {
+    if (!android) return false;
+    try {
+      return await _call<bool>(_app, 'allFiles') ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Opens the system page that turns on "All files access" for DropKiwi. True once it is on, when the user is back.
+  static Future<bool> askAllFiles() async {
+    if (!android) return false;
+    try {
+      return await _call<bool>(_screen, 'askAllFiles') ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Whether notifications may show (always true before Android 13 unless turned off in settings).
+  static Future<bool> notificationsOn() async {
+    if (!android) return true;
+    try {
+      return await _call<bool>(_app, 'notificationsOn') ?? true;
+    } catch (_) {
+      return true;
+    }
+  }
+
+  /// Asks to show notifications. True when they may.
+  static Future<bool> askNotifications() async {
+    if (!android) return true;
+    try {
+      return await _call<bool>(_screen, 'askNotifications') ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Whether a real app here opens files of this type (TVs answer many with a "not supported" placeholder).
+  static Future<bool> canOpen(String mime) async {
+    if (!android) return true;
+    try {
+      return await _call<bool>(_app, 'canOpen', {'mime': mime}) ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
   /// Opens the system's Downloads. False when nothing can.
   static Future<bool> openDownloads() async => await _call<bool>(_app, 'openDownloads') ?? false;
 }
+
+/// A place received files can go: this device's own storage, a memory card or a USB drive.
+class Volume {
+  const Volume({required this.path, required this.label, required this.removable, required this.primary, required this.free, required this.total});
+  factory Volume.of(Map<dynamic, dynamic> m) => Volume(
+        path: '${m['path']}',
+        label: '${m['label'] ?? 'Storage'}',
+        removable: m['removable'] == true,
+        primary: m['primary'] == true,
+        free: (m['free'] as num?)?.toInt() ?? 0,
+        total: (m['total'] as num?)?.toInt() ?? 0,
+      );
+  final String path, label;
+  final bool removable, primary;
+  final int free, total;
+}
+
+/// Something the file store wants the person to know, such as a memory card that was not there.
+final storageNotice = ValueNotifier<String?>(null);
 
 class ScanProblem implements Exception {
   const ScanProblem(this.message);
