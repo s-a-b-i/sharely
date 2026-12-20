@@ -274,6 +274,9 @@ class Settings {
     this.signalKey = 'peerjs',
     this.signalSecure = true,
     this.iceServers = '',
+    this.saveTo = '',
+    this.saveName = '',
+    this.welcomed = false,
   });
 
   /// The DropKiwi website, for QR codes and nearby devices. Empty: the built-in one.
@@ -298,6 +301,16 @@ class Settings {
   bool signalSecure;
   String iceServers;
 
+  /// The folder received files go to. Empty: Download/DropKiwi on this device. [saveName] is how it is shown.
+  String saveTo;
+  String saveName;
+
+  /// The first-run screen that asks for permissions was shown.
+  bool welcomed;
+
+  /// Where received files go, in words.
+  String get saveLabel => saveTo.isEmpty || saveName.isEmpty ? 'Downloads, in the DropKiwi folder' : saveName;
+
   Settings copy() => Settings.fromJson(toJson());
 
   /// The parts that change how this device reaches the connection server.
@@ -316,6 +329,9 @@ class Settings {
         'signalKey': signalKey,
         'signalSecure': signalSecure,
         'iceServers': iceServers,
+        'saveTo': saveTo,
+        'saveName': saveName,
+        'welcomed': welcomed,
       };
   static Settings fromJson(Map<String, dynamic> j) => Settings(
         site: '${j['site'] ?? ''}',
@@ -330,6 +346,9 @@ class Settings {
         signalKey: '${j['signalKey'] ?? 'peerjs'}',
         signalSecure: j['signalSecure'] != false,
         iceServers: '${j['iceServers'] ?? ''}',
+        saveTo: '${j['saveTo'] ?? ''}',
+        saveName: '${j['saveName'] ?? ''}',
+        welcomed: j['welcomed'] == true,
       );
 }
 

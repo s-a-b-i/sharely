@@ -11,6 +11,7 @@ import '../core/models.dart';
 import '../core/safe.dart';
 import '../platform/io.dart' if (dart.library.js_interop) '../platform/io_web.dart' as io;
 import '../platform/native.dart';
+import 'browse.dart';
 import 'design.dart';
 import 'home.dart';
 import 'icons.dart';
@@ -82,7 +83,7 @@ class _FilesScreenState extends State<FilesScreen> {
                       const Spacer(),
                       if (!io.isWebBuild)
                         RoundButton(Ico.Folder, 'Open Downloads', back: c.surface, size: 42, edge: c.edge, onTap: () async {
-                          if (!await Native.openDownloads() && context.mounted) toast(context, 'No app on this phone can open it');
+                          await _openFolder(context);
                         }),
                     ]),
                   ),
@@ -420,7 +421,7 @@ class _TransferSheet extends StatelessWidget {
                       radius: 24,
                       raise: 4,
                       label: f.name,
-                      onTap: f.saved == null || io.isWebBuild ? null : () => _say(context, io.openReceived(f.saved!)),
+                      onTap: f.saved == null || io.isWebBuild ? null : () => openFile(context, f.saved!),
                       padding: const EdgeInsets.fromLTRB(10, 8, 16, 8),
                       child: Row(children: [
                         _Face(t: t, f: f, size: 38),
@@ -440,8 +441,8 @@ class _TransferSheet extends StatelessWidget {
                 const SizedBox(width: 12),
                 Expanded(
                   child: Pill('Open', icon: Ico.Open, expand: true, onTap: () async {
-                    if (got.length == 1) return _say(context, io.openReceived(got.first.saved!));
-                    if (!await Native.openDownloads() && context.mounted) toast(context, 'No app on this phone can open it');
+                    if (got.length == 1) return openFile(context, got.first.saved!);
+                    await _openFolder(context);
                   }),
                 ),
               ]),
@@ -462,4 +463,12 @@ class _TransferSheet extends StatelessWidget {
       );
     });
   }
+}
+
+/// Shows the received files: the system's Downloads on a phone, DropKiwi's own browser on a TV, or wherever the files
+/// go when a folder other than Downloads was chosen.
+Future<void> _openFolder(BuildContext context) async {
+  final hop = HopScope.of(context);
+  if (hop.kind != DeviceKind.tv && hop.engine.settings.saveTo.isEmpty && await Native.openDownloads()) return;
+  if (context.mounted) await browseReceived(context, hop.engine);
 }

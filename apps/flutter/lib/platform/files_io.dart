@@ -1,6 +1,6 @@
 import 'dart:io';
-import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
 
 import '../core/models.dart';
@@ -8,12 +8,22 @@ import '../core/ports.dart';
 import 'native.dart';
 
 /// Received files on a phone, tablet, TV or watch: Android writes to Download/DropKiwi (visible in Files and, after a
-/// media scan, in the gallery); iOS writes to the app's Documents/DropKiwi (visible in the Files app).
+/// media scan, in the gallery) or to the folder chosen in Settings, such as one on a memory card; iOS writes to the
+/// app's Documents/DropKiwi (visible in the Files app).
 class IoFileStore implements FileStore {
-  IoFileStore._(this.root);
+  IoFileStore._(this.root, this.chosen);
+
+  /// For tests: a store at [root], without asking Android where Download is.
+  @visibleForTesting
+  IoFileStore.at(Directory root, String Function() chosen) : this._(root, chosen);
+
+  /// The default place, always there.
   final Directory root;
 
-  static Future<IoFileStore> create() async {
+  /// The folder chosen in Settings, read at every file so a change applies at once. Empty: [root].
+  final String Function() chosen;
+
+  static Future<IoFileStore> create([String Function()? chosen]) async {
     Directory? base;
     if (Platform.isAndroid) {
       final downloads = await Native.downloadsDir();
@@ -25,7 +35,7 @@ class IoFileStore implements FileStore {
       base = Directory('${(await getApplicationDocumentsDirectory()).path}/DropKiwi');
     }
     await base.create(recursive: true);
-    return IoFileStore._(base);
+    return IoFileStore._(base, chosen ?? () => '');
   }
 
   static Future<bool> _writable(Directory d) async {
@@ -40,13 +50,53 @@ class IoFileStore implements FileStore {
     }
   }
 
-  Directory get _partial => Directory('${root.path}/.partial');
-  File _part(String id, int index) => File('${_partial.path}/$id-$index.part');
+  String? _checked;
+  bool _ok = false;
+  DateTime _at = DateTime.fromMillisecondsSinceEpoch(0);
+  String? _told;
+
+  /// Where files go now: the chosen folder when it can be written to (checked at most every 20 seconds), otherwise
+  /// [root], and the person is told once that the chosen place was not there.
+  Future<Directory> _target() async {
+    final want = chosen().trim();
+    if (want.isEmpty) return root;
+    if (want != _checked || DateTime.now().difference(_at) > const Duration(seconds: 20)) {
+      _ok = await _writable(Directory(want));
+      _checked = want;
+      _at = DateTime.now();
+    }
+    if (_ok) {
+      _told = null;
+      return Directory(want);
+    }
+    if (_told != want) {
+      _told = want;
+      storageNotice.value = 'The folder chosen for received files is not there (was a memory card taken out?), so they go to Downloads, in the DropKiwi folder.';
+    }
+    return root;
+  }
+
+  /// Which folder holds each transfer's partial files, so all of a transfer's files stay together.
+  final _partials = <String, Directory>{};
+
+  File _part(Directory dir, String id, int index) => File('${dir.path}/.partial/$id-$index.part');
+
+  /// The partial file of one incoming file: where it already is (a resume, even after the folder was changed or the
+  /// app restarted), otherwise next to where it will be saved, so that saving it is a quick rename.
+  Future<File> _partFor(String id, int index) async {
+    final known = _partials[id];
+    if (known != null) return _part(known, id, index);
+    final target = await _target();
+    for (final d in {target.path: target, root.path: root, if (chosen().trim().isNotEmpty) chosen().trim(): Directory(chosen().trim())}.values) {
+      if (await _part(d, id, index).exists()) return _part(_partials[id] = d, id, index);
+    }
+    return _part(_partials[id] = target, id, index);
+  }
 
   @override
   Future<FileSink> open(String transferId, int index, String name, int offset) async {
-    await _partial.create(recursive: true);
-    final f = _part(transferId, index);
+    final f = await _partFor(transferId, index);
+    await f.parent.create(recursive: true);
     final raf = await f.open(mode: FileMode.append);
     // Resume: keep exactly what was acknowledged, drop anything after it.
     final len = await raf.length();
@@ -57,13 +107,16 @@ class IoFileStore implements FileStore {
 
   @override
   Future<String> save(Transfer t, int index, List<String> path) async {
-    final from = _part(t.id, index);
-    final dir = Directory([root.path, ...path.sublist(0, path.length - 1)].join('/'));
+    final from = await _partFor(t.id, index);
+    if (index == t.files.length - 1) _partials.remove(t.id);
+    final base = await _target();
+    final dir = Directory([base.path, ...path.sublist(0, path.length - 1)].join('/'));
     await dir.create(recursive: true);
     final target = await _free(dir, path.last);
     try {
       await from.rename(target.path);
     } on FileSystemException {
+      // Another volume (the folder was changed while this file came in): copy it over.
       await from.copy(target.path);
       await from.delete();
     }
@@ -85,7 +138,7 @@ class IoFileStore implements FileStore {
 
   @override
   Future<void> remove(String transferId, int index) async {
-    final f = _part(transferId, index);
+    final f = await _partFor(transferId, index);
     if (await f.exists()) await f.delete();
   }
 }

@@ -22,12 +22,12 @@ import 'ui/watch.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final store = await PrefsStore.open();
-  final files = await io.openFileStore();
+  late final Engine engine;
+  final files = await io.openFileStore(() => engine.settings.saveTo);
 
   // Web test build only: point at a local signalling server and auto-accept, from the page address.
   final test = io.testParams();
   final kind = switch (test['kind']) { 'tv' => DeviceKind.tv, 'watch' => DeviceKind.watch, _ => await Native.kind() };
-  late final Engine engine;
   final net = PeerJsNetwork(() => engine.settings);
   engine = Engine(
     network: net,

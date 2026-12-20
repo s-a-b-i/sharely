@@ -11,7 +11,7 @@ const isWebBuild = false;
 bool get isAndroid => Platform.isAndroid;
 bool get isIOS => Platform.isIOS;
 
-Future<FileStore> openFileStore() => IoFileStore.create();
+Future<FileStore> openFileStore([String Function()? chosen]) => IoFileStore.create(chosen);
 
 /// Opens a received file in the app that handles it. Returns what went wrong, or null.
 Future<String?> openReceived(String path) async {
@@ -26,6 +26,16 @@ Future<String?> shareReceived(List<String> paths) async {
     return null;
   } catch (_) {
     return 'No app on this phone can share it';
+  }
+}
+
+/// The system's share sheet for a piece of text, such as this device's invite link.
+Future<String?> shareText(String text) async {
+  try {
+    await SharePlus.instance.share(ShareParams(text: text));
+    return null;
+  } catch (_) {
+    return 'No app on this device can share it';
   }
 }
 

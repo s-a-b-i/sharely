@@ -14,11 +14,13 @@ const isWebBuild = true;
 bool get isAndroid => false;
 bool get isIOS => false;
 
-Future<FileStore> openFileStore() async => _MemFileStore();
+Future<FileStore> openFileStore([String Function()? chosen]) async => _MemFileStore();
 
 Future<String?> openReceived(String path) async => 'Not available in the browser';
 
 Future<String?> shareReceived(List<String> paths) async => 'Not available in the browser';
+
+Future<String?> shareText(String text) async => 'Not available in the browser';
 
 final _log = <Map<String, Object>>[];
 
