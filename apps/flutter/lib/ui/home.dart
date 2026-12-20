@@ -651,7 +651,7 @@ class _BottomBarState extends State<_BottomBar> with SingleTickerProviderStateMi
                       height: 54,
                       decoration: const BoxDecoration(color: violet, shape: BoxShape.circle),
                       alignment: Alignment.center,
-                      child: const Icon24(Ico.Devices, size: 25, color: Colors.white),
+                      child: Transform.translate(offset: const Offset(1, -1), child: const Icon24(Ico.Send, size: 24, color: Colors.white)),
                     ),
                   ),
                   const SizedBox(width: 6),
