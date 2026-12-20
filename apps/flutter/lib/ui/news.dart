@@ -10,6 +10,7 @@ import 'package:flutter/services.dart';
 import '../core/engine.dart';
 import '../platform/chime.dart';
 import 'design.dart';
+import 'icons.dart';
 import 'thread.dart';
 
 enum _Kind {
@@ -130,13 +131,13 @@ class _ConnectNewsState extends State<ConnectNews> {
   Widget build(BuildContext context) {
     final news = _queue.firstOrNull;
     if (news == null) return const SizedBox.shrink();
-    if (news.kind == _Kind.first) return _Stage(key: ValueKey(news.key), news: news, done: () => _done(news));
+    if (news.kind == _Kind.first) return _Stage(key: ValueKey(news.key), news: news, mine: deviceIcon(e.platform), done: () => _done(news));
     return Align(
       alignment: Alignment.topCenter,
       child: Padding(
         padding: EdgeInsets.only(top: MediaQuery.paddingOf(context).top + 8, left: 12, right: 12),
         // On a watch it shrinks to fit.
-        child: FittedBox(fit: BoxFit.scaleDown, child: _Island(key: ValueKey(news.key), news: news, done: () => _done(news))),
+        child: FittedBox(fit: BoxFit.scaleDown, child: _Island(key: ValueKey(news.key), news: news, mine: deviceIcon(e.platform), done: () => _done(news))),
       ),
     );
   }
@@ -175,7 +176,8 @@ mixin _Clock<T extends StatefulWidget> on State<T>, SingleTickerProviderStateMix
 
 /// Full screen: the plain page colour, then violet that spreads from the check. Touches go through to the app.
 class _Stage extends StatefulWidget {
-  const _Stage({super.key, required this.news, required this.done});
+  const _Stage({super.key, required this.news, required this.mine, required this.done});
+  final Glyph mine;
   final _News news;
   final VoidCallback done;
   @override
@@ -215,7 +217,7 @@ class _StageState extends State<_Stage> with SingleTickerProviderStateMixin, _Cl
                       child: Stack(alignment: Alignment.center, children: [
                         Transform.translate(
                           offset: const Offset(0, -50),
-                          child: FittedBox(fit: BoxFit.scaleDown, child: ThreadScene(time: clock, look: Scene.stage, other: deviceIcon(widget.news.platform), wash: true, accent: c.accent)),
+                          child: FittedBox(fit: BoxFit.scaleDown, child: ThreadScene(time: clock, look: Scene.stage, other: deviceIcon(widget.news.platform), mine: widget.mine, wash: true, accent: c.accent)),
                         ),
                         Transform.translate(
                           offset: Offset(0, 96 + (1 - textOut) * 24),
@@ -262,7 +264,8 @@ class _WashPainter extends CustomPainter {
 }
 
 class _Island extends StatefulWidget {
-  const _Island({super.key, required this.news, required this.done});
+  const _Island({super.key, required this.news, required this.mine, required this.done});
+  final Glyph mine;
   final _News news;
   final VoidCallback done;
   @override
@@ -307,7 +310,7 @@ class _IslandState extends State<_Island> with SingleTickerProviderStateMixin, _
               padding: const EdgeInsets.fromLTRB(12, 11, 22, 11),
               decoration: BoxDecoration(color: ink, borderRadius: BorderRadius.circular(99), border: Border.all(color: Colors.white.withValues(alpha: 0.14))),
               child: Row(mainAxisSize: MainAxisSize.min, children: [
-                ThreadScene(time: clock, look: Scene.island, other: deviceIcon(n.platform), file: file, back: n.kind == _Kind.received, broken: _off),
+                ThreadScene(time: clock, look: Scene.island, other: deviceIcon(n.platform), mine: widget.mine, file: file, back: n.kind == _Kind.received, broken: _off),
                 const SizedBox(width: 13),
                 ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 138),

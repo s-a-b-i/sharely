@@ -55,10 +55,13 @@ void puck(Canvas canvas, Offset center, double r, Color face, Color edge, Color 
 /// The two devices, the thread between them and the check. [time] in seconds. [back]: the other device sends.
 /// [broken]: the connection was lost. [wash]: on the violet stage.
 class ThreadScene extends StatelessWidget {
-  const ThreadScene({super.key, required this.time, required this.look, required this.other, this.file = false, this.back = false, this.broken = false, this.wash = false, this.accent = violet});
+  const ThreadScene({super.key, required this.time, required this.look, required this.other, this.mine = Ico.Smartphone, this.file = false, this.back = false, this.broken = false, this.wash = false, this.accent = violet});
   final Animation<double> time;
   final Scene look;
   final Glyph other;
+
+  /// This device: a phone, or a TV or watch.
+  final Glyph mine;
   final bool file, back, broken, wash;
   final Color accent;
 
@@ -66,15 +69,15 @@ class ThreadScene extends StatelessWidget {
   Widget build(BuildContext context) => SizedBox(
         width: look.from * 2 + look.dev,
         height: look.dev,
-        child: CustomPaint(painter: _ThreadPainter(time, look, other, file, back, broken, wash, accent)),
+        child: CustomPaint(painter: _ThreadPainter(time, look, other, mine, file, back, broken, wash, accent)),
       );
 }
 
 class _ThreadPainter extends CustomPainter {
-  _ThreadPainter(this.time, this.look, this.other, this.file, this.back, this.broken, this.wash, this.accent) : super(repaint: time);
+  _ThreadPainter(this.time, this.look, this.other, this.self, this.file, this.back, this.broken, this.wash, this.accent) : super(repaint: time);
   final Animation<double> time;
   final Scene look;
-  final Glyph other;
+  final Glyph other, self;
   final bool file, back, broken, wash;
   final Color accent;
 
@@ -193,7 +196,7 @@ class _ThreadPainter extends CustomPainter {
       final r = look.dev / 2;
       final alpha = broken && !mine ? 0.5 : 1.0;
       puck(canvas, Offset.zero, r, mine ? violet : Colors.white, mine ? violetEdge : const Color(0xFFC9C9D2), mine ? Colors.white : const Color(0xFFC9C9D2), alpha);
-      paintGlyph(canvas, mine ? Ico.Smartphone : other, Offset.zero, look.dev * 0.44, mine ? Colors.white : ink, opacity: alpha);
+      paintGlyph(canvas, mine ? self : other, Offset.zero, look.dev * 0.44, mine ? Colors.white : ink, opacity: alpha);
       canvas.restore();
     }
     // The check, or a cross when it broke.
@@ -229,7 +232,7 @@ class _ThreadPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_ThreadPainter o) => o.look != look || o.other != other || o.broken != broken || o.back != back || o.file != file || o.wash != wash;
+  bool shouldRepaint(_ThreadPainter o) => o.look != look || o.other != other || o.self != self || o.broken != broken || o.back != back || o.file != file || o.wash != wash;
 }
 
 // ---------- progress as a liquid ----------

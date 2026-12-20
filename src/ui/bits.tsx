@@ -1,4 +1,4 @@
-import { Check, Copy, Laptop, Smartphone } from 'lucide-react';
+import { Check, Copy, Laptop, Smartphone, Tablet, Tv, Watch } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { Device, Me } from '../core/types';
 import { IconButton, Status } from './components';
@@ -99,8 +99,18 @@ export function StatusChip({ me }: { me: Me }) {
   );
 }
 
+/** The picture of a device from the platform it reports, the same as deviceIcon in the Flutter app. */
 export function DeviceIcon({ platform, size = 18 }: { platform: string; size?: number }) {
-  return /android|ios|iphone|ipad/i.test(platform) ? <Smartphone size={size} strokeWidth={1.9} /> : <Laptop size={size} strokeWidth={1.9} />;
+  const Icon = /android tv|google tv|\btv\b/i.test(platform)
+    ? Tv
+    : /wear ?os|watch/i.test(platform)
+      ? Watch
+      : /ipad|tablet/i.test(platform)
+        ? Tablet
+        : /android|ios|iphone/i.test(platform)
+          ? Smartphone
+          : Laptop;
+  return <Icon size={size} strokeWidth={1.9} />;
 }
 
 export const deviceLabel = (d: Device) => d.alias || d.name || 'Device';
