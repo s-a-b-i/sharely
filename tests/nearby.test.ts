@@ -123,3 +123,17 @@ test('self-hosted: rooms nobody checked in to lately are forgotten', async () =>
   await handle(s, roomOf('198.51.100.1'), { code: 'N3JW8BJ8', leave: true }, 60_001);
   assert.equal(s.size, 0);
 });
+
+test('device ids: passed on when well formed, and a device that changed code is listed once', async () => {
+  const s = memoryStore();
+  const room = roomOf('203.0.113.9');
+  const id = 'bob-device-id-123456';
+  await handle(s, room, { code: 'K7QM2XPA', name: 'Bob', platform: 'Chrome', id }, 1000);
+  await handle(s, room, { code: 'ZZZZ2222', name: 'Eve', platform: 'Chrome', id: '<script>' }, 1000);
+  let r = await handle(s, room, { code: 'HHHH2222', name: 'Me' }, 2000);
+  assert.deepEqual(r.devices.map((d: { code: string; id?: string }) => [d.code, d.id]).sort(), [['K7QM2XPA', id], ['ZZZZ2222', undefined]]);
+  // Bob makes a new code: his old entry goes at once instead of after the expiry.
+  await handle(s, room, { code: 'N3JW8BJ8', name: 'Bob', platform: 'Chrome', id }, 3000);
+  r = await handle(s, room, { code: 'HHHH2222', name: 'Me' }, 4000);
+  assert.deepEqual(r.devices.map((d: { code: string }) => d.code).sort(), ['N3JW8BJ8', 'ZZZZ2222']);
+});
