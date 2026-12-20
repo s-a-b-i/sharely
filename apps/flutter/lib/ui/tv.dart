@@ -5,7 +5,6 @@ import 'package:flutter/material.dart';
 
 import '../core/engine.dart';
 import '../core/models.dart';
-import '../core/safe.dart';
 import 'city.dart';
 import 'design.dart';
 import 'home.dart';
@@ -99,21 +98,21 @@ class TvHome extends StatelessWidget {
           nearby: false,
           moving: engine.transfers.values.where((t) => t.peer == d.code && t.status == Status.active).firstOrNull,
           way: d.place == null ? null : me.place?.to(d.place!),
+          place: d.place,
+          // Same building: within 150 m, or on the same Wi-Fi or hotspot (known even with no internet or location).
+          here: (d.place != null && me.place != null && me.place!.to(d.place!).here) || engine.isLocal(d.code),
         ),
-      for (final n in engine.nearbyNew) Star(code: n.code, name: n.name, platform: n.platform, linked: false, nearby: true),
+      for (final n in engine.nearbyNew) Star(code: n.code, name: n.name, platform: n.platform, linked: false, nearby: true, here: n.local),
     ];
     final linked = stars.where((s) => s.linked).length;
-    final heading = active != null
-        ? '${active.incoming ? 'Receiving from' : 'Sending to'} ${active.peerName}'
-        : chosen.isNotEmpty
+    final heading = chosen.isNotEmpty
             ? (chosen.length > 1 ? '${chosen.length} devices selected' : 'Ready to send to ${chosen.first.label}')
             : linked > 0
                 ? 'Ready to receive'
                 : 'Connect a phone';
-    final eta = active == null ? '' : formatEta(active.total - active.done, active.speed);
     final sub = me.error ??
         (active != null
-            ? '${active.title}${eta.isEmpty ? '' : ', $eta'}'
+            ? sharingLine(active, running.length)
             : linked > 0
                 ? 'Files you receive go to ${engine.settings.saveLabel}.'
                 : 'Scan the code with the phone, or type it in DropKiwi there. You then accept it here.');
@@ -168,9 +167,18 @@ class TvHome extends StatelessWidget {
                   ),
                   const SizedBox(height: 18),
                   // A long device name makes the line a little smaller rather than cutting the name off.
-                  FittedBox(fit: BoxFit.scaleDown, child: Text(heading, textAlign: TextAlign.center, maxLines: 1, style: Txt.heading.copyWith(color: c.text))),
-                  const SizedBox(height: 4),
-                  Text(sub, textAlign: TextAlign.center, maxLines: 2, overflow: TextOverflow.ellipsis, style: Txt.small.copyWith(color: c.muted)),
+                  if (active == null || me.error != null) ...[
+                    FittedBox(fit: BoxFit.scaleDown, child: Text(heading, textAlign: TextAlign.center, maxLines: 1, style: Txt.heading.copyWith(color: c.text))),
+                    const SizedBox(height: 4),
+                  ],
+                  Text.rich(
+                (active != null && me.error == null) ? sharingSpan(context, active, running.length) : TextSpan(text: sub),
+                semanticsLabel: sub,
+                textAlign: TextAlign.center,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: Txt.small.copyWith(color: c.muted),
+              ),
                   if (codes.isNotEmpty) ...[
                     const SizedBox(height: 14),
                     Center(child: Pill(codes.length > 1 ? 'Send to ${codes.length} devices' : 'Send files', icon: Ico.Send, height: 48, onTap: onSend)),

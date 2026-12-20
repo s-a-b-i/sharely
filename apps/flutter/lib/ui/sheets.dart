@@ -17,20 +17,25 @@ import '../platform/native.dart';
 import 'browse.dart';
 import 'design.dart';
 import 'icons.dart';
+import 'offline.dart';
 
 /// This device's QR code: what the iPhone camera or another DropKiwi scans to connect.
 class Qr extends StatelessWidget {
-  const Qr({super.key, required this.engine, required this.size});
+  const Qr({super.key, required this.engine, required this.size, this.data, this.label = 'QR code of this phone'});
   final Engine engine;
   final double size;
 
+  /// What to put in it instead of this device's invite link (a hotspot QR code).
+  final String? data;
+  final String label;
+
   @override
   Widget build(BuildContext context) => Semantics(
-        label: 'QR code of this phone',
+        label: label,
         image: true,
         child: ExcludeSemantics(
           child: QrImageView(
-            data: qrText(engine.site, engine.me.code),
+            data: data ?? qrText(engine.site, engine.me.code),
             size: size,
             padding: EdgeInsets.zero,
             backgroundColor: Colors.white,
@@ -503,6 +508,15 @@ class _ConnectSheetState extends State<_ConnectSheet> {
             Pill('Add', enabled: _typed.text.trim().isNotEmpty, onTap: _add),
           ]),
           if (_problem != null) Padding(padding: const EdgeInsets.only(top: 10), child: Text(_problem!, textAlign: TextAlign.center, style: Txt.small.copyWith(color: c.bad))),
+          if (io.hasLocal)
+            Padding(
+              padding: const EdgeInsets.only(top: 14),
+              child: Pill('No Wi-Fi? Share without it', icon: Ico.Wifi, look: Look.soft, expand: true, onTap: () {
+                // Opened from the page under this sheet, which stays once this one closes.
+                final nav = Navigator.of(context)..pop();
+                unawaited(openHotspotSheet(nav.context));
+              }),
+            ),
         ]),
       );
     });
@@ -533,11 +547,14 @@ class CodeInput extends TextInputFormatter {
 /// This device's code, with a button that copies just the code and, where a share sheet exists, one that shares the
 /// whole invite link (opening it on another device asks to connect to this one).
 class CodeRow extends StatelessWidget {
-  const CodeRow({super.key, required this.engine, this.size = 19, this.color, this.center = true});
+  const CodeRow({super.key, required this.engine, this.size = 19, this.color, this.center = true, this.share = true});
   final Engine engine;
   final double size;
   final Color? color;
   final bool center;
+
+  /// Whether the share button sits in the row (off where the card has it in a corner).
+  final bool share;
 
   @override
   Widget build(BuildContext context) {
@@ -555,13 +572,17 @@ class CodeRow extends StatelessWidget {
       ),
       const SizedBox(width: 6),
       RoundButton(Ico.Copy, 'Copy code', size: button, tint: c.muted, onTap: () => copyText(context, code)),
-      if (!tv && link != null)
-        RoundButton(Ico.Share, 'Share invite link', size: button, tint: c.muted, onTap: () async {
-          final problem = await io.shareText(link);
-          if (problem != null && context.mounted) await copyText(context, link);
-        }),
+      if (share && !tv && link != null) RoundButton(Ico.Share, 'Share invite link', size: button, tint: c.muted, onTap: () => shareInvite(context, engine)),
     ]);
   }
+}
+
+/// Shares the invite link; where sharing does not work, copies it.
+Future<void> shareInvite(BuildContext context, Engine engine) async {
+  final link = inviteLink(engine.site, engine.me.code);
+  if (link == null) return;
+  final problem = await io.shareText(link);
+  if (problem != null && context.mounted) await copyText(context, link);
 }
 
 /// Opens the QR scanner, then connects what it found. On iOS and the web, where there is no Google scanner, the

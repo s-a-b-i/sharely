@@ -16,6 +16,7 @@ import 'browse.dart';
 import 'design.dart';
 import 'home.dart';
 import 'icons.dart';
+import 'offline.dart';
 import 'sheets.dart';
 import 'thread.dart';
 
@@ -74,7 +75,7 @@ class SettingsScreen extends StatelessWidget {
               _Group(children: [
                 Toggle('Accept from saved devices', 'Unknown devices always have to ask', s.autoAccept, icon: Ico.Shield,
                     change: (v) => engine.updateSettings((s) => s.autoAccept = v)),
-                Toggle('Receive in the background', 'Stays connected while the app is closed', s.background, icon: Ico.Down,
+                Toggle('Receive in the background', 'Stays connected for 10 minutes after you leave the app, longer while files move', s.background, icon: Ico.Down,
                     change: (v) => engine.updateSettings((s) => s.background = v)),
                 Toggle('Distances on the map', 'Uses your location. Only connected devices see it, never a server', s.location, icon: Ico.Place, change: (v) async {
                   if (v) {
@@ -89,6 +90,7 @@ class SettingsScreen extends StatelessWidget {
               ]),
               const SizedBox(height: 16),
               _Group(children: [
+                if (Native.android) _Choice('Share without Wi-Fi', 'Make a hotspot that phones scan to join', Ico.Wifi, () => openHotspotSheet(context)),
                 if (Native.android) _Choice('Save received files to', s.saveLabel, Ico.Down, () => chooseSaveFolder(context, engine)),
                 _Choice('DropKiwi website', s.site.replaceFirst('https://', '').trim().isEmpty ? 'Not set' : s.site.replaceFirst('https://', ''), Ico.Globe,
                     () => openSheet<void>(context, (_) => _SiteSheet(engine: engine))),

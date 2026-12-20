@@ -42,86 +42,184 @@ class _FilesScreenState extends State<FilesScreen> {
       final all = engine.history;
       final active = all.where((t) => t.status == Status.active).firstOrNull;
       final list = all.where((t) => t.id != active?.id && (_show == _Show.all || t.incoming == (_show == _Show.received))).toList();
-      return SafeArea(
-        bottom: false,
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 620),
-            child: CustomScrollView(slivers: [
-              SliverPadding(
-                padding: const EdgeInsets.fromLTRB(18, 10, 18, barSpace + 10),
-                sliver: SliverList.list(children: [
-                  Padding(
-                    padding: const EdgeInsets.only(left: 4, bottom: 12),
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(minHeight: 48),
-                      child: Row(children: [
-                        Expanded(child: Semantics(header: true, child: Text('Files', style: Txt.title.copyWith(color: c.text)))),
-                        if (all.any((t) => t.finished)) LinkText('Clear', onTap: engine.clearHistory),
-                      ]),
-                    ),
+      final title = Padding(
+        padding: const EdgeInsets.only(left: 4, bottom: 12),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 48),
+          child: Row(children: [
+            Expanded(child: Semantics(header: true, child: Text('Files', style: Txt.title.copyWith(color: c.text)))),
+            if (all.any((t) => t.finished)) LinkText('Clear', onTap: engine.clearHistory),
+          ]),
+        ),
+      );
+      final filters = Padding(
+        padding: const EdgeInsets.only(bottom: 14),
+        child: Row(children: [
+          for (final s in _Show.values) ...[
+            Raised(
+              face: _show == s ? violet : c.surface,
+              edge: _show == s ? violetEdge : c.edge,
+              rim: _show != s,
+              radius: 30,
+              raise: 4,
+              selected: _show == s,
+              label: s.text,
+              onTap: () => setState(() => _show = s),
+              padding: const EdgeInsets.symmetric(horizontal: 17, vertical: 10),
+              child: Text(s.text, style: withWeight(Txt.small, 700).copyWith(color: _show == s ? Colors.white : c.text)),
+            ),
+            const SizedBox(width: 8),
+          ],
+          const Spacer(),
+          if (!io.isWebBuild)
+            RoundButton(Ico.Folder, 'Open Downloads', back: c.surface, size: 42, edge: c.edge, onTap: () async {
+              await _openFolder(context);
+            }),
+        ]),
+      );
+      List<Widget> rows(bool wide) => [
+            if (list.isEmpty && (wide || active == null))
+              Padding(
+                padding: const EdgeInsets.fromLTRB(24, 60, 24, 0),
+                child: Column(children: [
+                  Icon24(Ico.Files, size: 40, color: c.muted),
+                  const SizedBox(height: 18),
+                  Text('Nothing here yet', style: Txt.heading.copyWith(color: c.text)),
+                  const SizedBox(height: 6),
+                  Text(
+                    'Files and texts you send and receive show up here. Received files are in Downloads, in the DropKiwi folder.',
+                    textAlign: TextAlign.center,
+                    style: Txt.body.copyWith(color: c.muted),
                   ),
-                  if (active != null) Padding(padding: const EdgeInsets.only(bottom: 12), child: _ActiveCard(t: active, onCancel: () => engine.cancel(active.id))),
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 14),
-                    child: Row(children: [
-                      for (final s in _Show.values) ...[
-                        Raised(
-                          face: _show == s ? violet : c.surface,
-                          edge: _show == s ? violetEdge : c.edge,
-                          rim: _show != s,
-                          radius: 30,
-                          raise: 4,
-                          selected: _show == s,
-                          label: s.text,
-                          onTap: () => setState(() => _show = s),
-                          padding: const EdgeInsets.symmetric(horizontal: 17, vertical: 10),
-                          child: Text(s.text, style: withWeight(Txt.small, 700).copyWith(color: _show == s ? Colors.white : c.text)),
-                        ),
-                        const SizedBox(width: 8),
-                      ],
-                      const Spacer(),
-                      if (!io.isWebBuild)
-                        RoundButton(Ico.Folder, 'Open Downloads', back: c.surface, size: 42, edge: c.edge, onTap: () async {
-                          await _openFolder(context);
-                        }),
-                    ]),
-                  ),
-                  if (list.isEmpty && active == null)
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(24, 60, 24, 0),
-                      child: Column(children: [
-                        Icon24(Ico.Files, size: 40, color: c.muted),
-                        const SizedBox(height: 18),
-                        Text('Nothing here yet', style: Txt.heading.copyWith(color: c.text)),
-                        const SizedBox(height: 6),
-                        Text(
-                          'Files and texts you send and receive show up here. Received files are in Downloads, in the DropKiwi folder.',
-                          textAlign: TextAlign.center,
-                          style: Txt.body.copyWith(color: c.muted),
-                        ),
-                      ]),
-                    ),
-                  for (final t in list)
-                    Padding(
-                      key: ValueKey(t.id),
-                      padding: const EdgeInsets.only(bottom: 12),
-                      child: _TransferRow(t: t, engine: engine, onTap: () => _openTransfer(context, t.id)),
-                    ),
                 ]),
               ),
-            ]),
-          ),
-        ),
+            for (final t in list)
+              Padding(
+                key: ValueKey(t.id),
+                padding: const EdgeInsets.only(bottom: 12),
+                child: _TransferRow(t: t, engine: engine, onTap: () => _openTransfer(context, t.id)),
+              ),
+          ];
+      return SafeArea(
+        bottom: false,
+        child: LayoutBuilder(builder: (context, box) {
+          // A TV (or any wide screen): the list on the left keeps its filters in reach, and what is moving, or the
+          // last one that went through, sits on the right.
+          if (box.maxWidth >= 860) {
+            final last = all.firstOrNull;
+            return Padding(
+              padding: const EdgeInsets.fromLTRB(48, 4, 48, 0),
+              child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Expanded(
+                  child: FocusTraversalGroup(
+                    child: CustomScrollView(slivers: [
+                      SliverPadding(
+                        padding: const EdgeInsets.only(bottom: 24),
+                        sliver: SliverList.list(children: [title, filters, ...rows(true)]),
+                      ),
+                    ]),
+                  ),
+                ),
+                const SizedBox(width: 32),
+                SizedBox(
+                  width: 360,
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.only(top: 60, bottom: 24),
+                    child: AnimatedSwitcher(
+                      duration: context.still ? Duration.zero : const Duration(milliseconds: 260),
+                      child: active != null
+                          ? _ActiveCard(key: ValueKey('a${active.id}'), t: active, size: 120, onCancel: () => engine.cancel(active.id))
+                          : last != null && last.status == Status.done
+                              ? _DoneCard(key: ValueKey('d${last.id}'), t: last)
+                              : _Idle(key: const ValueKey('idle')),
+                    ),
+                  ),
+                ),
+              ]),
+            );
+          }
+          return Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 620),
+              child: CustomScrollView(slivers: [
+                SliverPadding(
+                  padding: const EdgeInsets.fromLTRB(18, 10, 18, barSpace + 10),
+                  sliver: SliverList.list(children: [
+                    title,
+                    if (active != null) Padding(padding: const EdgeInsets.only(bottom: 12), child: _ActiveCard(t: active, onCancel: () => engine.cancel(active.id))),
+                    filters,
+                    ...rows(false),
+                  ]),
+                ),
+              ]),
+            ),
+          );
+        }),
       );
     });
   }
 }
 
+/// Nothing is moving and nothing went through yet: the right side of the wide Files screen says what goes there.
+class _Idle extends StatelessWidget {
+  const _Idle({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.c;
+    return SizedBox(width: double.infinity, child: Raised(
+      face: c.surface,
+      edge: c.edge,
+      radius: 32,
+      raise: 6,
+      padding: const EdgeInsets.all(26),
+      child: Column(children: [
+        Icon24(Ico.Down, size: 30, color: c.muted),
+        const SizedBox(height: 12),
+        Text('Nothing moving right now', textAlign: TextAlign.center, style: Txt.item.copyWith(color: c.text)),
+        const SizedBox(height: 4),
+        Text('What you send or receive shows here while it moves.', textAlign: TextAlign.center, style: Txt.small.copyWith(color: c.muted)),
+      ]),
+    ));
+  }
+}
+
+/// The last transfer went through: a tick that draws itself, and what it was.
+class _DoneCard extends StatelessWidget {
+  const _DoneCard({super.key, required this.t});
+  final Transfer t;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.c;
+    return SizedBox(width: double.infinity, child: Raised(
+      face: c.surface,
+      edge: c.edge,
+      radius: 32,
+      raise: 6,
+      padding: const EdgeInsets.fromLTRB(22, 26, 22, 26),
+      child: Column(children: [
+        Container(
+          width: 120,
+          height: 120,
+          decoration: BoxDecoration(color: c.ok.withValues(alpha: 0.14), shape: BoxShape.circle),
+          alignment: Alignment.center,
+          child: FilesTick(size: 60, color: c.ok),
+        ),
+        const SizedBox(height: 16),
+        Text(t.incoming ? 'Received from ${t.peerName}' : 'Sent to ${t.peerName}', textAlign: TextAlign.center, maxLines: 2, style: Txt.heading.copyWith(color: c.text)),
+        const SizedBox(height: 3),
+        Text(t.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: Txt.body.copyWith(color: c.muted)),
+      ]),
+    ));
+  }
+}
+
 /// The transfer that is running, big.
 class _ActiveCard extends StatelessWidget {
-  const _ActiveCard({required this.t, required this.onCancel});
+  const _ActiveCard({super.key, required this.t, required this.onCancel, this.size = 148});
   final Transfer t;
+  final double size;
   final VoidCallback onCancel;
 
   @override
@@ -135,7 +233,7 @@ class _ActiveCard extends StatelessWidget {
       padding: const EdgeInsets.all(22),
       child: Column(children: [
         Stack(clipBehavior: Clip.none, children: [
-          Liquid(progress: t.progress, size: 148, style: Txt.title.copyWith(fontSize: 34.5), empty: c.line, dry: c.text, full: violet, wet: Colors.white),
+          Liquid(progress: t.progress, size: size, style: Txt.title.copyWith(fontSize: size * 34.5 / 148), empty: c.line, dry: c.text, full: violet, wet: Colors.white),
           Positioned(
             right: 0,
             bottom: 0,
