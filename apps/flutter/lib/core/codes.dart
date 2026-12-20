@@ -39,6 +39,14 @@ String? normalizeCode(String input) {
   return raw;
 }
 
+/// What a code field shows while someone types: upper case, with the dash put in after the fourth character
+/// ("k7qm2" becomes "K7QM-2"). Anything that is not a code being typed, such as a pasted invite link, is left as it is.
+String typingCode(String text) {
+  if (!RegExp(r'^[A-Za-z0-9\s-]*$').hasMatch(text)) return text;
+  final raw = text.toUpperCase().replaceAll(RegExp(r'[\s-]'), '');
+  return raw.length > 4 ? '${raw.substring(0, 4)}-${raw.substring(4)}' : raw;
+}
+
 String formatCode(String code) => code.length == codeLength ? '${code.substring(0, 4)}-${code.substring(4)}' : code;
 
 String peerId(String code) => _prefix + code.toLowerCase();

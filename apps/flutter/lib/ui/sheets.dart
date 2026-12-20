@@ -12,7 +12,9 @@ import '../core/codes.dart';
 import '../core/engine.dart';
 import '../core/models.dart';
 import '../core/safe.dart';
+import '../platform/io.dart' if (dart.library.js_interop) '../platform/io_web.dart' as io;
 import '../platform/native.dart';
+import 'browse.dart';
 import 'design.dart';
 import 'icons.dart';
 
@@ -28,7 +30,7 @@ class Qr extends StatelessWidget {
         image: true,
         child: ExcludeSemantics(
           child: QrImageView(
-            data: qrText(engine.settings.site, engine.me.code),
+            data: qrText(engine.site, engine.me.code),
             size: size,
             padding: EdgeInsets.zero,
             backgroundColor: Colors.white,
@@ -234,10 +236,17 @@ class _SendSheetState extends State<_SendSheet> {
     if (!mounted) return;
     setState(() => _preparing = true);
     List<OutItem> list;
+    final tv = HopScope.of(context).kind == DeviceKind.tv;
     try {
-      list = await Native.pick(what);
+      // A TV has no system file picker (and its photo picker is not made for a remote): DropKiwi shows the files.
+      list = tv ? await browseToSend(context, what) : await Native.pick(what);
+    } on PlatformException catch (e) {
+      // A phone without a picker app for this (some Android builds): the same browser.
+      list = e.code == 'none' && Native.android && mounted ? await browseToSend(context, what) : const [];
+      if (e.code != 'none' && mounted) toast(context, e.message ?? 'The files could not be opened');
     } catch (_) {
       list = const [];
+      if (mounted) toast(context, 'The files could not be opened');
     }
     if (!mounted) return;
     if (list.isEmpty) {
@@ -473,8 +482,8 @@ class _ConnectSheetState extends State<_ConnectSheet> {
             child: Qr(engine: engine, size: 208),
           ),
           Padding(
-            padding: const EdgeInsets.only(top: 14, bottom: 20),
-            child: SelectableText(formatCode(engine.me.code), style: Txt.code.copyWith(fontSize: 27, height: 36 / 27, color: c.text)),
+            padding: const EdgeInsets.only(top: 10, bottom: 14),
+            child: CodeRow(engine: engine, size: 27),
           ),
           Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Expanded(
@@ -485,7 +494,7 @@ class _ConnectSheetState extends State<_ConnectSheet> {
                 autocorrect: false,
                 keyboard: TextInputType.visiblePassword,
                 action: TextInputAction.done,
-                formatters: [LengthLimitingTextInputFormatter(120), _Upper()],
+                formatters: [LengthLimitingTextInputFormatter(120), CodeInput()],
                 onChanged: (_) => setState(() => _problem = null),
                 onSubmitted: (_) => _add(),
               ),
@@ -500,9 +509,59 @@ class _ConnectSheetState extends State<_ConnectSheet> {
   }
 }
 
-class _Upper extends TextInputFormatter {
+/// Types a code the way it is shown, "K7QM-2XPA": upper case, the dash added by itself. The cursor stays after the
+/// same character it was after. A pasted link is left alone.
+class CodeInput extends TextInputFormatter {
   @override
-  TextEditingValue formatEditUpdate(TextEditingValue oldValue, TextEditingValue newValue) => newValue.copyWith(text: newValue.text.toUpperCase());
+  TextEditingValue formatEditUpdate(TextEditingValue oldValue, TextEditingValue newValue) {
+    final text = typingCode(newValue.text);
+    if (text == newValue.text) return newValue;
+    bool counts(String ch) => ch != '-' && ch.trim().isNotEmpty;
+    final end = newValue.selection.end.clamp(0, newValue.text.length);
+    var before = 0;
+    for (final ch in newValue.text.substring(0, end).split('')) {
+      if (counts(ch)) before++;
+    }
+    var at = 0;
+    for (var seen = 0; at < text.length && seen < before; at++) {
+      if (counts(text[at])) seen++;
+    }
+    return TextEditingValue(text: text, selection: TextSelection.collapsed(offset: at));
+  }
+}
+
+/// This device's code, with a button that copies just the code and, where a share sheet exists, one that shares the
+/// whole invite link (opening it on another device asks to connect to this one).
+class CodeRow extends StatelessWidget {
+  const CodeRow({super.key, required this.engine, this.size = 19, this.color, this.center = true});
+  final Engine engine;
+  final double size;
+  final Color? color;
+  final bool center;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.c;
+    final code = formatCode(engine.me.code);
+    final tv = HopScope.of(context).kind == DeviceKind.tv;
+    final link = inviteLink(engine.site, engine.me.code);
+    final button = (size * 1.9).clamp(36.0, 46.0);
+    return Row(mainAxisSize: MainAxisSize.min, mainAxisAlignment: center ? MainAxisAlignment.center : MainAxisAlignment.start, children: [
+      Flexible(
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(code, maxLines: 1, style: Txt.code.copyWith(fontSize: size, height: 1.35, color: color ?? c.text)),
+        ),
+      ),
+      const SizedBox(width: 6),
+      RoundButton(Ico.Copy, 'Copy code', size: button, tint: c.muted, onTap: () => copyText(context, code)),
+      if (!tv && link != null)
+        RoundButton(Ico.Share, 'Share invite link', size: button, tint: c.muted, onTap: () async {
+          final problem = await io.shareText(link);
+          if (problem != null && context.mounted) await copyText(context, link);
+        }),
+    ]);
+  }
 }
 
 /// Opens the QR scanner, then connects what it found. On iOS and the web, where there is no Google scanner, the

@@ -11,9 +11,12 @@ import '../core/codes.dart';
 import '../core/engine.dart';
 import '../core/models.dart';
 import '../platform/where.dart';
+import '../platform/native.dart';
+import 'browse.dart';
 import 'design.dart';
 import 'home.dart';
 import 'icons.dart';
+import 'sheets.dart';
 import 'thread.dart';
 
 /// The app's version, shown at the bottom.
@@ -54,14 +57,14 @@ class SettingsScreen extends StatelessWidget {
                     dimension: 58,
                     child: CustomPaint(
                       painter: _PuckPainter(),
-                      child: const Center(child: Icon24(Ico.Smartphone, size: 26, color: Colors.white)),
+                      child: Center(child: Icon24(deviceIcon(engine.platform), size: 26, color: Colors.white)),
                     ),
                   ),
                   const SizedBox(width: 16),
                   Expanded(
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                       Text(engine.me.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: Txt.heading.copyWith(color: c.text)),
-                      Text(formatCode(engine.me.code), style: Txt.code.copyWith(fontSize: 16, color: c.muted)),
+                      CodeRow(engine: engine, size: 16, color: c.muted, center: false),
                     ]),
                   ),
                   Padding(padding: const EdgeInsets.only(right: 6), child: Icon24(Ico.Edit, size: 20, color: c.muted)),
@@ -86,6 +89,7 @@ class SettingsScreen extends StatelessWidget {
               ]),
               const SizedBox(height: 16),
               _Group(children: [
+                if (Native.android) _Choice('Save received files to', s.saveLabel, Ico.Down, () => chooseSaveFolder(context, engine)),
                 _Choice('DropKiwi website', s.site.replaceFirst('https://', '').trim().isEmpty ? 'Not set' : s.site.replaceFirst('https://', ''), Ico.Globe,
                     () => openSheet<void>(context, (_) => _SiteSheet(engine: engine))),
                 _Choice('Connection server', s.signalHost.trim().isEmpty ? 'The public one' : s.signalHost, Ico.Server, () => openSheet<void>(context, (_) => _ServerSheet(engine: engine))),
