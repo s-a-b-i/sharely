@@ -28,6 +28,7 @@ class PeerJsNetwork implements Network {
   StreamSubscription<dynamic>? _wsSub;
   Timer? _heartbeat, _retry;
   String? _id;
+  String _token = '';
   bool _stopped = true;
   int _retryDelay = 1000;
   int _idTaken = 0;
@@ -48,7 +49,9 @@ class PeerJsNetwork implements Network {
     var path = custom.isEmpty ? '/' : (s.signalPath.isEmpty ? '/' : s.signalPath);
     if (!path.endsWith('/')) path = '$path/';
     final key = custom.isEmpty ? 'peerjs' : (s.signalKey.isEmpty ? 'peerjs' : s.signalKey);
-    final token = Random.secure().nextInt(0x7fffffff).toRadixString(36);
+    // The same token on every connect: the server then hands this device its code back at once after a restart or a
+    // network change, instead of refusing it until the old connection times out.
+    final token = _token.isNotEmpty ? _token : Random.secure().nextInt(0x7fffffff).toRadixString(36);
     return Uri.parse('${secure ? 'wss' : 'ws'}://$host:$port${path}peerjs?key=$key&id=$id&token=$token&version=1.5.5');
   }
 
@@ -61,8 +64,9 @@ class PeerJsNetwork implements Network {
   }
 
   @override
-  Future<void> start(String id) async {
+  Future<void> start(String id, [String token = '']) async {
     _id = id;
+    _token = token;
     _stopped = false;
     _connect();
   }
@@ -134,7 +138,7 @@ class PeerJsNetwork implements Network {
         _idTaken++;
         final lasting = _idTaken > 6;
         _events.add(NetEvent(lasting ? NetStatus.error : NetStatus.starting,
-            lasting ? 'This device code is in use somewhere else. Close DropKiwi there, or make a new code. Retrying…' : null, true));
+            lasting ? 'This device code is in use somewhere else, maybe on a phone restored from this one\'s backup. If it stays that way, this device gets a new code by itself in a minute.' : null, true));
         _wsSub?.cancel();
         _ws?.sink.close();
         _ws = null;

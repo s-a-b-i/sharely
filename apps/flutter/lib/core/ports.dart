@@ -45,7 +45,8 @@ abstract class Network {
   /// Peer ids the server reported as unavailable.
   Stream<String> get unavailable;
 
-  Future<void> start(String id);
+  /// [token] proves a restart is the same device, so the server hands its code back at once.
+  Future<void> start(String id, [String token = '']);
   Pipe dial(String id);
   Future<void> stop();
 }

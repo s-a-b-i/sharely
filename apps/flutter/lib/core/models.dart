@@ -4,6 +4,8 @@ library;
 
 import 'dart:math' as math;
 
+import 'identity.dart';
+
 enum Status { queued, requested, offered, active, paused, done, declined, cancelled, failed }
 
 enum Direction { incoming, outgoing }
@@ -75,6 +77,15 @@ class Device {
   /// Where it is, if it shares that. Not kept on disk.
   Place? place;
 
+  /// Its lasting device id (stays when its code changes); see identity.dart.
+  String? id;
+
+  /// The key it gave this device, to check that a hello under a new code really comes from it.
+  String? vk;
+
+  /// The key this device gave it, to prove itself the same way.
+  String? pk;
+
   String get label => alias ?? (name.trim().isEmpty ? 'Device' : name);
 
   /// Connected for real: saved on both sides and reachable now.
@@ -86,7 +97,17 @@ class Device {
   /// Wants to connect to this device and waits for a yes.
   bool get asking => !paired && online && pairedBack;
 
-  Map<String, Object?> toJson() => {'code': code, 'name': name, 'alias': alias, 'platform': platform, 'paired': paired, 'lastSeen': lastSeen};
+  Map<String, Object?> toJson() => {
+        'code': code,
+        'name': name,
+        'alias': alias,
+        'platform': platform,
+        'paired': paired,
+        'lastSeen': lastSeen,
+        if (id != null) 'id': id,
+        if (vk != null) 'vk': vk,
+        if (pk != null) 'pk': pk,
+      };
   static Device fromJson(Map<String, dynamic> j) => Device(
         code: '${j['code']}',
         name: '${j['name'] ?? 'Device'}',
@@ -94,19 +115,25 @@ class Device {
         platform: '${j['platform'] ?? ''}',
         paired: j['paired'] == true,
         lastSeen: (j['lastSeen'] as num?)?.toInt() ?? 0,
-      );
+      )
+        ..id = isDeviceId(j['id']) ? j['id'] as String : null
+        ..vk = isKey(j['vk']) ? j['vk'] as String : null
+        ..pk = isKey(j['pk']) ? j['pk'] as String : null;
 }
 
 class NearbyDevice {
-  const NearbyDevice({required this.code, required this.name, required this.platform});
+  const NearbyDevice({required this.code, required this.name, required this.platform, this.id});
   final String code;
   final String name;
   final String platform;
 
+  /// Its lasting device id, if it sends one: only a hint, the nearby service cannot check it.
+  final String? id;
+
   @override
-  bool operator ==(Object other) => other is NearbyDevice && other.code == code && other.name == name && other.platform == platform;
+  bool operator ==(Object other) => other is NearbyDevice && other.code == code && other.name == name && other.platform == platform && other.id == id;
   @override
-  int get hashCode => Object.hash(code, name, platform);
+  int get hashCode => Object.hash(code, name, platform, id);
 }
 
 class TransferFile {
@@ -131,7 +158,8 @@ class Transfer {
   final String id;
   final Direction direction;
   final Kind kind;
-  final String peer;
+  /// The other device's code; follows it when that device changes code.
+  String peer;
   String peerName;
   final List<TransferFile> files;
   final String? text;
