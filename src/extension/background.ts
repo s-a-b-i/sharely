@@ -3,8 +3,11 @@
  * chrome.downloads, and offers "Send to device" in the right-click menu.
  */
 import type { EngineEvent } from '../core/engine';
+import { formatCode } from '../core/codes';
 import { formatBytes, isUrl } from '../core/format';
 import type { Transfer } from '../core/types';
+import { PORT, type Envelope, type ExtToWeb, type Reply, type WebToExt } from '../core/twin';
+import { DEFAULT_SITE } from '../core/site';
 import type { ToBackground, ToEngine } from './messages';
 
 const OFFSCREEN = 'offscreen.html';
@@ -104,6 +107,12 @@ async function onEvent(e: EngineEvent, enabled: boolean) {
   } else if (e.type === 'pair') {
     await remember(`pair:${e.device.code}`, { code: e.device.code, name: e.device.name });
     notify(`pair:${e.device.code}`, `${e.device.name} wants to connect`, 'You are connected once you accept.', [{ title: 'Accept' }, { title: 'Decline' }]);
+  } else if (e.type === 'moved') {
+    notify(`moved:${e.device.code}`, `${e.device.alias || e.device.name} has a new code`, `Your list uses ${formatCode(e.device.code)} now.`);
+  } else if (e.type === 'notSame') {
+    notify(`notsame:${e.code}`, `${formatCode(e.code)} is not ${e.device.alias || e.device.name}`, 'It could not prove it, so nothing goes there.');
+  } else if (e.type === 'renewed') {
+    notify(`renewed:${e.code}`, 'This browser has a new code', `The old one was in use on another device too. New code: ${formatCode(e.code)}.`);
   }
 }
 
@@ -166,6 +175,57 @@ chrome.contextMenus.onClicked.addListener((info, tab) => {
   else if (tab?.url) void toEngine({ target: 'engine', type: 'cmd', cmd: 'sendText', args: [code, tab.url] });
 });
 
+// ---------- the website of this browser (src/core/twin.ts) ----------
+
+/** Only the DropKiwi website may join the extension: it gets the device's keys and history. */
+const allowedOrigin = (origin: string | undefined) => !!origin && (origin === new URL(DEFAULT_SITE).origin || (__DEV_ORIGINS__ && /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin)));
+
+let webPort: chrome.runtime.Port | null = null;
+const waiting = new Map<string, (r: Reply | null) => void>();
+
+chrome.runtime.onConnectExternal.addListener((port) => {
+  if (port.name !== PORT || !allowedOrigin(port.sender?.origin)) return port.disconnect();
+  // One website tab at a time holds DropKiwi (it takes a lock); a newer port replaces an older one.
+  webPort?.disconnect();
+  webPort = port;
+  port.onMessage.addListener((env: Envelope<WebToExt>) => {
+    if (env.reply && env.rid) {
+      waiting.get(env.rid)?.(env.reply);
+      waiting.delete(env.rid);
+      return;
+    }
+    if (!env.msg || env.msg.t === 'ping') return;
+    void toEngine({ target: 'engine', type: 'twin', msg: env.msg }).then((reply: Reply | undefined) => {
+      if (env.rid && webPort === port) port.postMessage({ rid: env.rid, reply: reply ?? { error: 'No answer' } } satisfies Envelope<never>);
+    });
+  });
+  port.onDisconnect.addListener(() => {
+    if (webPort !== port) return;
+    webPort = null;
+    for (const done of waiting.values()) done(null);
+    waiting.clear();
+    void toEngine({ target: 'engine', type: 'twin', msg: { t: 'gone' } });
+  });
+});
+
+/** Passes a message from the extension's engine to the website; null when no website is connected. */
+function toWeb(msg: ExtToWeb, wait: boolean): Promise<Reply | null> {
+  const port = webPort;
+  if (!port) return Promise.resolve(null);
+  if (!wait) {
+    port.postMessage({ msg } satisfies Envelope<ExtToWeb>);
+    return Promise.resolve({});
+  }
+  const rid = crypto.randomUUID();
+  return new Promise((resolve) => {
+    waiting.set(rid, resolve);
+    port.postMessage({ rid, msg } satisfies Envelope<ExtToWeb>);
+    setTimeout(() => {
+      if (waiting.delete(rid)) resolve(null);
+    }, 10000);
+  });
+}
+
 // ---------- messages ----------
 
 chrome.runtime.onMessage.addListener((msg: ToBackground, _sender, reply) => {
@@ -191,6 +251,9 @@ chrome.runtime.onMessage.addListener((msg: ToBackground, _sender, reply) => {
     case 'openApp':
       void openApp(msg.to);
       return;
+    case 'toWeb':
+      void toWeb(msg.msg, msg.wait).then(reply);
+      return true;
   }
 });
 

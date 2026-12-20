@@ -8,7 +8,8 @@ import { migrateStorage } from '../core/migrate';
 import { DEFAULT_SITE } from '../core/site';
 import { pruneStored, removeStored } from '../core/sink';
 import { playSound, soundFor } from '../core/sound';
-import type { CommandName, Transfer } from '../core/types';
+import { LOCAL_SETTINGS, RESUME_DELAY, type BgToExt, type ExtToWeb, type Mode, type Reply, type WebToExt } from '../core/twin';
+import type { CommandName, EngineState, Snapshot, Transfer } from '../core/types';
 import { CHANNEL, type EngineToPage, type PageToEngine, type ToBackground, type ToEngine } from './messages';
 
 const toBg = (m: ToBackground) => chrome.runtime.sendMessage(m).catch(() => undefined);
@@ -66,7 +67,110 @@ const engine = new Engine(host);
 const bc = new BroadcastChannel(CHANNEL);
 const post = (m: EngineToPage) => bc.postMessage(m);
 
+// ---------- one device with the website of this browser (src/core/twin.ts) ----------
+
+/** The website of this browser runs DropKiwi now; the engine here waits. */
+let webRunning = false;
+let resumeTimer: ReturnType<typeof setTimeout> | null = null;
+
+const toWeb = (msg: ExtToWeb, wait: boolean) =>
+  chrome.runtime.sendMessage({ target: 'bg', type: 'toWeb', msg, wait } satisfies ToBackground).catch(() => null) as Promise<Reply | null>;
+
+const shown = (s: EngineState): EngineState => (webRunning ? { ...s, elsewhere: 'web' } : s);
+const repost = () => post({ kind: 'state', state: shown(engine.getState()) });
+
+/** The website takes over: stop here. */
+function hold() {
+  if (resumeTimer) clearTimeout(resumeTimer);
+  resumeTimer = null;
+  webRunning = true;
+  if (engine.running) engine.stop();
+  repost();
+}
+
+/** Run here again, with what the website had (if it said). */
+async function carryOn(snap?: Snapshot) {
+  if (resumeTimer) clearTimeout(resumeTimer);
+  resumeTimer = null;
+  if (snap && !engine.running) await engine.adopt(snap, [...LOCAL_SETTINGS]);
+  webRunning = false;
+  engine.resume();
+  repost();
+}
+
+/** The website let go; wait a moment in case another of its tabs takes over. */
+function resumeSoon(snap?: Snapshot) {
+  if (resumeTimer) clearTimeout(resumeTimer);
+  resumeTimer = setTimeout(() => void carryOn(snap), RESUME_DELAY);
+}
+
+async function onTwin(msg: WebToExt | BgToExt): Promise<Reply> {
+  await loaded;
+  switch (msg.t) {
+    case 'hello':
+      if (msg.running) hold();
+      else if (resumeTimer && webRunning) {
+        // A website tab is back before the extension carried on: it will take over.
+        clearTimeout(resumeTimer);
+        resumeTimer = null;
+      }
+      return { running: engine.running, busy: engine.busy(), same: msg.id === engine.snapshot().id };
+    case 'join': {
+      const merged = Engine.merge(engine.snapshot(), msg.snap);
+      const was = engine.running;
+      if (was) engine.stop();
+      await engine.adopt(merged, [...LOCAL_SETTINGS]);
+      if (was) engine.resume();
+      repost();
+      return { snap: merged };
+    }
+    case 'take': {
+      const busy = engine.running ? engine.busy() : 0;
+      if (busy && msg.mode === 'check') return { busy };
+      if (busy && msg.mode === 'idle') {
+        void engine.whenIdle().then(async () => {
+          if (!engine.running) return;
+          hold();
+          // The website closed meanwhile: carry on here.
+          if (!(await toWeb({ t: 'handover', snap: engine.snapshot() }, false))) void carryOn();
+        });
+        return { busy, waiting: true };
+      }
+      hold();
+      return { snap: engine.snapshot() };
+    }
+    case 'sync':
+      if (webRunning && !engine.running) await engine.adopt(msg.snap, [...LOCAL_SETTINGS]);
+      return {};
+    case 'release':
+      // Keep what it had now: a website tab that comes back within the delay takes it from here.
+      if (webRunning && !engine.running) await engine.adopt(msg.snap, [...LOCAL_SETTINGS]);
+      if (webRunning) resumeSoon();
+      return {};
+    case 'gone':
+      if (webRunning && !resumeTimer) resumeSoon();
+      return {};
+    case 'ping':
+      return {};
+  }
+}
+
+/** "Use it here" in the popup or the extension's page. */
+async function moveHere(mode: Mode): Promise<{ busy: number; moved: boolean }> {
+  if (!webRunning) {
+    if (!engine.running) await carryOn();
+    return { busy: 0, moved: true };
+  }
+  const r = await toWeb({ t: 'ask', mode }, true);
+  if (r?.snap || !r) {
+    await carryOn(r?.snap);
+    return { busy: 0, moved: true };
+  }
+  return { busy: r.busy ?? 0, moved: false };
+}
+
 async function run(cmd: CommandName, args: unknown[]) {
+  if (cmd === 'useHere') return moveHere(args[0] as Mode);
   const fn = (engine as unknown as Record<string, (...a: unknown[]) => unknown>)[cmd];
   if (typeof fn !== 'function') throw new Error(`Unknown command ${cmd}`);
   return await fn.apply(engine, args);
@@ -76,7 +180,7 @@ bc.onmessage = (e: MessageEvent<PageToEngine>) => {
   const m = e.data;
   if (m.kind === 'hello') {
     const state = engine.getState();
-    if (state.me.code) post({ kind: 'state', state });
+    if (state.me.code) post({ kind: 'state', state: shown(state) });
   }
   else if (m.kind === 'cmd') {
     void run(m.cmd, m.args).then(
@@ -128,22 +232,35 @@ chrome.runtime.onMessage.addListener((msg: ToEngine, _sender, reply) => {
     pushDevices(true);
     reply({ ok: true });
   }
+  if (msg.type === 'twin') {
+    void onTwin(msg.msg).then(reply, (e: unknown) => reply({ error: e instanceof Error ? e.message : String(e) }));
+    return true;
+  }
 });
 
 engine.onState((s) => {
   settingsNotifications = s.settings.notifications;
   settingsSounds = s.settings.sounds;
-  post({ kind: 'state', state: s });
+  post({ kind: 'state', state: shown(s) });
   pushDevices();
 });
 
 // Release the device code on the server at once if this page closes (extension reload or update).
 window.addEventListener('pagehide', () => engine.stop());
 
+/** Everything stored is loaded (the engine is not connected yet): only then can it answer the website. */
+let markLoaded: () => void = () => undefined;
+const loaded = new Promise<void>((r) => (markLoaded = r));
+
 void (async () => {
   // Staged files from an earlier run were either handed to Downloads already or belong to transfers that can no
   // longer finish. Ask the browser to keep this storage (big transfers need room).
   await pruneStored(new Set()).catch(() => undefined);
   await navigator.storage?.persist?.().catch(() => false);
-  await engine.start();
+  await engine.start(false);
+  markLoaded();
+  // The website of this browser may run DropKiwi already (this document was restarted): then wait.
+  const r = await toWeb({ t: 'status' }, true);
+  if (r?.running) hold();
+  else engine.resume();
 })();
