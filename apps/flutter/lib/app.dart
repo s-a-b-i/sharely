@@ -4,6 +4,7 @@
 import 'dart:async';
 
 import 'package:app_links/app_links.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
@@ -26,6 +27,12 @@ class Hop with WidgetsBindingObserver {
   /// A link or QR code that was opened: what went wrong with it, for the screen to show.
   final linkProblem = ValueNotifier<String?>(null);
 
+  /// The QR link of this device's own hotspot while it is on (devices that scan it join and connect, no internet).
+  final hotspot = ValueNotifier<String?>(null);
+
+  /// The name of the other phone's hotspot this one joined from a QR code.
+  final joined = ValueNotifier<String?>(null);
+
   bool _visible = true;
   Timer? _rest;
   bool _awake = false;
@@ -39,6 +46,11 @@ class Hop with WidgetsBindingObserver {
     _subs.add(engine.changes.listen((_) => _onChange()));
     _subs.add(Native.actions.stream.listen((a) => _onAction(a.$1, a.$2)));
     _subs.add(Native.sharing.stream.listen((_) => _takeShared()));
+    _subs.add(Native.hotspotLost.stream.listen((_) {
+      if (joined.value == null) return;
+      unawaited(leaveHotspot());
+      linkProblem.value = "The other phone's hotspot is gone";
+    }));
     unawaited(_takeShared());
     if (!io.isWebBuild) {
       final links = AppLinks();
@@ -67,13 +79,25 @@ class Hop with WidgetsBindingObserver {
     }
   }
 
-  /// Without "Receive in the background", the app goes offline shortly after it leaves the screen, but not while
-  /// files are moving.
+  /// How long the app stays reachable after it leaves the screen with nothing happening, when "Receive in the
+  /// background" is on. Then it goes offline and its notification goes away, to spare the battery and the network;
+  /// opening the app brings it back.
+  static const idleFor = Duration(minutes: 10);
+
+  /// The app goes offline once it has been off the screen with nothing happening for a while: right away (at the
+  /// first check, 30 seconds on) without "Receive in the background", after [idleFor] with it. Files moving, or a
+  /// device asking to send or to connect, count as something happening and start the wait again.
   void _hidden() {
     _rest?.cancel();
-    _rest = Timer.periodic(const Duration(seconds: 30), (t) {
-      if (engine.settings.background) return t.cancel();
-      if (engine.moving) return;
+    const check = Duration(seconds: 30);
+    var quiet = Duration.zero;
+    _rest = Timer.periodic(check, (t) {
+      if (engine.moving || engine.asking.isNotEmpty || engine.transfers.values.any((x) => x.status == Status.requested)) {
+        quiet = Duration.zero;
+        return;
+      }
+      quiet += check;
+      if (engine.settings.background && quiet < idleFor) return;
       t.cancel();
       unawaited(engine.goOffline());
       unawaited(Native.service(false));
@@ -169,8 +193,54 @@ class Hop with WidgetsBindingObserver {
     if (site != null && (engine.settings.site.isEmpty || engine.settings.site == defaultSite)) {
       unawaited(engine.updateSettings((s) => s.site = site));
     }
+    final h = hotspotOf(input);
+    if (h != null && io.hasLocal) unawaited(_joinHotspot(h));
     engine.addDevice(code);
     return null;
+  }
+
+  // ---------- sharing without Wi-Fi ----------
+
+  /// Starts a hotspot only DropKiwi uses and makes its QR code. Returns what is wrong, or null.
+  Future<String?> startHotspot() async {
+    if (!io.hasLocal) return 'Sharing without Wi-Fi works between Android devices';
+    if (!await Native.askNearby()) return 'Allow Nearby devices for DropKiwi to make a hotspot';
+    final before = (await io.localAddresses()).toSet();
+    try {
+      final h = await Native.startHotspot();
+      // The hotspot's own address shows up a moment after it starts.
+      var now = await io.localAddresses();
+      for (var i = 0; i < 15 && now.every(before.contains); i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 200));
+        now = await io.localAddresses();
+      }
+      final fresh = [...now.where((a) => !before.contains(a)), ...now.where(before.contains)];
+      hotspot.value = hotspotLink(engine.site, engine.me.code, (ssid: h.ssid, pass: h.pass, security: h.security, addresses: fresh, port: io.localPort));
+      return null;
+    } on PlatformException catch (e) {
+      return e.message ?? 'This device could not start a hotspot';
+    }
+  }
+
+  Future<void> stopHotspot() async {
+    hotspot.value = null;
+    await Native.stopHotspot();
+  }
+
+  Future<void> _joinHotspot(HotspotInvite h) async {
+    try {
+      await Native.joinHotspot(Hotspot(h.ssid, h.pass, h.security));
+      joined.value = h.ssid;
+      await io.reachLocal(h.addresses, h.port);
+    } on PlatformException catch (e) {
+      linkProblem.value = e.message ?? "Could not join the other phone's hotspot";
+    }
+  }
+
+  Future<void> leaveHotspot() async {
+    joined.value = null;
+    await Native.leaveHotspot();
+    await io.refreshLocal();
   }
 
   void openLink(String link) {
@@ -211,6 +281,8 @@ class Hop with WidgetsBindingObserver {
 
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    if (hotspot.value != null) unawaited(Native.stopHotspot());
+    if (joined.value != null) unawaited(Native.leaveHotspot());
     _rest?.cancel();
     for (final s in _subs) {
       s.cancel();
