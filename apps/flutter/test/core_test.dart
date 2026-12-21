@@ -202,6 +202,38 @@ void main() {
       expect(b.events.where((e) => e.type == 'asks').length, 1);
     });
 
+    test('a typed code is saved only once a device with it answers', () async {
+      expect(await a.engine.reach('bbbb-3333'), isNull);
+      expect(a.engine.devices['BBBB3333']!.paired, isTrue);
+      await until(() => b.engine.asking.map((d) => d.code).contains('AAAA2222'));
+    });
+
+    test('a code no device has is not saved, and says so', () async {
+      final problem = await a.engine.reach('CCCC-4444');
+      expect(problem, contains('No device with the code CCCC-4444 answered'));
+      expect(a.engine.devices['CCCC4444'], isNull);
+      expect(a.engine.paired, isEmpty);
+      // Nothing keeps calling it.
+      a.engine.dialRound();
+      await Future<void>.delayed(const Duration(milliseconds: 30));
+      expect(a.engine.devices['CCCC4444'], isNull);
+    });
+
+    test('a device that never answers in time is not saved', () async {
+      await b.engine.goOffline();
+      final problem = await a.engine.reach('BBBB3333', wait: const Duration(milliseconds: 300));
+      expect(problem, contains('No device with the code BBBB-3333 answered'));
+      expect(a.engine.devices['BBBB3333']?.paired ?? false, isFalse);
+    });
+
+    test('own code, a bad code and a device already added are refused', () async {
+      expect(await a.engine.reach('AAAA2222'), contains('own code'));
+      expect(await a.engine.reach('hello'), contains('not a DropKiwi code'));
+      expect(await a.engine.reach('BBBB3333'), isNull);
+      expect(await a.engine.reach('bbbb3333'), contains('already added'));
+      expect(a.engine.paired.length, 1);
+    });
+
     test('a scanned QR code (with an old key) still needs a yes', () async {
       a.engine.addDevice('https://share-ly.netlify.app/#c=BBBB3333&k=abcdef123456');
       await until(() => b.engine.devices['AAAA2222']?.pairedBack ?? false);

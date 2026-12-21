@@ -90,6 +90,9 @@ class Engine {
 
   final _links = <String, _Link>{};
   final _dialing = <String, (Pipe, int)>{};
+
+  /// Codes being checked before they are saved: true once a connection to that device opens.
+  final _probes = <String, Completer<bool>>{};
   final _out = <String, _Out>{};
   final _in = <String, _In>{};
   final _speed = <String, (int, int)>{};
@@ -387,6 +390,12 @@ class Engine {
       unawaited(messages?.cancel());
       messages = null;
       if (_dialing[code]?.$1 == pipe) _dialing.remove(code);
+      // A call that never opened, with no other way to that device: there is no device with this code (or it is away).
+      final probe = _probes[code];
+      if (probe != null && !link.open && _linkFor(code) == null && !_dialing.containsKey(code)) {
+        _probes.remove(code);
+        probe.complete(false);
+      }
       if (_links[code] != link) return;
       _links.remove(code);
       link.open = false;
@@ -417,6 +426,7 @@ class Engine {
       link.open = true;
       link.openedAt = now();
       _links[code] = link;
+      _probes.remove(code)?.complete(true);
       pipe.onBufferedLow = () => link.wake();
       _hello(link);
       _setOnline(code, true);
@@ -520,6 +530,7 @@ class Engine {
       ..id = hid ?? old.id
       ..vk = old.vk
       ..pk = old.pk
+      ..favourite = old.favourite
       ..place = cur?.place;
     devices.remove(old.code);
     devices[code] = merged;
@@ -1201,6 +1212,30 @@ class Engine {
   }
 
   /// Asks [code] to connect, or says yes to it when it asked first. Returns what is wrong with the code, or null.
+  /// Adds a typed or scanned code only once a device with it answers, so a wrong code is not saved. Returns what is
+  /// wrong, or null once the device is added (it then asks the other device, which says yes or no).
+  Future<String?> reach(String code, {String? name, Duration wait = const Duration(seconds: 15)}) async {
+    final c = normalizeCode(code);
+    if (c == null) return 'That is not a DropKiwi code. A code has 8 letters and numbers, like K7QM-2XPA.';
+    if (c == me.code) return "That is this device's own code. Use the one on the other device.";
+    final had = devices[c];
+    if (had != null && had.paired) return '${had.name} is already added.';
+    if (_linkFor(c) == null) {
+      if (me.status != MeStatus.online) return 'This device is not connected yet. Try again in a moment.';
+      final probe = _probes[c] ??= Completer<bool>();
+      _dial(c);
+      final found = await probe.future.timeout(wait, onTimeout: () => false);
+      if (identical(_probes[c], probe)) _probes.remove(c);
+      if (!found) {
+        if (!(devices[c]?.paired ?? false)) _dropDial(c);
+        return 'No device with the code ${formatCode(c)} answered. Check the code, and that DropKiwi is open on the other device.';
+      }
+    }
+    if (devices[c]?.paired ?? false) return null;
+    addDevice(c, name: name);
+    return null;
+  }
+
   Device addDevice(String code, {String? name}) {
     final c = normalizeCode(code);
     if (c == null) throw ArgumentError('That is not a DropKiwi code. A code has 8 letters and numbers, like K7QM-2XPA.');
@@ -1232,6 +1267,7 @@ class Engine {
       d.paired = false;
       d.pairedBack = false;
       d.alias = null;
+      d.favourite = false;
       d.declined = false;
     } else {
       devices.remove(code);
@@ -1249,6 +1285,18 @@ class Engine {
     _saveSoon(history: false);
     _emit();
   }
+
+  /// Keeps a saved device at hand on the Files screen, or stops.
+  void setFavourite(String code, bool on) {
+    final d = devices[code];
+    if (d == null || !d.paired || d.favourite == on) return;
+    d.favourite = on;
+    _saveSoon(history: false);
+    _emit();
+  }
+
+  /// Saved devices kept at hand, in the order they were saved.
+  List<Device> get favourites => [for (final d in paired) if (d.favourite) d];
 
   /// The user saw that [code] declined; it is not told again.
   void seenDecline(String code) {

@@ -63,6 +63,9 @@ class Device {
 
   /// The name the user gave it on this device.
   String? alias;
+
+  /// Kept at hand on the Files screen, to send to in one tap. On this device only.
+  bool favourite = false;
   String platform;
   bool paired;
 
@@ -104,6 +107,7 @@ class Device {
         'platform': platform,
         'paired': paired,
         'lastSeen': lastSeen,
+        if (favourite) 'favourite': true,
         if (id != null) 'id': id,
         if (vk != null) 'vk': vk,
         if (pk != null) 'pk': pk,
@@ -116,6 +120,7 @@ class Device {
         paired: j['paired'] == true,
         lastSeen: (j['lastSeen'] as num?)?.toInt() ?? 0,
       )
+        ..favourite = j['favourite'] == true
         ..id = isDeviceId(j['id']) ? j['id'] as String : null
         ..vk = isKey(j['vk']) ? j['vk'] as String : null
         ..pk = isKey(j['pk']) ? j['pk'] as String : null;
@@ -276,6 +281,7 @@ class Settings {
     this.autoAccept = true,
     this.discoverable = true,
     this.sounds = true,
+    this.vibrate = false,
     this.background = true,
     this.location = false,
     this.signalHost = '',
@@ -298,6 +304,9 @@ class Settings {
 
   /// A chime when something connects or arrives.
   bool sounds;
+
+  /// Without the chime: a short buzz instead. Neither is silent.
+  bool vibrate;
 
   /// Keep receiving while the app is closed (a quiet notification shows it). Android only.
   bool background;
@@ -331,6 +340,7 @@ class Settings {
         'autoAccept': autoAccept,
         'discoverable': discoverable,
         'sounds': sounds,
+        'vibrate': vibrate,
         'background': background,
         'location': location,
         'signalHost': signalHost,
@@ -348,6 +358,7 @@ class Settings {
         autoAccept: j['autoAccept'] != false,
         discoverable: j['discoverable'] != false,
         sounds: j['sounds'] != false,
+        vibrate: j['vibrate'] == true,
         background: j['background'] != false,
         location: j['location'] == true,
         signalHost: '${j['signalHost'] ?? ''}',

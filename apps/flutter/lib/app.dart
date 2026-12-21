@@ -107,6 +107,10 @@ class Hop with WidgetsBindingObserver {
   // ---------- events ----------
 
   void _onEvent(EngineEvent e) {
+    // Vibrate instead of a chime: one short buzz for what a chime would have said.
+    if (!engine.settings.sounds && engine.settings.vibrate && const {'received', 'sent', 'failed', 'request', 'asks'}.contains(e.type)) {
+      unawaited(Native.buzz());
+    }
     if (engine.settings.sounds) {
       switch (e.type) {
         case 'received':
@@ -184,7 +188,8 @@ class Hop with WidgetsBindingObserver {
   // ---------- links and shares ----------
 
   /// An invite link or a scanned QR code: adds the device; it still has to accept. Returns what is wrong, or null.
-  String? join(String input) {
+  /// Adds the device behind a typed, scanned or opened code, once it answers. Returns what is wrong, or null.
+  Future<String?> join(String input) async {
     final code = normalizeCode(input);
     if (code == null) return 'That is not a DropKiwi code. A code has 8 letters and numbers, like K7QM-2XPA.';
     if (code == engine.me.code) return "That is this phone's own code. Use the one on the other device.";
@@ -193,10 +198,10 @@ class Hop with WidgetsBindingObserver {
     if (site != null && (engine.settings.site.isEmpty || engine.settings.site == defaultSite)) {
       unawaited(engine.updateSettings((s) => s.site = site));
     }
+    // A hotspot QR code: on its Wi-Fi first, or the other phone cannot be reached to check.
     final h = hotspotOf(input);
-    if (h != null && io.hasLocal) unawaited(_joinHotspot(h));
-    engine.addDevice(code);
-    return null;
+    if (h != null && io.hasLocal) await _joinHotspot(h);
+    return engine.reach(code);
   }
 
   // ---------- sharing without Wi-Fi ----------
@@ -245,7 +250,7 @@ class Hop with WidgetsBindingObserver {
 
   void openLink(String link) {
     if (normalizeCode(link) == null) return;
-    linkProblem.value = join(link);
+    unawaited(join(link).then((p) => linkProblem.value = p));
   }
 
   Future<void> _takeShared() async {
