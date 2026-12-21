@@ -4,6 +4,7 @@
 // windows light up.
 import 'dart:async';
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/physics.dart';
@@ -337,7 +338,6 @@ class _CityMapState extends State<CityMap> with TickerProviderStateMixin {
   _Look _aimFrom = (pan: Offset.zero, scale: 1.0), _aimTo = (pan: Offset.zero, scale: 1.0);
   late final Ticker _drive;
   final _cityTick = ValueNotifier<int>(0);
-  final _watch = Stopwatch()..start();
   final _seen = _Seen();
   FrictionSimulation? _flingX, _flingY;
   Duration _flingStart = Duration.zero;
@@ -394,7 +394,12 @@ class _CityMapState extends State<CityMap> with TickerProviderStateMixin {
         }
       }
       _cityTick.value++;
-      if (!_touching && _flingX == null && !_aim.isAnimating && _watch.elapsed - _seen.last > _Seen.rise) _drive.stop();
+      if (!_touching && _flingX == null && !_aim.isAnimating && _cityNow > _seen.last) {
+        _drive.stop();
+        // A restarted ticker counts from zero again: the city's clock goes on from here.
+        _driveBase += _lastDrive;
+        _lastDrive = Duration.zero;
+      }
     });
     _seen.onBorn = _kick;
     // A restarted ticker counts from zero again: the clock goes on from where it stopped, so bursts keep their timing.
@@ -485,7 +490,7 @@ class _CityMapState extends State<CityMap> with TickerProviderStateMixin {
 
   /// Moves the view to [to]; with [home], that is where the recentre button goes back to.
   void _go(_Look to, {bool home = false}) {
-    if (home) _home = to;
+    if (home) _home = _seen.home = to;
     _flingX = _flingY = null;
     if (context.still) {
       _look.value = to;
@@ -539,6 +544,10 @@ class _CityMapState extends State<CityMap> with TickerProviderStateMixin {
   }
 
   Duration _lastDrive = Duration.zero;
+  Duration _driveBase = Duration.zero;
+
+  /// The city's own clock, for houses rising and sinking: it runs only while the city is drawn again.
+  Duration get _cityNow => _driveBase + _lastDrive;
 
   @override
   Widget build(BuildContext context) {
@@ -592,9 +601,10 @@ class _CityMapState extends State<CityMap> with TickerProviderStateMixin {
         _cityKey = cityKey;
         final old = _city;
         if (old != null) WidgetsBinding.instance.addPostFrameCallback((_) => old.dispose());
-        _city = City(town.grid, [const Lot(0, 0), ...town.houses.map((x) => x.lot)], town.houses.map((x) => x.turns).toList(), c.dark, 0.66);
+        _city = City(town.grid, [const Lot(0, 0), ...town.houses.map((x) => x.lot)], town.houses.map((x) => x.turns).toList(), c.dark, 0.66, Size(w, h));
       }
       _seen.still = context.still;
+      _seen.home = _home;
       // Every device, with room around it: the middle of the screen can go this far and no further.
       final spots2 = [town.grid.mid, for (final x in town.houses) x.at];
       final xs = spots2.map((o) => o.dx), ys = spots2.map((o) => o.dy);
@@ -687,7 +697,7 @@ class _CityMapState extends State<CityMap> with TickerProviderStateMixin {
         Positioned.fill(
           child: RepaintBoundary(
             child: CustomPaint(
-              painter: _CityPainter(city: _city!, look: _look, seen: _seen, now: () => _watch.elapsed, grown: _grown, repaint: Listenable.merge([_cityTick, _look, _grown])),
+              painter: _CityPainter(city: _city!, look: _look, seen: _seen, now: () => _cityNow, grown: _grown, repaint: Listenable.merge([_cityTick, _look, _grown])),
             ),
           ),
         ),
@@ -798,19 +808,30 @@ class _Count extends StatelessWidget {
 
 typedef _Look = ({Offset pan, double scale});
 
-/// Which lots of the endless city have been in view, and since when: a lot that comes into view rises from the ground;
-/// one that was there from the start rises with the map, once.
+/// The houses outside the patch: they rise while the map is dragged away from where it rests, and sink again once it
+/// is back. Each keeps which way it is going, since when, and from how high.
 class _Seen {
-  static const rise = Duration(milliseconds: 760);
-  final born = <int, Duration>{};
-  bool started = false;
+  static const rise = Duration(milliseconds: 560);
+  static const sink = Duration(milliseconds: 320);
+  final lots = <int, ({bool up, Duration at, double from})>{};
   bool still = false;
+  _Look home = (pan: Offset.zero, scale: 1.0);
+
+  /// When the last house settles: the map keeps drawing until then.
   Duration last = Duration.zero;
   void Function() onBorn = _nothing;
   static void _nothing() {}
+
+  /// How far up a lot is, 0 to 1 (a little past 1 while it settles).
+  static double height(({bool up, Duration at, double from}) e, Duration now) {
+    final run = e.up ? rise : sink;
+    final t = ((now - e.at).inMicroseconds / run.inMicroseconds).clamp(0.0, 1.0);
+    return e.up ? e.from + (1 - e.from) * Curves.easeOutBack.transform(t) : e.from * (1 - Curves.easeInCubic.transform(t));
+  }
 }
 
-/// The endless city, in view. Ground first, then the houses from the back to the front.
+/// The city behind the devices. At rest, a patch whose edge fades out, as on the website; dragged away, the houses
+/// around come up at full strength. Ground first, then the houses from the back to the front.
 class _CityPainter extends CustomPainter {
   _CityPainter({required this.city, required this.look, required this.seen, required this.now, required this.grown, required Listenable repaint}) : super(repaint: repaint);
   final City city;
@@ -819,8 +840,6 @@ class _CityPainter extends CustomPainter {
   final Duration Function() now;
   final AnimationController grown;
 
-  static const _first = Duration(days: -1);
-
   @override
   void paint(Canvas canvas, Size size) {
     final v = look.value;
@@ -828,6 +847,8 @@ class _CityPainter extends CustomPainter {
     final t0 = now();
     final grow = grown.value.clamp(0.0, 1.0);
     if (grow <= 0) return;
+    // Away from where the map rests: dragged, flicked or zoomed.
+    final away = (v.pan - seen.home.pan).distance > 10 || (v.scale - seen.home.scale).abs() > 0.02;
     // The city behind is quieter than the devices' own houses: it is there to look at, not to tap.
     canvas.saveLayer(Offset.zero & size, Paint()..color = Color.fromRGBO(0, 0, 0, city.dark ? 0.8 : 0.6));
     canvas.translate(v.pan.dx, v.pan.dy);
@@ -848,66 +869,76 @@ class _CityPainter extends CustomPainter {
     }
     lots.sort((a, b) => a.$1 != b.$1 ? a.$1.compareTo(b.$1) : a.$2.compareTo(b.$2));
 
-    // How far up each lot is: 1 once it has risen.
-    var fresh = false;
+    // How far up the full-strength house of each lot is: 0 in the patch at rest.
+    var changed = false;
     final keep = <int>{};
     final up = <double>[];
     for (final (_, i, j) in lots) {
       final k = City.key(i, j);
       keep.add(k);
-      final born = seen.born.putIfAbsent(k, () {
-        if (!seen.started || seen.still) return _first;
-        fresh = true;
+      // Inside the patch the faded house is already at full strength.
+      final want = away && city.rim(i, j) < 0.25;
+      var e = seen.lots[k];
+      if (e == null && want) {
         // A small delay of its own, so that a row of new houses rises as a wave, not as one block.
-        return t0 + Duration(milliseconds: (KRandom(k).nextFloat() * 170).round());
-      });
-      if (born == _first) {
-        up.add(grow);
+        e = (up: true, at: t0 + Duration(milliseconds: (KRandom(k).nextFloat() * 170).round()), from: 0.0);
+        seen.lots[k] = e;
+        changed = true;
+      } else if (e != null && e.up != want) {
+        e = (up: want, at: t0, from: _Seen.height(e, t0).clamp(0.0, 1.0));
+        seen.lots[k] = e;
+        changed = true;
+      }
+      if (e == null) {
+        up.add(0);
+      } else if (seen.still) {
+        up.add(want ? 1 : 0);
       } else {
-        final t = ((t0 - born).inMicroseconds / _Seen.rise.inMicroseconds).clamp(0.0, 1.0);
-        up.add(Curves.easeOutBack.transform(t));
+        up.add(_Seen.height(e, t0));
       }
     }
-    seen.started = true;
-    if (fresh) {
-      seen.last = t0 + const Duration(milliseconds: 170);
+    // Lots out of view, or sunk back down, are let go.
+    seen.lots.removeWhere((k, e) => !keep.contains(k) || (!e.up && t0 - e.at >= _Seen.sink));
+    if (changed) {
+      seen.last = t0 + const Duration(milliseconds: 170) + _Seen.rise;
       // Not from inside painting: the next frames are asked for after it.
       scheduleMicrotask(seen.onBorn);
     }
 
-    for (var n = 0; n < lots.length; n++) {
-      final f = up[n];
-      if (f <= 0) continue;
-      final (_, i, j) = lots[n];
-      final art = city.art(i, j);
-      if (f >= 1) {
-        canvas.drawPicture(art.ground);
-      } else {
-        final s = 0.7 + 0.3 * math.min(1.0, f);
-        canvas.save();
-        canvas.translate(art.base.dx, art.base.dy);
-        canvas.scale(s, s);
-        canvas.translate(-art.base.dx, -art.base.dy);
-        canvas.drawPicture(art.ground);
-        canvas.restore();
-      }
-    }
-    for (var n = 0; n < lots.length; n++) {
-      final f = up[n];
-      final house = city.art(lots[n].$2, lots[n].$3).house;
-      if (f <= 0 || house == null) continue;
-      if (f == 1) {
-        canvas.drawPicture(house);
-        continue;
-      }
-      // Rising from the ground: the house grows up from its lot, a little past its height, and settles.
-      final base = city.art(lots[n].$2, lots[n].$3).base;
+    // Ground: the patch, then the lots coming up over it.
+    void lift(Offset base, double sx, double sy, ui.Picture p) {
       canvas.save();
       canvas.translate(base.dx, base.dy);
-      canvas.scale(1, f);
+      canvas.scale(sx, sy);
       canvas.translate(-base.dx, -base.dy);
-      canvas.drawPicture(house);
+      canvas.drawPicture(p);
       canvas.restore();
+    }
+
+    for (var n = 0; n < lots.length; n++) {
+      final (_, i, j) = lots[n];
+      final faded = city.fadedArt(i, j);
+      if (faded != null) {
+        grow >= 1 ? canvas.drawPicture(faded.ground) : lift(faded.base, 0.7 + 0.3 * grow, 0.7 + 0.3 * grow, faded.ground);
+      }
+      final f = up[n];
+      if (f <= 0) continue;
+      final art = city.art(i, j);
+      f >= 1 ? canvas.drawPicture(art.ground) : lift(art.base, 0.7 + 0.3 * math.min(1.0, f), 0.7 + 0.3 * math.min(1.0, f), art.ground);
+    }
+    // Houses, from the back: rising from the ground, a little past their height, and settling.
+    for (var n = 0; n < lots.length; n++) {
+      final (_, i, j) = lots[n];
+      final f = up[n];
+      final faded = city.fadedArt(i, j);
+      if (faded?.house case final h? when f < 1) {
+        grow >= 1 ? canvas.drawPicture(h) : lift(faded!.base, 1, grow, h);
+      }
+      if (f <= 0) continue;
+      final art = city.art(i, j);
+      final h = art.house;
+      if (h == null) continue;
+      f == 1 ? canvas.drawPicture(h) : lift(art.base, 1, f, h);
     }
     canvas.restore();
     city.forgetFar(keep);

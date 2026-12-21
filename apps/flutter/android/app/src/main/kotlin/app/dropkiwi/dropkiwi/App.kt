@@ -79,6 +79,10 @@ class App : Application() {
                 "volumes" -> worker.execute { val v = runCatching { volumes() }.getOrDefault(emptyList()); main.post { result.success(v) } }
                 "allFiles" -> result.success(allFiles())
                 "notificationsOn" -> result.success(NotificationManagerCompat.from(this).areNotificationsEnabled())
+                "buzz" -> {
+                    buzz()
+                    result.success(null)
+                }
                 "canOpen" -> result.success(canOpen(call.argument<String>("mime") ?: "*/*"))
                 "downloadsDir" -> result.success(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)?.absolutePath)
                 "scanFile" -> {
@@ -258,6 +262,22 @@ class App : Application() {
     }.getOrNull()
 
     /** Tells the Dart side something happened outside it (a notification button, a share from another app). */
+    /** One short buzz, for the "Vibrate" alert setting. */
+    private fun buzz() {
+        val v = if (android.os.Build.VERSION.SDK_INT >= 31) {
+            getSystemService(android.os.VibratorManager::class.java)?.defaultVibrator
+        } else {
+            @Suppress("DEPRECATION")
+            getSystemService(android.os.Vibrator::class.java)
+        } ?: return
+        if (android.os.Build.VERSION.SDK_INT >= 26) {
+            v.vibrate(android.os.VibrationEffect.createWaveform(longArrayOf(0, 60, 80, 90), -1))
+        } else {
+            @Suppress("DEPRECATION")
+            v.vibrate(150)
+        }
+    }
+
     fun tell(method: String, args: Any? = null) = main.post { channel.invokeMethod(method, args) }
 
     companion object {

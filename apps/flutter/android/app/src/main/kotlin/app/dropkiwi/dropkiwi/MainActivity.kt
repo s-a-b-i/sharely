@@ -47,6 +47,13 @@ class MainActivity : FlutterActivity() {
                     "askNotifications" -> askNotifications(result)
                     "askAllFiles" -> askAllFiles(result)
                     "askNearby" -> askNearby(result)
+                    "askMedia" -> askMedia(result)
+                    "askInstall" -> askInstall(result)
+                    "media" -> off(result) { Media.list(this@MainActivity, call.argument<String>("kind") ?: "visual", call.argument<Int>("offset") ?: 0, call.argument<Int>("limit") ?: 60) }
+                    "thumb" -> off(result) { Media.thumb(this@MainActivity, call.argument<String>("uri")!!, call.argument<Int>("px") ?: 240) }
+                    "apps" -> off(result) { Media.apps(this@MainActivity) }
+                    "appIcon" -> off(result) { Media.appIcon(this@MainActivity, call.argument<String>("package")!!, call.argument<Int>("px") ?: 96) }
+                    "install" -> off(result) { Media.install(this@MainActivity, call.argument<List<String>>("paths") ?: emptyList()) }
                     else -> result.notImplemented()
                 }
             }
@@ -64,6 +71,22 @@ class MainActivity : FlutterActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         takeShared(intent)
+    }
+
+    /** Reading the phone's lists takes a moment: off the main thread, with the answer back on it. */
+    private val readers = Executors.newFixedThreadPool(3)
+
+    private fun off(result: MethodChannel.Result, work: () -> Any?) {
+        readers.execute {
+            val r = try {
+                Result.success(work())
+            } catch (e: Exception) {
+                Result.failure(e)
+            }
+            runOnUiThread {
+                r.fold({ result.success(it) }, { result.error("failed", it.message, null) })
+            }
+        }
     }
 
     // ---------- permissions ----------
@@ -90,6 +113,40 @@ class MainActivity : FlutterActivity() {
         requestPermissions(arrayOf(need), ASK_NEARBY)
     }
 
+    /** Photos, videos and music for the Send drawer. Android 14 lets the user pick only some photos: that counts too. */
+    private fun askMedia(result: MethodChannel.Result) {
+        val need = when {
+            Build.VERSION.SDK_INT >= 34 -> arrayOf(Manifest.permission.READ_MEDIA_IMAGES, Manifest.permission.READ_MEDIA_VIDEO, Manifest.permission.READ_MEDIA_AUDIO, Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED)
+            Build.VERSION.SDK_INT >= 33 -> arrayOf(Manifest.permission.READ_MEDIA_IMAGES, Manifest.permission.READ_MEDIA_VIDEO, Manifest.permission.READ_MEDIA_AUDIO)
+            else -> arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE)
+        }
+        if (mediaAllowed()) return result.success(true)
+        permissionWait?.success(false)
+        permissionWait = result
+        requestPermissions(need, ASK_MEDIA)
+    }
+
+    private fun mediaAllowed(): Boolean {
+        fun has(p: String) = checkSelfPermission(p) == PackageManager.PERMISSION_GRANTED
+        return when {
+            Build.VERSION.SDK_INT >= 34 -> has(Manifest.permission.READ_MEDIA_IMAGES) || has(Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED) || has(Manifest.permission.READ_MEDIA_AUDIO)
+            Build.VERSION.SDK_INT >= 33 -> has(Manifest.permission.READ_MEDIA_IMAGES) || has(Manifest.permission.READ_MEDIA_AUDIO)
+            else -> has(Manifest.permission.READ_EXTERNAL_STORAGE)
+        }
+    }
+
+    /** Installing an app that came from another phone: Android's "Install unknown apps" page, once. */
+    private fun askInstall(result: MethodChannel.Result) {
+        if (Media.canInstall(this)) return result.success(true)
+        settingsWait?.success(false)
+        settingsCheck = { Media.canInstall(this) }
+        settingsWait = result
+        startActivity(Media.installSettings(this))
+    }
+
+    /** What the settings page that was opened decides, read when the user is back. */
+    private var settingsCheck: () -> Boolean = { app.allFiles() }
+
     /** Android 11 and later: the system's "All files access" page for DropKiwi; the answer comes when the user is back. */
     private fun askAllFiles(result: MethodChannel.Result) {
         if (app.allFiles()) return result.success(true)
@@ -102,20 +159,21 @@ class MainActivity : FlutterActivity() {
         val all = Intent(android.provider.Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION)
         val i = listOf(mine, all).firstOrNull { it.resolveActivity(packageManager) != null } ?: return result.success(false)
         settingsWait?.success(false)
+        settingsCheck = { app.allFiles() }
         settingsWait = result
         startActivity(i)
     }
 
     override fun onResume() {
         super.onResume()
-        settingsWait?.let { settingsWait = null; it.success(app.allFiles()) }
+        settingsWait?.let { settingsWait = null; it.success(settingsCheck()) }
     }
 
     @Deprecated("The Flutter embedding still delivers results here")
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (requestCode != ASK_NOTES && requestCode != ASK_FILES && requestCode != ASK_NEARBY) return
-        val ok = grantResults.isNotEmpty() && grantResults.all { it == PackageManager.PERMISSION_GRANTED }
+        if (requestCode != ASK_NOTES && requestCode != ASK_FILES && requestCode != ASK_NEARBY && requestCode != ASK_MEDIA) return
+        val ok = if (requestCode == ASK_MEDIA) mediaAllowed() else grantResults.isNotEmpty() && grantResults.all { it == PackageManager.PERMISSION_GRANTED }
         permissionWait?.let { permissionWait = null; it.success(ok) }
     }
 
@@ -230,5 +288,6 @@ class MainActivity : FlutterActivity() {
         private const val ASK_NOTES = 7100
         private const val ASK_FILES = 7102
         private const val ASK_NEARBY = 7103
+        private const val ASK_MEDIA = 7104
     }
 }

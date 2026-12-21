@@ -1,6 +1,8 @@
 // What was sent and received, the same as the Files screen in the Android app (ui/Lists.kt): the running transfer
 // big at the top, then every transfer as a raised pill, several files at once as a stack.
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -15,6 +17,7 @@ import 'browse.dart';
 import 'design.dart';
 import 'home.dart';
 import 'icons.dart';
+import 'send.dart';
 import 'thread.dart';
 
 enum _Show {
@@ -33,6 +36,23 @@ class FilesScreen extends StatefulWidget {
 }
 
 class _FilesScreenState extends State<FilesScreen> {
+  StreamSubscription<String?>? _installs;
+
+  @override
+  void initState() {
+    super.initState();
+    // Android says how an app install went once its own screen is done: only a failure needs a word.
+    _installs = Native.installed.stream.listen((problem) {
+      if (problem != null && mounted) toast(context, problem, long: true);
+    });
+  }
+
+  @override
+  void dispose() {
+    _installs?.cancel();
+    super.dispose();
+  }
+
   _Show _show = _Show.all;
 
   @override
@@ -146,6 +166,7 @@ class _FilesScreenState extends State<FilesScreen> {
                   padding: const EdgeInsets.fromLTRB(18, 10, 18, barSpace + 10),
                   sliver: SliverList.list(children: [
                     title,
+                    if (engine.favourites.isNotEmpty) _Favourites(devices: engine.favourites),
                     if (active != null) Padding(padding: const EdgeInsets.only(bottom: 12), child: _ActiveCard(t: active, onCancel: () => engine.cancel(active.id))),
                     filters,
                     ...rows(false),
@@ -438,6 +459,62 @@ String _status(Transfer t) {
   }
 }
 
+/// Favourite devices, kept at hand: a tap opens the Send drawer for that one device.
+class _Favourites extends StatelessWidget {
+  const _Favourites({required this.devices});
+  final List<Device> devices;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.c;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 14),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Padding(padding: const EdgeInsets.only(left: 4, bottom: 6), child: Text('Send to a favourite', style: withWeight(Txt.small, 700).copyWith(color: c.muted))),
+        SizedBox(
+          height: 108,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            itemCount: devices.length,
+            separatorBuilder: (_, _) => const SizedBox(width: 4),
+            itemBuilder: (context, i) {
+              final d = devices[i];
+              return DeviceBubble(
+                device: d,
+                picked: false,
+                onTap: () => d.asked ? toast(context, 'Waiting for ${d.label} to say yes') : openSendDrawer(context, codes: [d.code], toggle: (_) {}, only: d.code),
+                onHold: () => openDeviceMenu(context, d),
+              );
+            },
+          ),
+        ),
+      ]),
+    );
+  }
+}
+
+/// Apps that came in: their files grouped as each was sent (one "Name.apk", or a folder "Name (app)" with its parts).
+List<(String, List<String>)> _receivedApps(Transfer t) {
+  if (!t.incoming || !Native.android) return const [];
+  final groups = <String, List<String>>{};
+  for (final f in t.files) {
+    final path = f.saved;
+    if (path == null || !f.name.toLowerCase().endsWith('.apk')) continue;
+    final key = f.dir.isEmpty ? f.name.replaceFirst(RegExp(r'\.apk$', caseSensitive: false), '') : f.dir.split('/').first.replaceFirst(RegExp(r' \(app\)$'), '');
+    groups.putIfAbsent(key, () => []).add(path);
+  }
+  return [for (final e in groups.entries) (e.key, e.value)];
+}
+
+Future<void> _install(BuildContext context, List<String> paths) async {
+  if (!await Native.askInstall()) {
+    if (context.mounted) toast(context, 'Allow DropKiwi to install apps, then tap Install again', long: true);
+    return;
+  }
+  final problem = await Native.install(paths);
+  if (problem != null && context.mounted) toast(context, problem, long: true);
+}
+
 Future<void> _openTransfer(BuildContext context, String id) => openSheet<void>(context, (_) => _TransferSheet(id: id));
 
 class _TransferSheet extends StatelessWidget {
@@ -532,6 +609,10 @@ class _TransferSheet extends StatelessWidget {
                   },
                 ),
               ),
+            for (final (name, paths) in _receivedApps(t)) ...[
+              const SizedBox(height: 12),
+              Pill('Install $name', icon: Ico.Package, expand: true, onTap: () => _install(context, paths)),
+            ],
             if (got.isNotEmpty && !io.isWebBuild) ...[
               const SizedBox(height: 16),
               Row(children: [

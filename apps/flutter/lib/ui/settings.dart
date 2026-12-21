@@ -16,7 +16,6 @@ import 'browse.dart';
 import 'design.dart';
 import 'home.dart';
 import 'icons.dart';
-import 'offline.dart';
 import 'sheets.dart';
 import 'thread.dart';
 
@@ -36,77 +35,388 @@ class SettingsScreen extends StatelessWidget {
         child: Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 620),
-            child: ListView(padding: const EdgeInsets.fromLTRB(18, 10, 18, barSpace + 10), children: [
+            child: ListView(padding: EdgeInsets.fromLTRB(18, 10, 18, barSpace + 28 + MediaQuery.paddingOf(context).bottom), children: [
               Padding(
                 padding: const EdgeInsets.only(left: 4),
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(minHeight: 48),
-                  child: Align(alignment: Alignment.centerLeft, child: Semantics(header: true, child: Text('Settings', style: Txt.title.copyWith(color: c.text)))),
+                  child: Row(children: [
+                    Expanded(child: Semantics(header: true, child: Text('Settings', style: Txt.title.copyWith(color: c.text)))),
+                    RoundButton(Ico.Help, 'Ask for help', back: c.surface, size: 42, edge: c.edge, onTap: () => openSheet<void>(context, (_) => const _HelpSheet())),
+                  ]),
                 ),
               ),
               const SizedBox(height: 16),
-              Raised(
-                face: c.surface,
-                edge: c.edge,
-                radius: 32,
-                raise: 6,
-                label: 'Change the name',
-                onTap: () => openSheet<void>(context, (_) => _NameSheet(engine: engine)),
-                padding: const EdgeInsets.all(16),
-                child: Row(children: [
-                  SizedBox.square(
-                    dimension: 58,
-                    child: CustomPaint(
-                      painter: _PuckPainter(),
-                      child: Center(child: Icon24(deviceIcon(engine.platform), size: 26, color: Colors.white)),
-                    ),
+              _Profile(engine: engine),
+              const SizedBox(height: 22),
+              const _Heading('Notifications'),
+              _Alerts(engine: engine),
+              const SizedBox(height: 22),
+              const _Heading('Receiving and nearby'),
+              _Tiles(children: [
+                _Tile(
+                  icon: Ico.Shield,
+                  title: 'Auto-accept',
+                  hint: 'Files from your devices start at once. New devices always ask.',
+                  on: s.autoAccept,
+                  change: (v) => engine.updateSettings((s) => s.autoAccept = v),
+                ),
+                if (Native.android)
+                  _Tile(
+                    icon: Ico.Inbox,
+                    title: 'Receive when closed',
+                    hint: 'For 10 minutes after you leave, longer while files move.',
+                    on: s.background,
+                    change: (v) => engine.updateSettings((s) => s.background = v),
                   ),
-                  const SizedBox(width: 16),
-                  Expanded(
-                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text(engine.me.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: Txt.heading.copyWith(color: c.text)),
-                      CodeRow(engine: engine, size: 16, color: c.muted, center: false),
-                    ]),
-                  ),
-                  Padding(padding: const EdgeInsets.only(right: 6), child: Icon24(Ico.Edit, size: 20, color: c.muted)),
-                ]),
-              ),
-              const SizedBox(height: 16),
-              _Group(children: [
-                Toggle('Accept from saved devices', 'Unknown devices always have to ask', s.autoAccept, icon: Ico.Shield,
-                    change: (v) => engine.updateSettings((s) => s.autoAccept = v)),
-                Toggle('Receive in the background', 'Stays connected for 10 minutes after you leave the app, longer while files move', s.background, icon: Ico.Down,
-                    change: (v) => engine.updateSettings((s) => s.background = v)),
-                Toggle('Distances on the map', 'Uses your location. Only connected devices see it, never a server', s.location, icon: Ico.Place, change: (v) async {
-                  if (v) {
-                    if (!await turnOnDistances(engine) && context.mounted) toast(context, "Allow your location in the app's settings to see distances", long: true);
-                  } else {
-                    await engine.updateSettings((s) => s.location = false);
-                  }
-                }),
-                Toggle('Show on this Wi-Fi', 'Nearby devices can ask to connect', s.discoverable, icon: Ico.Wifi,
-                    change: (v) => engine.updateSettings((s) => s.discoverable = v)),
-                Toggle('Sounds', 'A chime when something connects or arrives', s.sounds, icon: Ico.Bell, change: (v) => engine.updateSettings((s) => s.sounds = v)),
+                _Tile(
+                  icon: Ico.Radio,
+                  title: 'Visible nearby',
+                  hint: 'Devices on this Wi-Fi or hotspot can find you.',
+                  on: s.discoverable,
+                  change: (v) => engine.updateSettings((s) => s.discoverable = v),
+                ),
+                _Tile(
+                  icon: Ico.Place,
+                  title: 'Distances',
+                  hint: 'How far your devices are, on the map. Never sent to a server.',
+                  on: s.location,
+                  change: (v) async {
+                    if (v) {
+                      if (!await turnOnDistances(engine) && context.mounted) toast(context, "Allow your location in the app's settings to see distances", long: true);
+                    } else {
+                      await engine.updateSettings((s) => s.location = false);
+                    }
+                  },
+                ),
               ]),
-              const SizedBox(height: 16),
-              _Group(children: [
-                if (Native.android) _Choice('Share without Wi-Fi', 'Make a hotspot that phones scan to join', Ico.Wifi, () => openHotspotSheet(context)),
-                if (Native.android) _Choice('Save received files to', s.saveLabel, Ico.Down, () => chooseSaveFolder(context, engine)),
-                _Choice('DropKiwi website', s.site.replaceFirst('https://', '').trim().isEmpty ? 'Not set' : s.site.replaceFirst('https://', ''), Ico.Globe,
-                    () => openSheet<void>(context, (_) => _SiteSheet(engine: engine))),
-                _Choice('Connection server', s.signalHost.trim().isEmpty ? 'The public one' : s.signalHost, Ico.Server, () => openSheet<void>(context, (_) => _ServerSheet(engine: engine))),
-                _Choice('New code for this phone', 'Saved devices follow it by themselves', Ico.Qr, () => openSheet<void>(context, (_) => _CodeSheet(engine: engine))),
-              ]),
-              const SizedBox(height: 16),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 6),
-                child: Text('DropKiwi $appVersion. Files go from device to device and are never stored on a server.', style: Txt.small.copyWith(color: c.muted)),
-              ),
+              if (Native.android) ...[
+                const SizedBox(height: 16),
+                _Group(children: [_Choice('Save received files to', s.saveLabel, Ico.FolderDown, () => chooseSaveFolder(context, engine))]),
+              ],
+              const SizedBox(height: 26),
+              Center(child: Text('DropKiwi $appVersion', style: withWeight(Txt.small, 600).copyWith(color: c.muted))),
             ]),
           ),
         ),
       );
     });
+  }
+}
+
+class _Heading extends StatelessWidget {
+  const _Heading(this.text);
+  final String text;
+  @override
+  Widget build(BuildContext context) =>
+      Padding(padding: const EdgeInsets.only(left: 6, bottom: 10), child: Semantics(header: true, child: Text(text, style: withWeight(Txt.body, 700).copyWith(color: context.c.text))));
+}
+
+/// This device: its picture, its name (tap to change it, right there) and its code. Share the invite in the corner.
+class _Profile extends StatefulWidget {
+  const _Profile({required this.engine});
+  final Engine engine;
+  @override
+  State<_Profile> createState() => _ProfileState();
+}
+
+class _ProfileState extends State<_Profile> {
+  bool _editing = false;
+  late final _name = TextEditingController();
+  final _focus = FocusNode();
+
+  @override
+  void initState() {
+    super.initState();
+    _focus.addListener(() {
+      if (!_focus.hasFocus && _editing) _save();
+    });
+  }
+
+  @override
+  void dispose() {
+    _name.dispose();
+    _focus.dispose();
+    super.dispose();
+  }
+
+  void _edit() {
+    _name.text = widget.engine.typedName.isEmpty ? widget.engine.me.name : widget.engine.typedName;
+    _name.selection = TextSelection(baseOffset: 0, extentOffset: _name.text.length);
+    setState(() => _editing = true);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _focus.requestFocus());
+  }
+
+  void _save() {
+    final n = _name.text.trim();
+    unawaited(widget.engine.setName(n.length > 60 ? n.substring(0, 60) : n));
+    setState(() => _editing = false);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.c;
+    final engine = widget.engine;
+    return Raised(
+      face: c.surface,
+      edge: c.edge,
+      radius: 32,
+      raise: 6,
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 18),
+      child: Stack(children: [
+        Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          const SizedBox(height: 6),
+          Center(
+            child: SizedBox.square(
+              dimension: 76,
+              child: CustomPaint(
+                painter: _PuckPainter(),
+                child: Center(child: Icon24(deviceIcon(engine.platform), size: 32, color: Colors.white)),
+              ),
+            ),
+          ),
+          const SizedBox(height: 14),
+          SizedBox(
+            height: 40,
+            child: _editing
+                ? TextField(
+                    controller: _name,
+                    focusNode: _focus,
+                    textAlign: TextAlign.center,
+                    maxLength: 60,
+                    textInputAction: TextInputAction.done,
+                    onSubmitted: (_) => _save(),
+                    style: Txt.heading.copyWith(color: c.text),
+                    decoration: InputDecoration(
+                      counterText: '',
+                      isDense: true,
+                      border: InputBorder.none,
+                      hintText: engine.me.name,
+                      contentPadding: const EdgeInsets.symmetric(vertical: 6),
+                    ),
+                  )
+                : Semantics(
+                    button: true,
+                    label: 'Name ${engine.me.name}, tap to change it',
+                    excludeSemantics: true,
+                    child: GestureDetector(
+                      onTap: _edit,
+                      child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                        Flexible(child: Text(engine.me.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: Txt.heading.copyWith(color: c.text))),
+                        const SizedBox(width: 8),
+                        Icon24(Ico.Edit, size: 17, color: c.muted),
+                      ]),
+                    ),
+                  ),
+          ),
+          // A line under the name while it is typed, so it reads as a field.
+          AnimatedContainer(
+            duration: context.still ? Duration.zero : const Duration(milliseconds: 160),
+            height: 2,
+            margin: const EdgeInsets.symmetric(horizontal: 60),
+            color: _editing ? violet : Colors.transparent,
+          ),
+          const SizedBox(height: 6),
+          CodeRow(engine: engine, size: 18, color: c.muted, share: false),
+        ]),
+        Positioned(
+          top: 0,
+          right: 0,
+          child: RoundButton(Ico.Share, 'Share the invite link', back: c.page, size: 40, tint: c.text, onTap: () => shareInvite(context, engine)),
+        ),
+      ]),
+    );
+  }
+}
+
+/// How DropKiwi tells you something arrived: silent, a buzz, or a chime. And a way to turn notifications on.
+class _Alerts extends StatefulWidget {
+  const _Alerts({required this.engine});
+  final Engine engine;
+  @override
+  State<_Alerts> createState() => _AlertsState();
+}
+
+class _AlertsState extends State<_Alerts> with WidgetsBindingObserver {
+  bool _allowed = true;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    unawaited(_check());
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  // Back from the system settings: notifications may have been turned on there.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) unawaited(_check());
+  }
+
+  Future<void> _check() async {
+    final on = await Native.notificationsOn();
+    if (mounted && on != _allowed) setState(() => _allowed = on);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.c;
+    final s = widget.engine.settings;
+    // A TV cannot vibrate, so it only offers Silent and Sound.
+    final tv = HopScope.of(context).kind == DeviceKind.tv;
+    final modes = [(Ico.BellOff, 'Silent'), if (!tv) (Ico.Vibrate, 'Vibrate'), (Ico.Bell, 'Sound')];
+    final mode = s.sounds ? 'Sound' : (s.vibrate && !tv ? 'Vibrate' : 'Silent');
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      if (!_allowed && Native.android)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 12),
+          child: Raised(
+            face: c.surface,
+            edge: c.edge,
+            radius: 26,
+            raise: 5,
+            padding: const EdgeInsets.fromLTRB(18, 14, 14, 14),
+            child: Row(children: [
+              Icon24(Ico.BellOff, size: 22, color: c.warn),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text('Notifications are off', style: Txt.item.copyWith(color: c.text)),
+                  Text('Turn them on to see files arrive and accept them.', style: Txt.small.copyWith(color: c.muted)),
+                ]),
+              ),
+              const SizedBox(width: 10),
+              Pill('Turn on', height: 42, onTap: () async {
+                await Native.askNotifications();
+                await _check();
+              }),
+            ]),
+          ),
+        ),
+      Row(children: [
+        for (var i = 0; i < modes.length; i++) ...[
+          if (i > 0) const SizedBox(width: 10),
+          Expanded(
+            child: Raised(
+              face: mode == modes[i].$2 ? violet : c.surface,
+              edge: mode == modes[i].$2 ? violetEdge : c.edge,
+              rim: mode != modes[i].$2,
+              radius: 24,
+              raise: 5,
+              selected: mode == modes[i].$2,
+              label: modes[i].$2,
+              onTap: () {
+                HapticFeedback.selectionClick();
+                widget.engine.updateSettings((s) {
+                  s.sounds = modes[i].$2 == 'Sound';
+                  s.vibrate = modes[i].$2 == 'Vibrate';
+                });
+                if (modes[i].$2 == 'Vibrate') unawaited(Native.buzz());
+              },
+              padding: const EdgeInsets.symmetric(vertical: 14),
+              child: Column(children: [
+                Icon24(modes[i].$1, size: 24, color: mode == modes[i].$2 ? Colors.white : c.text),
+                const SizedBox(height: 6),
+                Text(modes[i].$2, style: withWeight(Txt.small, 700).copyWith(color: mode == modes[i].$2 ? Colors.white : c.text)),
+              ]),
+            ),
+          ),
+        ],
+      ]),
+    ]);
+  }
+}
+
+/// On-off settings as tiles, two to a row: tap anywhere on one to switch it.
+class _Tiles extends StatelessWidget {
+  const _Tiles({required this.children});
+  final List<Widget> children;
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(builder: (context, box) {
+        final w = (box.maxWidth - 10) / 2;
+        return Wrap(spacing: 10, runSpacing: 10, children: [for (final t in children) SizedBox(width: w, child: t)]);
+      });
+}
+
+class _Tile extends StatelessWidget {
+  const _Tile({required this.icon, required this.title, required this.hint, required this.on, required this.change});
+  final Glyph icon;
+  final String title, hint;
+  final bool on;
+  final ValueChanged<bool> change;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.c;
+    return Semantics(
+      toggled: on,
+      label: title,
+      hint: hint,
+      excludeSemantics: true,
+      onTap: () => change(!on),
+      child: Raised(
+        face: c.surface,
+        edge: on ? violetEdge : c.edge,
+        radius: 24,
+        raise: 5,
+        onTap: () {
+          HapticFeedback.selectionClick();
+          change(!on);
+        },
+        padding: const EdgeInsets.fromLTRB(14, 14, 12, 14),
+        child: SizedBox(
+          height: 118,
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [
+              AnimatedContainer(
+                duration: context.still ? Duration.zero : const Duration(milliseconds: 160),
+                width: 38,
+                height: 38,
+                decoration: BoxDecoration(shape: BoxShape.circle, color: on ? violet : c.page),
+                alignment: Alignment.center,
+                child: Icon24(icon, size: 19, color: on ? Colors.white : c.muted),
+              ),
+              const Spacer(),
+              _Knob(on: on),
+            ]),
+            const SizedBox(height: 10),
+            Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: Txt.item.copyWith(color: c.text, fontSize: 14.5)),
+            const SizedBox(height: 2),
+            Expanded(child: Text(hint, maxLines: 3, overflow: TextOverflow.ellipsis, style: Txt.small.copyWith(color: c.muted, fontSize: 12, height: 16 / 12))),
+          ]),
+        ),
+      ),
+    );
+  }
+}
+
+/// A small switch that only shows the state; the whole tile is what is tapped.
+class _Knob extends StatelessWidget {
+  const _Knob({required this.on});
+  final bool on;
+  @override
+  Widget build(BuildContext context) {
+    final c = context.c;
+    final d = context.still ? Duration.zero : const Duration(milliseconds: 160);
+    return AnimatedContainer(
+      duration: d,
+      width: 38,
+      height: 22,
+      padding: const EdgeInsets.all(3),
+      decoration: BoxDecoration(color: on ? violet : c.line, borderRadius: BorderRadius.circular(11)),
+      child: AnimatedAlign(
+        duration: d,
+        curve: Curves.easeOut,
+        alignment: on ? Alignment.centerRight : Alignment.centerLeft,
+        child: Container(width: 16, height: 16, decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle)),
+      ),
+    );
   }
 }
 
@@ -216,87 +526,6 @@ class Toggle extends StatelessWidget {
   }
 }
 
-/// A text setting with a Save button that appears once it is changed.
-class _SavedField extends StatefulWidget {
-  const _SavedField({required this.label, required this.value, required this.placeholder, this.keyboard, this.hint, this.check, required this.save});
-  final String label, value, placeholder;
-  final TextInputType? keyboard;
-  final String? hint;
-  final Future<String?> Function(String)? check;
-  final ValueChanged<String> save;
-  @override
-  State<_SavedField> createState() => _SavedFieldState();
-}
-
-class _SavedFieldState extends State<_SavedField> {
-  late final _text = TextEditingController(text: widget.value);
-  String? _problem;
-  bool _checking = false;
-
-  @override
-  void dispose() {
-    _text.dispose();
-    super.dispose();
-  }
-
-  Future<void> _save() async {
-    setState(() => _checking = true);
-    final problem = await widget.check?.call(_text.text);
-    if (!mounted) return;
-    setState(() {
-      _checking = false;
-      _problem = problem;
-    });
-    if (problem == null) widget.save(_text.text);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final c = context.c;
-    final note = _problem ?? widget.hint;
-    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
-      Padding(padding: const EdgeInsets.only(left: 2, bottom: 14), child: Text(widget.label, style: Txt.heading.copyWith(color: c.text))),
-      Row(children: [
-        Expanded(
-          child: Field(
-            controller: _text,
-            hint: widget.placeholder,
-            keyboard: widget.keyboard,
-            autofocus: true,
-            formatters: [LengthLimitingTextInputFormatter(200)],
-            onChanged: (_) => setState(() => _problem = null),
-            onSubmitted: (_) {
-              if (_text.text.trim() != widget.value) _save();
-            },
-          ),
-        ),
-        if (_text.text.trim() != widget.value) ...[
-          const SizedBox(width: 10),
-          Pill(_checking ? 'Checking' : 'Save', enabled: !_checking, onTap: _save),
-        ],
-      ]),
-      if (note != null)
-        Padding(padding: const EdgeInsets.fromLTRB(4, 8, 4, 0), child: Text(note, style: Txt.small.copyWith(color: _problem != null ? c.bad : c.muted))),
-    ]);
-  }
-}
-
-class _NameSheet extends StatelessWidget {
-  const _NameSheet({required this.engine});
-  final Engine engine;
-  @override
-  Widget build(BuildContext context) => _SavedField(
-        label: 'Name of this phone',
-        value: engine.typedName,
-        placeholder: engine.me.name,
-        save: (v) {
-          final name = v.trim();
-          engine.setName(name.length > 60 ? name.substring(0, 60) : name);
-          Navigator.pop(context);
-        },
-      );
-}
-
 /// Whether a DropKiwi website answers at [address]. Null when it does.
 Future<String?> checkSite(String address) async {
   final site = cleanSite(address);
@@ -310,120 +539,127 @@ Future<String?> checkSite(String address) async {
   }
 }
 
-class _SiteSheet extends StatelessWidget {
-  const _SiteSheet({required this.engine});
-  final Engine engine;
+
+// ---------- help ----------
+
+/// Where help messages go, for now (the early test builds). FormSubmit passes a form on to this address by email; the
+/// first message asks the address's owner to confirm once.
+const _helpTo = 'mycomputer2214@gmail.com';
+
+/// Write to the people making DropKiwi: what happened, a way to answer, and a file if it helps (a screenshot).
+class _HelpSheet extends StatefulWidget {
+  const _HelpSheet();
   @override
-  Widget build(BuildContext context) => _SavedField(
-        label: 'DropKiwi website',
-        value: engine.settings.site,
-        placeholder: defaultSite.replaceFirst('https://', ''),
-        keyboard: TextInputType.url,
-        hint: 'Lets the iPhone camera open this phone\'s QR code, and finds devices on the same Wi-Fi.',
-        check: (v) async => v.trim().isEmpty ? null : checkSite(v),
-        save: (v) {
-          engine.updateSettings((s) => s.site = cleanSite(v) ?? defaultSite);
-          Navigator.pop(context);
-        },
-      );
+  State<_HelpSheet> createState() => _HelpSheetState();
 }
 
-class _CodeSheet extends StatelessWidget {
-  const _CodeSheet({required this.engine});
-  final Engine engine;
-  @override
-  Widget build(BuildContext context) {
-    final c = context.c;
-    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
-      Text('Make a new code?', style: Txt.heading.copyWith(color: c.text)),
-      Padding(
-        padding: const EdgeInsets.only(top: 6, bottom: 20),
-        child: Text('Devices that saved this phone switch to the new code by themselves the next time it reaches them. Others have to add it again.',
-            style: Txt.body.copyWith(color: c.muted)),
-      ),
-      Row(children: [
-        Expanded(child: Pill('Keep it', look: Look.soft, expand: true, onTap: () => Navigator.pop(context))),
-        const SizedBox(width: 12),
-        Expanded(
-          child: Pill('New code', expand: true, onTap: () {
-            unawaited(engine.newDeviceCode());
-            Navigator.pop(context);
-          }),
-        ),
-      ]),
-    ]);
-  }
-}
+class _HelpSheetState extends State<_HelpSheet> {
+  final _text = TextEditingController();
+  final _reply = TextEditingController();
+  OutItem? _file;
+  bool _sending = false;
+  String? _problem;
 
-class _ServerSheet extends StatefulWidget {
-  const _ServerSheet({required this.engine});
-  final Engine engine;
-  @override
-  State<_ServerSheet> createState() => _ServerSheetState();
-}
-
-class _ServerSheetState extends State<_ServerSheet> {
-  late final Settings s = widget.engine.settings;
-  late final _host = TextEditingController(text: s.signalHost);
-  late final _port = TextEditingController(text: '${s.signalPort}');
-  late final _path = TextEditingController(text: s.signalPath);
-  late final _key = TextEditingController(text: s.signalKey);
-  late final _ice = TextEditingController(text: s.iceServers);
-  late bool _secure = s.signalSecure;
+  static const _maxFile = 5 * 1024 * 1024;
 
   @override
   void dispose() {
-    for (final c in [_host, _port, _path, _key, _ice]) {
-      c.dispose();
-    }
+    _text.dispose();
+    _reply.dispose();
     super.dispose();
+  }
+
+  Future<void> _attach() async {
+    try {
+      final list = await Native.pick('files');
+      if (list.isEmpty || !mounted) return;
+      final f = list.first;
+      if (f.size > _maxFile) {
+        setState(() => _problem = 'That file is too big. Attach one under 5 MB, like a screenshot.');
+        return;
+      }
+      setState(() {
+        _file = f;
+        _problem = null;
+      });
+    } catch (_) {
+      if (mounted) setState(() => _problem = 'The file could not be opened');
+    }
+  }
+
+  Future<void> _send(Engine engine) async {
+    setState(() {
+      _sending = true;
+      _problem = null;
+    });
+    try {
+      final r = http.MultipartRequest('POST', Uri.parse('https://formsubmit.co/$_helpTo'))
+        ..headers['Referer'] = 'https://dropkiwi.app/'
+        ..fields.addAll({
+          '_subject': 'DropKiwi help: ${engine.me.name}',
+          '_captcha': 'false',
+          '_template': 'table',
+          'message': _text.text.trim(),
+          if (_reply.text.trim().isNotEmpty) 'email': _reply.text.trim(),
+          'device': '${engine.me.name}, ${engine.platform}',
+          'app': 'DropKiwi $appVersion',
+        });
+      final f = _file;
+      if (f != null) {
+        final bytes = await f.read(0, f.size);
+        r.files.add(http.MultipartFile.fromBytes('attachment', bytes, filename: f.name));
+      }
+      final res = await r.send().timeout(const Duration(seconds: 40));
+      if (res.statusCode >= 400) throw Exception('status ${res.statusCode}');
+      if (!mounted) return;
+      Navigator.pop(context);
+      toast(context, 'Sent. Thank you, we will look into it.', long: true);
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _sending = false;
+          _problem = 'It could not be sent. Check the internet connection and try again.';
+        });
+      }
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     final c = context.c;
-    const gap = SizedBox(height: 14);
+    final engine = HopScope.of(context).engine;
+    final reply = _reply.text.trim();
+    final replyOk = reply.isEmpty || RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(reply);
     return SingleChildScrollView(
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
-        Text('Connection server', style: Txt.heading.copyWith(color: c.text)),
-        gap,
-        Text('Every device you connect must use the same server. Leave the address empty for the public one.', style: Txt.small.copyWith(color: c.muted)),
-        gap,
+        Text('Ask for help', style: Txt.heading.copyWith(color: c.text)),
+        Padding(
+          padding: const EdgeInsets.only(top: 2, bottom: 16),
+          child: Text('Tell us what happened. A screenshot helps.', style: Txt.small.copyWith(color: c.muted)),
+        ),
+        Field(controller: _text, hint: 'What happened, and what did you expect?', lines: 5, autofocus: true, onChanged: (_) => setState(() {})),
+        const SizedBox(height: 10),
+        Field(controller: _reply, hint: 'Your email, to get an answer (optional)', keyboard: TextInputType.emailAddress, onChanged: (_) => setState(() {})),
+        const SizedBox(height: 10),
         Row(children: [
-          Expanded(flex: 2, child: Field(controller: _host, hint: 'Address', keyboard: TextInputType.url, autocorrect: false)),
-          const SizedBox(width: 10),
           Expanded(
-            child: Field(
-              controller: _port,
-              hint: 'Port',
-              keyboard: TextInputType.number,
-              formatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(5)],
-            ),
+            child: _file == null
+                ? LinkText('Attach a file (optional)', onTap: _attach)
+                : Row(children: [
+                    Icon24(Ico.Clip, size: 18, color: c.muted),
+                    const SizedBox(width: 8),
+                    Expanded(child: Text(_file!.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: Txt.small.copyWith(color: c.text))),
+                    RoundButton(Ico.Close, 'Remove the file', size: 34, tint: c.muted, onTap: () => setState(() => _file = null)),
+                  ]),
           ),
         ]),
-        gap,
-        Row(children: [
-          Expanded(child: Field(controller: _path, hint: 'Path', autocorrect: false)),
-          const SizedBox(width: 10),
-          Expanded(child: Field(controller: _key, hint: 'Key', autocorrect: false)),
-        ]),
-        gap,
-        Toggle('Secure connection', 'Off only for a server on your own network', _secure, change: (v) => setState(() => _secure = v)),
-        gap,
-        Field(controller: _ice, hint: 'turn:host:port|user|password', lines: 2, autocorrect: false),
-        gap,
-        Pill('Save server', expand: true, onTap: () {
-          final port = int.tryParse(_port.text);
-          widget.engine.updateSettings((s) {
-            s.signalHost = _host.text.trim();
-            s.signalPort = port != null && port >= 1 && port <= 65535 ? port : 443;
-            s.signalPath = _path.text.trim().isEmpty ? '/' : _path.text.trim();
-            s.signalKey = _key.text.trim().isEmpty ? 'peerjs' : _key.text.trim();
-            s.signalSecure = _secure;
-            s.iceServers = _ice.text;
-          });
-          Navigator.pop(context);
-        }),
+        if (_problem != null || !replyOk)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Text(_problem ?? 'That email address looks incomplete', style: Txt.small.copyWith(color: c.bad)),
+          ),
+        const SizedBox(height: 14),
+        Pill(_sending ? 'Sending…' : 'Send', icon: Ico.Send, expand: true, enabled: !_sending && replyOk && _text.text.trim().length >= 3, onTap: () => _send(engine)),
       ]),
     );
   }
