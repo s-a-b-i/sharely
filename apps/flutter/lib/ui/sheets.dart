@@ -18,6 +18,7 @@ import 'browse.dart';
 import 'design.dart';
 import 'icons.dart';
 import 'offline.dart';
+import 'send.dart';
 
 /// This device's QR code: what the iPhone camera or another DropKiwi scans to connect.
 class Qr extends StatelessWidget {
@@ -206,6 +207,8 @@ String? identityNews(EngineEvent e) {
 }
 
 Future<bool> openSendSheet(BuildContext context, {required List<String> codes, required ValueChanged<String> toggle, VoidCallback? held}) async {
+  // Phones get the drawer with its own gallery; a TV keeps this list, which a remote can move through.
+  if (held == null && HopScope.of(context).kind != DeviceKind.tv) return openSendDrawer(context, codes: codes, toggle: toggle);
   final sent = await openSheet<bool>(context, (_) => _SendSheet(codes: codes, toggle: toggle, held: held));
   return sent ?? false;
 }
@@ -430,6 +433,7 @@ class _ConnectSheet extends StatefulWidget {
 class _ConnectSheetState extends State<_ConnectSheet> {
   final _typed = TextEditingController();
   late String? _problem = widget.start;
+  bool _looking = false;
   int? _linked;
   StreamSubscription<void>? _sub;
 
@@ -457,9 +461,18 @@ class _ConnectSheetState extends State<_ConnectSheet> {
     super.dispose();
   }
 
-  void _add() {
-    final problem = HopScope.of(context).join(_typed.text);
-    setState(() => _problem = problem);
+  Future<void> _add() async {
+    if (_looking) return;
+    setState(() {
+      _looking = true;
+      _problem = null;
+    });
+    final problem = await HopScope.of(context).join(_typed.text);
+    if (!mounted) return;
+    setState(() {
+      _looking = false;
+      _problem = problem;
+    });
     if (problem == null) Navigator.pop(context);
   }
 
@@ -505,8 +518,13 @@ class _ConnectSheetState extends State<_ConnectSheet> {
               ),
             ),
             const SizedBox(width: 10),
-            Pill('Add', enabled: _typed.text.trim().isNotEmpty, onTap: _add),
+            Pill(_looking ? 'Looking…' : 'Add', enabled: !_looking && _typed.text.trim().isNotEmpty, onTap: _add),
           ]),
+          if (_looking)
+            Padding(
+              padding: const EdgeInsets.only(top: 10),
+              child: Text('Looking for that device. Keep DropKiwi open on it.', textAlign: TextAlign.center, style: Txt.small.copyWith(color: c.muted)),
+            ),
           if (_problem != null) Padding(padding: const EdgeInsets.only(top: 10), child: Text(_problem!, textAlign: TextAlign.center, style: Txt.small.copyWith(color: c.bad))),
           if (io.hasLocal)
             Padding(
@@ -594,7 +612,8 @@ Future<void> scanAndJoin(BuildContext context) async {
   try {
     final found = Native.android ? await Native.scan() : await Navigator.of(context).push<String>(MaterialPageRoute(fullscreenDialog: true, builder: (_) => const _Scanner()));
     if (found == null) return;
-    problem = hop.join(found);
+    if (context.mounted) toast(context, 'Looking for the other device…');
+    problem = await hop.join(found);
   } on ScanProblem catch (e) {
     problem = e.message;
   }
