@@ -35,6 +35,59 @@ class UriItem implements OutItem {
   Future<List<int>> read(int offset, int length) async => await Native._app.invokeMethod<Uint8List>('read', {'uri': uri, 'offset': offset, 'length': length}) ?? Uint8List(0);
 }
 
+/// A photo, video or song on the phone, for the Send drawer.
+class MediaEntry {
+  const MediaEntry({required this.uri, required this.name, required this.size, this.mime = '', this.video = false, this.date = 0, this.duration = 0, this.artist});
+  final String uri, name, mime;
+  final int size, date, duration;
+  final bool video;
+  final String? artist;
+
+  static MediaEntry of(Map<dynamic, dynamic> m) => MediaEntry(
+        uri: '${m['uri']}',
+        name: '${m['name']}',
+        size: (m['size'] as num).toInt(),
+        mime: '${m['mime'] ?? ''}',
+        video: m['video'] == true,
+        date: (m['date'] as num?)?.toInt() ?? 0,
+        duration: (m['duration'] as num?)?.toInt() ?? 0,
+        artist: m['artist'] is String && (m['artist'] as String) != '<unknown>' ? m['artist'] as String : null,
+      );
+
+  OutItem get item => UriItem(uri: uri, name: name, size: size, mime: mime);
+}
+
+/// An installed app, and the APK files it is made of (one, or a base and its parts).
+class AppEntry {
+  const AppEntry({required this.package, required this.name, required this.parts, required this.size, this.version});
+  final String package, name;
+  final String? version;
+  final List<String> parts;
+  final int size;
+
+  static AppEntry of(Map<dynamic, dynamic> m) => AppEntry(
+        package: '${m['package']}',
+        name: '${m['name']}',
+        version: m['version'] is String ? m['version'] as String : null,
+        parts: [for (final p in (m['parts'] as List? ?? const [])) '$p'],
+        size: (m['size'] as num?)?.toInt() ?? 0,
+      );
+
+  /// What goes out: one "Name.apk", or a folder named after the app with every part, which the other phone installs
+  /// together.
+  List<OutItem> get items {
+    final clean = name.replaceAll(RegExp(r'[\\/:*?"<>|]'), ' ').trim();
+    final label = clean.isEmpty ? package : clean;
+    if (parts.length == 1) return [PathItem(parts.first, name: '$label.apk', mime: apkMime)];
+    return [
+      for (var i = 0; i < parts.length; i++)
+        PathItem(parts[i], name: i == 0 ? 'base.apk' : parts[i].split('/').last, dir: '$label (app)', mime: apkMime),
+    ];
+  }
+}
+
+const apkMime = 'application/vnd.android.package-archive';
+
 /// Something shared from another app, waiting for the user to pick a device.
 class Shared {
   const Shared(this.items, this.text, {this.missing = 0});
@@ -61,6 +114,9 @@ class Native {
   /// The hotspot this phone joined went away (the other phone stopped it, or walked off).
   static final hotspotLost = StreamController<void>.broadcast();
 
+  /// An app install finished: null when it worked, otherwise what went wrong.
+  static final installed = StreamController<String?>.broadcast();
+
   static bool _listening = false;
   static void listen() {
     if (!android || _listening) return;
@@ -74,6 +130,8 @@ class Native {
           sharing.add(null);
         case 'hotspotLost':
           hotspotLost.add(null);
+        case 'installed':
+          installed.add(a is String ? a : null);
       }
       return null;
     });
@@ -87,6 +145,47 @@ class Native {
       return null;
     }
   }
+
+  // ---------- the Send drawer's own lists (Android) ----------
+
+  /// Photos, videos and music may be read. True when the user allows all or some of them.
+  static Future<bool> askMedia() async => await _call<bool>(_screen, 'askMedia') ?? false;
+
+  /// Photos and videos ([kind] "visual") or music ("audio"), newest first.
+  static Future<List<MediaEntry>> media(String kind, {int offset = 0, int limit = 90}) async {
+    final list = await _call<List<Object?>>(_screen, 'media', {'kind': kind, 'offset': offset, 'limit': limit}) ?? const [];
+    return [for (final m in list.whereType<Map<dynamic, dynamic>>()) MediaEntry.of(m)];
+  }
+
+  /// A small picture of a photo or video.
+  static Future<Uint8List?> mediaThumb(String uri, int px) async {
+    try {
+      return await _call<Uint8List>(_screen, 'thumb', {'uri': uri, 'px': px});
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// The apps someone installed, with the files each is made of.
+  static Future<List<AppEntry>> apps() async {
+    final list = await _call<List<Object?>>(_screen, 'apps') ?? const [];
+    return [for (final m in list.whereType<Map<dynamic, dynamic>>()) AppEntry.of(m)];
+  }
+
+  static Future<Uint8List?> appIcon(String package, int px) => _call<Uint8List>(_screen, 'appIcon', {'package': package, 'px': px});
+
+  /// A short buzz, for the "Vibrate" alert setting.
+  static Future<void> buzz() async {
+    try {
+      await _call<void>(_app, 'buzz');
+    } catch (_) {}
+  }
+
+  /// DropKiwi may install apps (the user allows it once on a settings page).
+  static Future<bool> askInstall() async => await _call<bool>(_screen, 'askInstall') ?? false;
+
+  /// Installs an app from its APK files; Android asks the user first. Returns what is wrong, or null.
+  static Future<String?> install(List<String> paths) => _call<String>(_screen, 'install', {'paths': paths});
 
   /// TV (leanback), watch, or phone/tablet. iOS and web are phones.
   static Future<DeviceKind> kind() async {
@@ -134,7 +233,7 @@ class Native {
       if (dir == null || kIsWeb || dir.scheme != 'file') return const [];
       return folderItems(dir.toFilePath());
     }
-    final type = switch (what) { 'image' => FileType.image, 'video' => FileType.video, 'audio' => FileType.audio, _ => FileType.any };
+    final type = switch (what) { 'media' => FileType.media, 'image' => FileType.image, 'video' => FileType.video, 'audio' => FileType.audio, _ => FileType.any };
     final picked = await FilePicker.pickFiles(type: type);
     return [
       for (final f in picked) XItem(f.xFile, f.name, f.lengthSync() ?? await f.length() ?? 0),
