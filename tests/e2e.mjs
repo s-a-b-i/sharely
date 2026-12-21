@@ -107,14 +107,32 @@ try {
   const [sa, sb] = await Promise.all([waitFor(pa, 'A online', (s) => s.me.status === 'online'), waitFor(pb, 'B online', (s) => s.me.status === 'online')]);
   log(`A = ${sa.me.code}, B = ${sb.me.code}, both online`);
 
-  // Pair through the UI: type the other device's code and press Add.
-  for (const [page, code] of [[pa, sb.me.code], [pb, sa.me.code]]) {
-    await page.type('input[aria-label="Device code"]', `${code.slice(0, 4)}-${code.slice(4)}`.toLowerCase());
-    await page.keyboard.press('Enter');
+  // A made-up code is refused and not saved: no device answers it.
+  {
+    const ABC = '23456789ABCDEFGHJKMNPQRSTVWXYZ';
+    const fake = Array.from(randomBytes(8), (b) => ABC[b % ABC.length]).join('');
+    await pa.type('input[aria-label="Device code"]', `${fake.slice(0, 4)}-${fake.slice(4)}`);
+    await pa.keyboard.press('Enter');
+    await pa.waitForFunction(() => [...document.querySelectorAll('p')].some((p) => p.textContent?.startsWith('No device with the code')), { timeout: 40000 });
+    const after = await state(pa);
+    if (after.devices.some((d) => d.code === fake)) throw new Error('a made-up code was saved');
+    log(`made-up code ${fake} refused, not saved`);
   }
+
+  // Pair through the UI the way people do: A types B's code and presses Add; B is asked and presses Accept.
+  await pa.click('input[aria-label="Device code"]');
+  await pa.keyboard.down('Control');
+  await pa.keyboard.press('KeyA');
+  await pa.keyboard.up('Control');
+  await pa.keyboard.press('Backspace');
+  await pa.type('input[aria-label="Device code"]', `${sb.me.code.slice(0, 4)}-${sb.me.code.slice(4)}`.toLowerCase());
+  await pa.keyboard.press('Enter');
+  await pb.waitForFunction(() => [...document.querySelectorAll('button')].some((b) => b.textContent?.trim() === 'Accept'), { timeout: 40000 });
+  await pb.evaluate(() => [...document.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Accept')?.click());
   await waitFor(pa, 'A sees B online', (s) => s.devices.some((d) => d.code === sb.me.code && d.online && d.paired && d.pairedBack));
   await waitFor(pb, 'B sees A online', (s) => s.devices.some((d) => d.code === sa.me.code && d.online && d.paired && d.pairedBack));
   log('paired both ways');
+
 
   // B closes its DropKiwi page: receiving must still work (offscreen engine).
   await pb.close();
