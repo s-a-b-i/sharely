@@ -29,15 +29,21 @@ export function AddDevice({ onAdded, autoFocus = false }: { onAdded?: (d: Device
   const [code, setCode] = useState('');
   const [error, setError] = useState('');
   const [scanning, setScanning] = useState(false);
+  const [looking, setLooking] = useState(false);
   const submit = async (input = code) => {
+    if (looking) return;
     setError('');
     if (!normalizeCode(input)) return setError('A code has 8 letters and numbers, like K7QM-2XPA.');
+    setLooking(true);
     try {
-      const d = await client.call('addDevice', input);
+      // Saved only once a device with this code answers, so a mistyped code is not kept.
+      const d = await client.call('reach', input);
       setCode('');
       onAdded?.(d);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setLooking(false);
     }
   };
   return (
@@ -60,8 +66,8 @@ export function AddDevice({ onAdded, autoFocus = false }: { onAdded?: (d: Device
           className="font-mono uppercase placeholder:font-display placeholder:normal-case"
           maxLength={200}
         />
-        <Button tone="violet" type="submit" className="!h-11 shrink-0 !px-5">
-          Add
+        <Button tone="violet" type="submit" disabled={looking} className="!h-11 shrink-0 !px-5">
+          {looking ? 'Looking…' : 'Add'}
         </Button>
       </div>
       {canScan() && (
@@ -78,6 +84,7 @@ export function AddDevice({ onAdded, autoFocus = false }: { onAdded?: (d: Device
           }}
         />
       )}
+      {looking && <p className="mt-1.5 text-xs text-muted" aria-live="polite">Looking for that device. Keep DropKiwi open on it.</p>}
       {error && <p className="mt-1.5 text-xs text-red-600 dark:text-red-400">{error}</p>}
     </form>
   );
