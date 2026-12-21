@@ -2,10 +2,16 @@ import { useEffect, useState } from 'react';
 import type { OutItem } from '../core/engine';
 
 /** Clean routes without .html: "/" is the home page, "/app" the app. */
-export type Route = 'home' | 'app';
+export type Route = 'home' | 'app' | 'privacy' | 'missing';
 
 const listeners = new Set<() => void>();
-export const routeOf = (path = location.pathname): Route => (/\/app\/?$/.test(path) ? 'app' : 'home');
+/** Every address the site has. Anything else is "missing" (the 404 page); keep in step with vercel.json and _redirects. */
+export const routeOf = (path = location.pathname): Route => {
+  const p = path.replace(/\/+$/, '') || '/';
+  if (p === '/app' || p === '/share-target') return 'app'; // share-target: a share from the phone, if the service worker missed it
+  if (p === '/privacy') return 'privacy';
+  return p === '/' || p === '/index.html' ? 'home' : 'missing';
+};
 
 const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 

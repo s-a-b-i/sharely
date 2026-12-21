@@ -1,3 +1,9 @@
-# Clean URLs: the site is one React app. Old .html links still work.
-/app.html  /app  301
-/*         /index.html  200
+# Clean URLs: the site is one React app. Old .html links still work. Any other address gets the page with a real 404
+# status, and the page shows "This page wandered off". Keep in step with routeOf in src/web/nav.ts.
+/app.html      /app         301
+/app           /index.html  200
+/app/          /index.html  200
+/privacy       /index.html  200
+/privacy/      /index.html  200
+/share-target  /index.html  200
+/*             /index.html  404

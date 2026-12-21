@@ -5,7 +5,10 @@
   "buildCommand": "npm run build:site",
   "outputDirectory": "dist-web",
   "redirects": [{ "source": "/app.html", "destination": "/app", "permanent": true }],
-  "rewrites": [{ "source": "/((?!api/|assets/).*)", "destination": "/index.html" }],
+  "rewrites": [
+    { "source": "/:page(app|privacy|share-target)", "destination": "/index.html" },
+    { "source": "/:page(app|privacy|share-target)/", "destination": "/index.html" }
+  ],
   "headers": [
     {
       "source": "/(.*)",
