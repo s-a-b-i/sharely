@@ -190,69 +190,111 @@ Color _mix(int a, int b, double t, int alpha) {
   return Color.fromARGB(alpha, part(16), part(8), part(0));
 }
 
-/// The city behind the devices: lots, streets, small houses with windows, trees and parks. Houses near a device
-/// ([homes]) are taller and warmer. Nothing tall stands in front of a device or its street ([streets]). [unit] is the
-/// size of small details in pixels. Drawn once for each arrangement.
-Future<ui.Image> city(int w, int h, Grid grid, List<Lot> homes, List<List<Lot>> streets, bool dark, double unit) {
-  final rec = ui.PictureRecorder();
-  final g = Canvas(rec);
-  final paint = Paint()..isAntiAlias = true;
-  final cool = dark ? _coolDark : _cool;
-  final warm = dark ? _warmDark : _warm;
-  void add(Path path, List<Offset> p) {
-    path.moveTo(p[0].dx, p[0].dy);
-    for (var k = 1; k < p.length; k++) {
-      path.lineTo(p[k].dx, p[k].dy);
-    }
-    path.close();
-  }
+/// One lot of the endless city, ready to draw: its [ground], and the [house] or trees on it, which rise from [base].
+class LotArt {
+  const LotArt(this.ground, this.house, this.base);
+  final ui.Picture ground;
+  final ui.Picture? house;
+  final Offset base;
 
-  // The lots beside the streets in use stay low, so that the street can be seen, and so do those where a name is.
-  final open = <Lot>{};
-  for (final s in streets) {
-    for (var k = 1; k < s.length; k++) {
-      final n = math.max(1, (math.max((s[k].i - s[k - 1].i).abs(), (s[k].j - s[k - 1].j).abs()) * 2).round());
-      for (var m = 0; m <= n; m++) {
-        open.add(Lot((s[k - 1].i + (s[k].i - s[k - 1].i) * m / n).ceilToDouble(), (s[k - 1].j + (s[k].j - s[k - 1].j) * m / n).ceilToDouble()));
+  void dispose() {
+    ground.dispose();
+    house?.dispose();
+  }
+}
+
+/// The city behind the devices, without end: lots, small houses with windows, trees and parks. Every lot is made from
+/// its own place on the grid, so the same spot always looks the same however far the map is dragged. Houses near a
+/// device ([homes]) are taller and warmer; nothing tall stands beside a device or its street ([streets]). [unit] is
+/// the size of small details. Lots are drawn once and kept, as pictures.
+class City {
+  City(this.grid, this.homes, List<List<Lot>> streets, this.dark, this.unit) {
+    // The lots beside the streets in use stay low, so that the street can be seen, and so do those where a name is.
+    for (final s in streets) {
+      for (var k = 1; k < s.length; k++) {
+        final n = math.max(1, (math.max((s[k].i - s[k - 1].i).abs(), (s[k].j - s[k - 1].j).abs()) * 2).round());
+        for (var m = 0; m <= n; m++) {
+          _open.add(Lot((s[k - 1].i + (s[k].i - s[k - 1].i) * m / n).ceilToDouble(), (s[k - 1].j + (s[k].j - s[k - 1].j) * m / n).ceilToDouble()));
+        }
+      }
+    }
+    for (final o in homes) {
+      for (final (x, y) in const [(1, 0), (0, 1), (1, 1), (2, 1), (1, 2), (2, 2)]) {
+        _open.add(Lot(o.i + x, o.j + y));
       }
     }
   }
-  for (final o in homes) {
-    for (final (x, y) in const [(1, 0), (0, 1), (1, 1), (2, 1), (1, 2), (2, 2)]) {
-      open.add(Lot(o.i + x, o.j + y));
-    }
+
+  final Grid grid;
+  final List<Lot> homes;
+  final bool dark;
+  final double unit;
+  final _open = <Lot>{};
+  final _made = <int, LotArt>{};
+
+  /// The tallest a house gets above its lot, for knowing which lots can reach into view.
+  double get tallest => 50 * unit;
+
+  static int key(int i, int j) => (i + 50000) * 100000 + (j + 50000);
+
+  LotArt art(int i, int j) => _made.putIfAbsent(key(i, j), () => _make(i, j));
+
+  /// Pictures made so far: dropped from the far side once there are many.
+  void forgetFar(Set<int> keep) {
+    if (_made.length < 2400) return;
+    _made.removeWhere((k, v) {
+      if (keep.contains(k)) return false;
+      v.dispose();
+      return true;
+    });
   }
 
-  final reach = (math.max(w / grid.a, h / grid.b) / 2).ceil() + 2;
-  final all = <(Lot, Offset, double)>[];
-  for (var i = -reach; i <= reach; i++) {
-    for (var j = -reach; j <= reach; j++) {
-      final c = grid.at(Lot(i.toDouble(), j.toDouble()));
-      if (c.dx < grid.a || c.dx > w - grid.a || c.dy < grid.b + 14 * unit || c.dy > h - grid.b) continue;
-      // The city ends in a rounded, uneven edge.
-      final out = math.pow(((c.dx / w - 0.5).abs() * 2), 2.6) + math.pow(((c.dy / h - 0.5).abs() * 2), 2.6);
-      final rim = 1 - out - KRandom(_i32(mul32(i, 7919) + mul32(j, 104729))).nextFloat() * 0.22;
-      if (rim > 0) all.add((Lot(i.toDouble(), j.toDouble()), c, rim.toDouble()));
+  void dispose() {
+    for (final a in _made.values) {
+      a.dispose();
     }
+    _made.clear();
   }
-  all.sort((a, b) => a.$2.dy.compareTo(b.$2.dy));
 
-  final path = Path();
-  for (final (l, c, rim) in all) {
-    final rnd = KRandom(_i32(mul32(l.i.toInt(), 15485863) + mul32(l.j.toInt(), 32452843)));
+  LotArt _make(int i, int j) {
+    final l = Lot(i.toDouble(), j.toDouble());
+    final c = grid.at(l);
+    final cool = dark ? _coolDark : _cool;
+    final warm = dark ? _warmDark : _warm;
+    final paint = Paint()..isAntiAlias = true;
+    final path = Path();
+    void add(List<Offset> p) {
+      path.moveTo(p[0].dx, p[0].dy);
+      for (var k = 1; k < p.length; k++) {
+        path.lineTo(p[k].dx, p[k].dy);
+      }
+      path.close();
+    }
+
     var near = double.infinity;
     for (var k = 0; k < homes.length; k++) {
       final d = math.sqrt(math.pow(homes[k].i - l.i, 2) + math.pow(homes[k].j - l.j, 2)) + (k == 0 ? 0.6 : 0);
       if (d < near) near = d;
     }
     final heat = math.pow(math.max(0, 1 - near / 4.6), 1.1).toDouble();
-    final alpha = (math.min(1, rim * 4) * 255).toInt();
-    final roof = _mix(cool.roof, warm.roof, heat, alpha);
-    final left = _mix(cool.left, warm.left, heat, alpha);
-    final right = _mix(cool.right, warm.right, heat, alpha);
+    final roof = _mix(cool.roof, warm.roof, heat, 255);
+    final left = _mix(cool.left, warm.left, heat, 255);
+    final right = _mix(cool.right, warm.right, heat, 255);
+
+    final groundRec = ui.PictureRecorder();
+    final ground = Canvas(groundRec);
+    path.reset();
+    add(grid.box(c, 0.43, 0).roof);
+    ground.drawPath(path, paint..color = _mix(cool.lot, warm.lot, heat, 255));
+    final groundArt = groundRec.endRecording();
+    if (homes.contains(l)) return LotArt(groundArt, null, c);
+
+    final rnd = KRandom(_i32(mul32(i, 15485863) + mul32(j, 32452843)));
+    final rec = ui.PictureRecorder();
+    final g = Canvas(rec);
     void fill(List<Offset> p, Color color) {
       path.reset();
-      add(path, p);
+      add(p);
       g.drawPath(path, paint..color = color);
     }
 
@@ -262,10 +304,8 @@ Future<ui.Image> city(int w, int h, Grid grid, List<Lot> homes, List<List<Lot>> 
       fill(f.roof, roof);
     }
 
-    fill(grid.box(c, 0.43, 0).roof, _mix(cool.lot, warm.lot, heat, alpha));
-    if (homes.contains(l)) continue;
     final kind = rnd.nextFloat();
-    final low = open.contains(l);
+    final low = _open.contains(l);
     if (kind < (low ? 0.5 : 0.2)) {
       // A park: a few trees.
       final trees = 1 + rnd.nextIntUntil(3);
@@ -277,30 +317,33 @@ Future<ui.Image> city(int w, int h, Grid grid, List<Lot> homes, List<List<Lot>> 
         g.drawCircle(Offset(x, y - 4 * unit - r * 0.8), r, paint..color = left);
         g.drawCircle(Offset(x - r * 0.25, y - 4 * unit - r * 1.05), r * 0.55, paint..color = roof);
       }
-      continue;
+      return LotArt(groundArt, rec.endRecording(), c);
     }
-    if (low && kind < 0.8) continue;
+    if (low && kind < 0.8) {
+      rec.endRecording().dispose();
+      return LotArt(groundArt, null, c);
+    }
     final size = 0.24 + rnd.nextFloat() * 0.13;
     final high = (low ? 5 + rnd.nextFloat() * 4 : 9 + rnd.nextFloat() * 16 + heat * rnd.nextFloat() * 20) * unit;
     final house = grid.box(c, size, high);
     fillBox(house);
     // Windows, in rows; a few houses have none.
     final rows = (high / (6.5 * unit)).toInt();
-    if (rnd.nextFloat() > 0.15 && rim > 0.12) {
+    if (rnd.nextFloat() > 0.15) {
       path.reset();
       for (var r = 0; r < rows; r++) {
         for (var k = 0; k <= 2; k++) {
           for (final wall in [house.left, house.right]) {
             if (rnd.nextFloat() < 0.25) continue;
             final v = (r + 0.32) / rows;
-            add(path, pane(wall, 0.14 + k * 0.27, 0.32 + k * 0.27, v, v + 0.4 / rows));
+            add(pane(wall, 0.14 + k * 0.27, 0.32 + k * 0.27, v, v + 0.4 / rows));
           }
         }
       }
-      g.drawPath(path, paint..color = _mix(cool.glass, warm.glass, heat, alpha));
+      g.drawPath(path, paint..color = _mix(cool.glass, warm.glass, heat, 255));
     }
     // Something on the roof: a box for the lift, or a smaller floor.
     if (high > 12 * unit && rnd.nextFloat() > 0.45) fillBox(grid.box(c, size * 0.42, 4 * unit, high));
+    return LotArt(groundArt, rec.endRecording(), c);
   }
-  return rec.endRecording().toImage(w, h);
 }

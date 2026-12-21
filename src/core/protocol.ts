@@ -9,7 +9,14 @@ export interface WireFile {
 }
 
 export type Msg =
-  | { t: 'hello'; v: number; name: string; platform: string; paired: boolean; app: string; site?: string }
+  /**
+   * `id`: the device's lasting id (src/core/identity.ts). `knows`: the sender holds a key from the receiver to check
+   * it with. `proof`: made with the key the sender gave the receiver, so the receiver can tell it is the same device
+   * even under a new code.
+   */
+  | { t: 'hello'; v: number; name: string; platform: string; paired: boolean; app: string; site?: string; id?: string; knows?: boolean; proof?: string }
+  /** "Keep this key: I will prove who I am with it." Sent once to a saved device that does not hold one yet. */
+  | { t: 'key'; k: string }
   | { t: 'offer'; id: string; files: WireFile[]; total: number }
   | { t: 'text'; id: string; text: string }
   /** Receiver is ready; start (or resume) at file `index`, byte `offset`. */

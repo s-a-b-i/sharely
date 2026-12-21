@@ -122,12 +122,16 @@ class _Ask extends StatelessWidget {
       return Semantics(
         label: title,
         explicitChildNodes: true,
-        child: Padding(
+        // Small round watches are under 200 points: the text takes two lines there, and if it still does not fit the
+        // question scrolls with the bezel instead of running off the screen.
+        child: SingleChildScrollView(
           padding: EdgeInsets.all(side * 0.12),
-          child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+          child: ConstrainedBox(
+           constraints: BoxConstraints(minHeight: side * 0.76),
+           child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
             Icon24(icon, size: 26, color: c.text),
             const SizedBox(height: 6),
-            Text(title, textAlign: TextAlign.center, maxLines: 3, overflow: TextOverflow.ellipsis, style: Txt.item.copyWith(fontSize: 14, height: 18 / 14, color: c.text)),
+            Text(title, textAlign: TextAlign.center, maxLines: side < 210 ? 2 : 3, overflow: TextOverflow.ellipsis, style: Txt.item.copyWith(fontSize: 14, height: 18 / 14, color: c.text)),
             if (text != null && text!.isNotEmpty) Text(text!, textAlign: TextAlign.center, maxLines: 1, overflow: TextOverflow.ellipsis, style: Txt.small.copyWith(fontSize: 12, color: c.muted)),
             const SizedBox(height: 10),
             Row(mainAxisAlignment: MainAxisAlignment.center, children: [
@@ -135,7 +139,8 @@ class _Ask extends StatelessWidget {
               const SizedBox(width: 14),
               _Yes(onTap: onYes),
             ]),
-          ]),
+           ]),
+          ),
         ),
       );
     });

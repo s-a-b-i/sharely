@@ -12,14 +12,21 @@ import { webHost } from './host';
 import { navigate, takePendingFiles } from './nav';
 import { SaveTray } from './SaveTray';
 import { takeShared } from './shared';
+import { findTwin, type Twin } from './twin';
+import { LOCAL_SETTINGS, type ExtToWeb, type Mode as TwinMode, type Reply } from '../core/twin';
 
 const toasts = new Set<(t: string) => void>();
-const engine: Engine = new Engine(
-  webHost(
-    (t) => toasts.forEach((fn) => fn(t)),
-    () => engine.getState().settings.sounds,
-  ),
+const host = webHost(
+  (t) => toasts.forEach((fn) => fn(t)),
+  () => engine.getState().settings.sounds,
 );
+// Each save is also passed on to the extension of this browser, if it shares this device (syncSoon).
+const saveHere = host.save;
+host.save = async (key, value) => {
+  await saveHere(key, value);
+  syncSoon();
+};
+const engine: Engine = new Engine(host);
 // Browsers allow sound only after an interaction with the page.
 document.addEventListener('pointerdown', unlockSound, { once: true, capture: true });
 document.addEventListener('keydown', unlockSound, { once: true, capture: true });
@@ -112,7 +119,8 @@ if (new URLSearchParams(location.search).has('e2e')) (window as unknown as { __h
 // ---------- one active tab per browser ----------
 // Every tab of this site shares the device code (it is kept in localStorage), and the connection server accepts
 // a code only once. So one tab holds a Web Lock and runs DropKiwi; any other tab offers to take over.
-type Mode = 'starting' | 'ready' | 'elsewhere' | 'moved';
+// 'extension': the DropKiwi extension of this browser runs it (the website and the extension are one device).
+type Mode = 'starting' | 'ready' | 'elsewhere' | 'moved' | 'extension';
 let mode: Mode = 'starting';
 const modeListeners = new Set<(m: Mode) => void>();
 const setMode = (m: Mode) => {
@@ -152,11 +160,113 @@ async function boot() {
     for (const t of raw ? (JSON.parse(raw) as Transfer[]) : []) for (const f of t.files) if (f.saved?.key) keep.add(f.saved.key);
     await pruneStored(keep).catch(() => undefined);
   }
-  await engine.start();
-  setMode('ready');
+  await engine.start(false);
+  const id = engine.snapshot().id;
+  const found = await findTwin({ t: 'hello', id, running: false });
+  if (found) await meetExtension(found.twin, found.reply);
+  else run();
   if ('Notification' in window && Notification.permission === 'default') {
     document.addEventListener('click', () => void Notification.requestPermission().catch(() => undefined), { once: true });
   }
+}
+
+// ---------- one device with the extension of this browser (src/core/twin.ts) ----------
+
+let twin: Twin | null = null;
+/** Opened from a share, an invite link or "Use DropKiwi in this tab": run here rather than in the extension. */
+let wantsHere = false;
+/** While the extension runs it: transfers running there, and whether this tab waits for them to finish. */
+export const extWait = { busy: 0, waiting: false };
+let syncTimer: ReturnType<typeof setTimeout> | null = null;
+
+function run() {
+  engine.resume();
+  setMode('ready');
+}
+
+async function meetExtension(t: Twin, hello: Reply) {
+  twin = t;
+  t.onMessage(onExtension);
+  t.onClose(() => {
+    if (twin !== t) return;
+    twin = null;
+    // The service worker restarted (it does after a while), or the extension went away.
+    void findTwin({ t: 'hello', id: engine.snapshot().id, running: mode === 'ready' }).then((f) => {
+      if (f) {
+        twin = f.twin;
+        f.twin.onMessage(onExtension);
+        f.twin.onClose(() => void (twin === f.twin && (twin = null)));
+      } else if (mode === 'extension') run();
+    });
+  });
+  // The first time the two meet, they become one device.
+  if (!hello.same) {
+    const j = await t.request({ t: 'join', snap: engine.snapshot() });
+    if (j?.snap) await engine.adopt(j.snap, [...LOCAL_SETTINGS]);
+  }
+  if (!hello.running) await takeFromExtension('now');
+  else if (wantsHere) await takeFromExtension('check');
+  else setMode('extension');
+}
+
+/** Run here instead of in the extension. */
+export async function takeFromExtension(m: TwinMode) {
+  const t = twin;
+  if (!t) return run();
+  const r = await t.request({ t: 'take', mode: m });
+  if (!r) return run();
+  if (r.snap) {
+    await engine.adopt(r.snap, [...LOCAL_SETTINGS]);
+    extWait.busy = 0;
+    extWait.waiting = false;
+    return run();
+  }
+  extWait.busy = r.busy ?? 0;
+  extWait.waiting = !!r.waiting;
+  setMode('extension');
+}
+
+async function onExtension(msg: ExtToWeb, reply: (r: Reply) => void) {
+  if (msg.t === 'status') return reply({ running: mode === 'ready' });
+  if (msg.t === 'handover') {
+    if (mode !== 'extension') return;
+    await engine.adopt(msg.snap, [...LOCAL_SETTINGS]);
+    extWait.busy = 0;
+    extWait.waiting = false;
+    return run();
+  }
+  // ask: the extension wants to run it.
+  if (mode !== 'ready') return reply({});
+  const busy = engine.busy();
+  if (busy && msg.mode === 'check') return reply({ busy });
+  if (busy && msg.mode === 'idle') {
+    reply({ busy, waiting: true });
+    await engine.whenIdle();
+    if (mode !== 'ready') return;
+    const snap = letGo();
+    twin?.post({ t: 'release', snap });
+    return;
+  }
+  reply({ snap: letGo() });
+}
+
+/** Stops here so the extension can run it; returns what it needs. */
+function letGo() {
+  const snap = engine.snapshot();
+  engine.stop();
+  if (syncTimer) clearTimeout(syncTimer);
+  syncTimer = null;
+  setMode('extension');
+  return snap;
+}
+
+/** While it runs here, the extension keeps a fresh copy, so it can carry on if this tab closes or crashes. */
+export function syncSoon() {
+  if (!twin || mode !== 'ready' || syncTimer) return;
+  syncTimer = setTimeout(() => {
+    syncTimer = null;
+    if (mode === 'ready') twin?.post({ t: 'sync', snap: engine.snapshot() });
+  }, 5000);
 }
 
 /** Ask the tab that runs DropKiwi to let go, then run it here. */
@@ -173,7 +283,11 @@ async function takeOver() {
 }
 
 tabs?.addEventListener('message', (e) => {
-  if (e.data !== 'takeover' || mode !== 'ready') return;
+  if (e.data !== 'takeover' || (mode !== 'ready' && mode !== 'extension')) return;
+  // The new tab talks to the extension from now on; it gets the latest from it.
+  if (mode === 'ready') twin?.post({ t: 'sync', snap: engine.snapshot() });
+  twin?.close();
+  twin = null;
   engine.stop();
   releaseLock?.();
   releaseLock = null;
@@ -182,13 +296,56 @@ tabs?.addEventListener('message', (e) => {
 
 // Disconnect cleanly when the page goes away, so the code is free at once (a reload reconnects immediately).
 window.addEventListener('pagehide', () => {
-  if (mode === 'ready') engine.stop();
+  if (mode !== 'ready') return;
+  // The extension carries on with what this tab had.
+  twin?.post({ t: 'release', snap: engine.snapshot() });
+  engine.stop();
 });
 
 // Back through the browser's history: the page was kept, but has said goodbye.
 window.addEventListener('pageshow', (e) => {
   if (e.persisted && mode === 'ready') engine.resume();
 });
+
+function ExtensionNotice() {
+  const [, redraw] = useState(0);
+  const [asking, setAsking] = useState(false);
+  const use = async (m: TwinMode) => {
+    setAsking(true);
+    await takeFromExtension(m);
+    setAsking(false);
+    redraw((n) => n + 1);
+  };
+  const { busy, waiting } = extWait;
+  return (
+    <main className="grid min-h-screen place-items-center bg-alt px-5 dark:bg-page">
+      <div className="panel w-full max-w-md p-7 text-center">
+        <h1 className="text-2xl font-extrabold tracking-[-0.03em] text-fg">DropKiwi is running in the extension</h1>
+        <p className="mt-3 text-[15px] leading-relaxed text-muted">
+          {waiting
+            ? `It moves here as soon as ${busy === 1 ? 'the transfer running there finishes' : 'the transfers running there finish'}.`
+            : busy
+              ? `${busy === 1 ? 'A transfer is' : `${busy} transfers are`} running in the extension. Moving now stops ${busy === 1 ? 'it' : 'them'}.`
+              : 'The website and the extension of this browser are one device, with one code. It runs in one of them at a time.'}
+        </p>
+        {waiting ? null : busy ? (
+          <div className="mt-6 flex flex-wrap justify-center gap-3">
+            <button type="button" disabled={asking} onClick={() => void use('idle')} className="btn btn-primary btn-lg">
+              Move when it finishes
+            </button>
+            <button type="button" disabled={asking} onClick={() => void use('now')} className="btn btn-lg">
+              Move now
+            </button>
+          </div>
+        ) : (
+          <button type="button" disabled={asking} onClick={() => void use('check')} className="btn btn-primary btn-lg mt-6">
+            Use it here
+          </button>
+        )}
+      </div>
+    </main>
+  );
+}
 
 function TabNotice({ moved }: { moved: boolean }) {
   return (
@@ -221,6 +378,7 @@ function Root() {
     void takeShared().then(setShared).catch(() => undefined);
   }, []);
   if (m === 'elsewhere' || m === 'moved') return <TabNotice moved={m === 'moved'} />;
+  if (m === 'extension') return <ExtensionNotice />;
   return <AppPage invite={invite} shared={shared} initialFiles={initialFiles} home={() => navigate('/')} />;
 }
 
@@ -241,6 +399,7 @@ function startOnce() {
   void (async () => {
     // Opened from a share or an invite link, or after "Use DropKiwi in this tab": take over straight away.
     const takeoverNow = sessionStorage.getItem(TAKEOVER) === '1' || !!invite || new URLSearchParams(location.search).has('shared');
+    wantsHere = takeoverNow;
     sessionStorage.removeItem(TAKEOVER);
     if (await lead(false)) await boot();
     else if (takeoverNow) await takeOver();

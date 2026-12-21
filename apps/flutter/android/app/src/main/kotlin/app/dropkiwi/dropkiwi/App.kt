@@ -1,5 +1,6 @@
 package app.dropkiwi.dropkiwi
 
+import android.Manifest
 import android.app.Application
 import android.app.DownloadManager
 import android.app.Notification
@@ -24,11 +25,14 @@ import android.os.Environment
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.os.StatFs
+import android.os.storage.StorageManager
 import android.os.ParcelFileDescriptor
 import android.os.PowerManager
 import android.provider.OpenableColumns
 import android.util.Size
 import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import io.flutter.FlutterInjector
@@ -56,6 +60,9 @@ class App : Application() {
     /** Open content URIs, read in blocks while they are sent. */
     private val open = HashMap<String, Pair<ParcelFileDescriptor, FileInputStream>>()
 
+    /** The local link's native half: sealing, multicast lock, hotspots. */
+    lateinit var local: Local
+
     /** What another app shared, until the Dart side takes it. */
     var shared: Map<String, Any?>? = null
 
@@ -64,10 +71,15 @@ class App : Application() {
         Notes.channels(this)
         engine = FlutterEngine(this)
         channel = MethodChannel(engine.dartExecutor.binaryMessenger, "dropkiwi/native")
+        local = Local(this, engine.dartExecutor.binaryMessenger)
         channel.setMethodCallHandler { call, result ->
             when (call.method) {
                 "kind" -> result.success(kind())
-                "model" -> result.success(listOf(Build.MANUFACTURER.replaceFirstChar { it.uppercase() }, Build.MODEL).distinct().joinToString(" "))
+                "model" -> result.success(model())
+                "volumes" -> worker.execute { val v = runCatching { volumes() }.getOrDefault(emptyList()); main.post { result.success(v) } }
+                "allFiles" -> result.success(allFiles())
+                "notificationsOn" -> result.success(NotificationManagerCompat.from(this).areNotificationsEnabled())
+                "canOpen" -> result.success(canOpen(call.argument<String>("mime") ?: "*/*"))
                 "downloadsDir" -> result.success(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)?.absolutePath)
                 "scanFile" -> {
                     call.argument<String>("path")?.let { MediaScannerConnection.scanFile(this, arrayOf(it), null, null) }
@@ -125,6 +137,53 @@ class App : Application() {
     }
 
     private fun launch(i: Intent): Boolean = runCatching { startActivity(i) }.isSuccess
+
+    /** "Haier MatrixTV CE", not "Haier Haier MatrixTV CE": the maker is added only when the model leaves it out. */
+    private fun model(): String {
+        val maker = Build.MANUFACTURER.replaceFirstChar { it.uppercase() }
+        val model = Build.MODEL.trim()
+        return if (model.startsWith(maker, ignoreCase = true)) model else "$maker $model"
+    }
+
+    /**
+     * The storage this device has: its own, and any memory card or USB drive that is in. [path] is the folder DropKiwi
+     * can write to there: the whole card with "All files access" on Android 11 and later; on older Android a card only
+     * lets an app write to its own folder on it.
+     */
+    private fun volumes(): List<Map<String, Any?>> {
+        val sm = getSystemService(StorageManager::class.java) ?: return emptyList()
+        val own = getExternalFilesDirs(null).filterNotNull()
+        return sm.storageVolumes.filter { it.state == Environment.MEDIA_MOUNTED }.mapNotNull { v ->
+            val root = if (Build.VERSION.SDK_INT >= 30) v.directory else runCatching {
+                File(v.javaClass.getMethod("getPath").invoke(v) as String)
+            }.getOrNull()
+            root ?: return@mapNotNull null
+            val path = if (v.isRemovable && Build.VERSION.SDK_INT < 30) own.firstOrNull { it.absolutePath.startsWith(root.absolutePath) } ?: return@mapNotNull null else root
+            val st = runCatching { StatFs(path.absolutePath) }.getOrNull()
+            mapOf(
+                "path" to path.absolutePath,
+                "label" to (v.getDescription(this) ?: if (v.isRemovable) "Memory card" else "This device"),
+                "removable" to v.isRemovable,
+                "primary" to v.isPrimary,
+                "free" to (st?.availableBytes ?: 0L),
+                "total" to (st?.totalBytes ?: 0L),
+            )
+        }
+    }
+
+    /** Whether DropKiwi may read and write files anywhere in storage. */
+    fun allFiles(): Boolean = if (Build.VERSION.SDK_INT >= 30) Environment.isExternalStorageManager()
+    else checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED
+
+    /**
+     * Whether an app here really opens this kind of file. Android TV answers many of them with placeholder screens
+     * that only say it is not supported; those do not count.
+     */
+    private fun canOpen(mime: String): Boolean {
+        val i = Intent(Intent.ACTION_VIEW).setDataAndType(Uri.parse("content://app.dropkiwi.dropkiwi/x"), mime)
+        val r = packageManager.resolveActivity(i, 0) ?: return false
+        return r.activityInfo?.packageName?.contains("frameworkpackagestubs") != true
+    }
 
     private fun kind(): String {
         val ui = getSystemService(UiModeManager::class.java).currentModeType
@@ -220,8 +279,11 @@ class HopService : Service() {
         super.onCreate()
         current = this
         cpu = getSystemService(PowerManager::class.java)?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "dropkiwi:transfer")?.apply { setReferenceCounted(false) }
-        @Suppress("DEPRECATION") // the replacement only works while the screen is on
-        wifi = getSystemService(WifiManager::class.java)?.createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "dropkiwi:transfer")?.apply { setReferenceCounted(false) }
+        // Android 14 made the high-performance lock do nothing; its low-latency one keeps Wi-Fi out of power saving while
+        // DropKiwi is on screen, which is when a TV or phone sits idle with a device connected.
+        @Suppress("DEPRECATION")
+        val mode = if (Build.VERSION.SDK_INT >= 34) WifiManager.WIFI_MODE_FULL_LOW_LATENCY else WifiManager.WIFI_MODE_FULL_HIGH_PERF
+        wifi = getSystemService(WifiManager::class.java)?.createWifiLock(mode, "dropkiwi:connected")?.apply { setReferenceCounted(false) }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -232,13 +294,16 @@ class HopService : Service() {
         return START_STICKY
     }
 
-    /** Follows the summary the app sends: holds the CPU and Wi-Fi while files move. */
+    /**
+     * Follows the summary the app sends. Wi-Fi stays fully awake as long as DropKiwi is connected: in power-save mode
+     * an idle phone or TV holds back packets for seconds at a time, and connections to other devices broke and came
+     * back again and again. The CPU is only held while files move.
+     */
     fun update() {
         val s = Notes.summary
-        if (s.moving) {
-            cpu?.acquire(6 * 60 * 60 * 1000L)
-            wifi?.acquire()
-        } else letGo()
+        if (wifi?.isHeld == false) wifi?.acquire()
+        if (s.moving) cpu?.acquire(6 * 60 * 60 * 1000L)
+        else if (cpu?.isHeld == true) cpu?.release()
         if (s == shown || waiting) return
         // Android drops notifications that change faster than this.
         waiting = true

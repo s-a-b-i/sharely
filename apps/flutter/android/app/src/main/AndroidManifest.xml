@@ -5,6 +5,10 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.CHANGE_NETWORK_STATE" />
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <!-- The local link: discovery beacons on Wi-Fi, a hotspot only DropKiwi uses, and joining one from a QR code. -->
+    <uses-permission android:name="android.permission.CHANGE_WIFI_STATE" />
+    <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
+    <uses-permission android:name="android.permission.NEARBY_WIFI_DEVICES" android:usesPermissionFlags="neverForLocation" tools:targetApi="s" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.VIBRATE" />
     <!-- Only for the distances on the map, and only once somebody turns them on. -->
@@ -23,8 +27,13 @@
     <uses-permission android:name="android.permission.BLUETOOTH" tools:node="remove" />
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" tools:node="remove" />
     <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" tools:node="remove" />
-    <!-- Files are picked with the system picker, which needs no storage permission. -->
-    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" tools:node="remove" />
+    <!--
+      Phones pick files with the system picker, which needs no storage permission, and save to Download/DropKiwi,
+      which needs none either. "All files access" is asked only when someone chooses to save somewhere else (a memory
+      card, a USB drive) or uses DropKiwi's own file browser, which TVs need because they have no system picker.
+    -->
+    <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" tools:ignore="ScopedStorage" />
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="29" tools:replace="android:maxSdkVersion" />
     <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" tools:node="remove" />
     <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" tools:node="remove" />
     <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" tools:node="remove" />
@@ -66,12 +75,14 @@
                 <!-- Android TV and Google TV home screen. -->
                 <category android:name="android.intent.category.LEANBACK_LAUNCHER"/>
             </intent-filter>
-            <!-- An invite link (https://share-ly.netlify.app/#c=CODE) opens the app when it is installed. Needs
+            <!-- An invite link (https://dropkiwi.vercel.app/#c=CODE, or the old share-ly.netlify.app one) opens the app when it is installed. Needs
                  /.well-known/assetlinks.json on the site with this app's signing fingerprint. -->
             <intent-filter android:autoVerify="true">
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="dropkiwi.vercel.app" android:path="/" />
+                <data android:scheme="https" android:host="dropkiwi.vercel.app" android:path="/app" />
                 <data android:scheme="https" android:host="share-ly.netlify.app" android:path="/" />
                 <data android:scheme="https" android:host="share-ly.netlify.app" android:path="/app" />
             </intent-filter>

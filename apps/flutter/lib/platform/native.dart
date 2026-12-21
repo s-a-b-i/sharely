@@ -11,6 +11,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 import '../core/models.dart';
+import '../core/ports.dart';
 
 enum DeviceKind { phone, tv, watch }
 
@@ -47,6 +48,7 @@ class Shared {
 class Native {
   static const _app = MethodChannel('dropkiwi/native');
   static const _screen = MethodChannel('dropkiwi/screen');
+  static const _local = MethodChannel('dropkiwi/local');
   static bool get android => !kIsWeb && Platform.isAndroid;
   static bool get ios => !kIsWeb && Platform.isIOS;
 
@@ -55,6 +57,9 @@ class Native {
 
   /// Another app shared something: call [takeShared].
   static final sharing = StreamController<void>.broadcast();
+
+  /// The hotspot this phone joined went away (the other phone stopped it, or walked off).
+  static final hotspotLost = StreamController<void>.broadcast();
 
   static bool _listening = false;
   static void listen() {
@@ -67,6 +72,8 @@ class Native {
           if (a is Map) actions.add(('${a['name']}', '${a['id'] ?? ''}'));
         case 'shared':
           sharing.add(null);
+        case 'hotspotLost':
+          hotspotLost.add(null);
       }
       return null;
     });
@@ -125,7 +132,7 @@ class Native {
     if (what == 'folder') {
       final dir = await FilePicker.pickDirectory();
       if (dir == null || kIsWeb || dir.scheme != 'file') return const [];
-      return _folder(dir.toFilePath());
+      return folderItems(dir.toFilePath());
     }
     final type = switch (what) { 'image' => FileType.image, 'video' => FileType.video, 'audio' => FileType.audio, _ => FileType.any };
     final picked = await FilePicker.pickFiles(type: type);
@@ -134,7 +141,8 @@ class Native {
     ];
   }
 
-  static Future<List<OutItem>> _folder(String path) async {
+  /// Every file in a folder and its subfolders, keeping the folder's own name in their paths.
+  static Future<List<OutItem>> folderItems(String path) async {
     final root = Directory(path);
     final parent = root.parent.path;
     final out = <OutItem>[];
@@ -193,9 +201,118 @@ class Native {
 
   static Future<void> clearNotes() => _call<void>(_app, 'clearNotes');
 
+  /// This device's storage and any memory card or USB drive in it. Empty off Android.
+  static Future<List<Volume>> volumes() async {
+    if (!android) return const [];
+    try {
+      final list = await _call<List<Object?>>(_app, 'volumes') ?? const [];
+      return [for (final m in list.whereType<Map<dynamic, dynamic>>()) Volume.of(m)];
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  /// Whether DropKiwi may read and write anywhere in storage ("All files access").
+  static Future<bool> allFiles() async {
+    if (!android) return false;
+    try {
+      return await _call<bool>(_app, 'allFiles') ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Opens the system page that turns on "All files access" for DropKiwi. True once it is on, when the user is back.
+  static Future<bool> askAllFiles() async {
+    if (!android) return false;
+    try {
+      return await _call<bool>(_screen, 'askAllFiles') ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Whether notifications may show (always true before Android 13 unless turned off in settings).
+  static Future<bool> notificationsOn() async {
+    if (!android) return true;
+    try {
+      return await _call<bool>(_app, 'notificationsOn') ?? true;
+    } catch (_) {
+      return true;
+    }
+  }
+
+  /// Asks to show notifications. True when they may.
+  static Future<bool> askNotifications() async {
+    if (!android) return true;
+    try {
+      return await _call<bool>(_screen, 'askNotifications') ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Whether a real app here opens files of this type (TVs answer many with a "not supported" placeholder).
+  static Future<bool> canOpen(String mime) async {
+    if (!android) return true;
+    try {
+      return await _call<bool>(_app, 'canOpen', {'mime': mime}) ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
   /// Opens the system's Downloads. False when nothing can.
+  // ---------- local link ----------
+
+  /// Lets discovery beacons in (many phones drop broadcasts to save power otherwise).
+  static Future<void> multicast(bool on) => _call<bool>(_local, 'multicast', {'on': on});
+
+  /// Asks for what making a hotspot needs (Nearby devices, or Location before Android 13).
+  static Future<bool> askNearby() async {
+    try {
+      return await _screen.invokeMethod<bool>('askNearby') ?? false;
+    } on MissingPluginException {
+      return false;
+    }
+  }
+
+  /// Starts a hotspot only DropKiwi uses. Throws a [PlatformException] whose message says what is wrong.
+  static Future<Hotspot> startHotspot() async {
+    final m = await _local.invokeMapMethod<String, Object?>('hotspotStart');
+    final ssid = m?['ssid'], pass = m?['pass'];
+    if (ssid is! String || ssid.isEmpty || pass is! String) throw PlatformException(code: 'failed', message: 'This device could not start a hotspot');
+    return Hotspot(ssid, pass, (m?['sec'] as num?)?.toInt() ?? 1);
+  }
+
+  static Future<void> stopHotspot() => _call<bool>(_local, 'hotspotStop');
+
+  /// Joins another phone's hotspot (Android asks the user once). Throws a [PlatformException] that says what is wrong.
+  static Future<void> joinHotspot(Hotspot h) => _local.invokeMethod<bool>('join', {'ssid': h.ssid, 'pass': h.pass, 'sec': h.security});
+
+  static Future<void> leaveHotspot() => _call<bool>(_local, 'leave');
+
   static Future<bool> openDownloads() async => await _call<bool>(_app, 'openDownloads') ?? false;
 }
+
+/// A place received files can go: this device's own storage, a memory card or a USB drive.
+class Volume {
+  const Volume({required this.path, required this.label, required this.removable, required this.primary, required this.free, required this.total});
+  factory Volume.of(Map<dynamic, dynamic> m) => Volume(
+        path: '${m['path']}',
+        label: '${m['label'] ?? 'Storage'}',
+        removable: m['removable'] == true,
+        primary: m['primary'] == true,
+        free: (m['free'] as num?)?.toInt() ?? 0,
+        total: (m['total'] as num?)?.toInt() ?? 0,
+      );
+  final String path, label;
+  final bool removable, primary;
+  final int free, total;
+}
+
+/// Something the file store wants the person to know, such as a memory card that was not there.
+final storageNotice = ValueNotifier<String?>(null);
 
 class ScanProblem implements Exception {
   const ScanProblem(this.message);
@@ -250,4 +367,28 @@ class PathItem implements OutItem {
       await raf.close();
     }
   }
+}
+
+/// A hotspot only DropKiwi uses. [security]: Android's SoftApConfiguration security type (1 WPA2, 2 WPA3 with WPA2, 3 WPA3).
+class Hotspot {
+  const Hotspot(this.ssid, this.pass, [this.security = 1]);
+  final String ssid;
+  final String pass;
+  final int security;
+}
+
+/// AES-256-GCM on Android's own crypto (lib/net/lan.dart), on a background queue.
+class NativeSealer implements Sealer {
+  static const _seal = MethodChannel('dropkiwi/seal');
+
+  Future<Uint8List> _run(String method, Uint8List key, int counter, int type, Uint8List data) async {
+    final out = await _seal.invokeMethod<Uint8List>(method, {'k': key, 'n': counter, 't': type, 'd': data});
+    if (out == null) throw StateError('No answer from the sealer');
+    return out;
+  }
+
+  @override
+  Future<Uint8List> seal(Uint8List key, int counter, int type, Uint8List data) => _run('seal', key, counter, type, data);
+  @override
+  Future<Uint8List> open(Uint8List key, int counter, int type, Uint8List data) => _run('open', key, counter, type, data);
 }

@@ -22,15 +22,25 @@ import 'ui/watch.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final store = await PrefsStore.open();
-  final files = await io.openFileStore();
+  late final Engine engine;
+  final files = await io.openFileStore(() => engine.settings.saveTo);
 
   // Web test build only: point at a local signalling server and auto-accept, from the page address.
   final test = io.testParams();
   final kind = switch (test['kind']) { 'tv' => DeviceKind.tv, 'watch' => DeviceKind.watch, _ => await Native.kind() };
-  late final Engine engine;
   final net = PeerJsNetwork(() => engine.settings);
+  // Devices on the same Wi-Fi or hotspot talk straight to each other (fast, and without internet). Not in the web
+  // test build, which runs against a local signalling server only.
+  final network = test['signal'] != null
+      ? net
+      : io.withLocal(
+          net,
+          store,
+          () => (name: engine.deviceName, platform: engine.platform, id: engine.id, hidden: !engine.settings.discoverable),
+          (code) => engine.linkKeys(code),
+        );
   engine = Engine(
-    network: net,
+    network: network,
     store: store,
     files: files,
     platform: _platformName(kind),

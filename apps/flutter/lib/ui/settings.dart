@@ -11,9 +11,13 @@ import '../core/codes.dart';
 import '../core/engine.dart';
 import '../core/models.dart';
 import '../platform/where.dart';
+import '../platform/native.dart';
+import 'browse.dart';
 import 'design.dart';
 import 'home.dart';
 import 'icons.dart';
+import 'offline.dart';
+import 'sheets.dart';
 import 'thread.dart';
 
 /// The app's version, shown at the bottom.
@@ -54,14 +58,14 @@ class SettingsScreen extends StatelessWidget {
                     dimension: 58,
                     child: CustomPaint(
                       painter: _PuckPainter(),
-                      child: const Center(child: Icon24(Ico.Smartphone, size: 26, color: Colors.white)),
+                      child: Center(child: Icon24(deviceIcon(engine.platform), size: 26, color: Colors.white)),
                     ),
                   ),
                   const SizedBox(width: 16),
                   Expanded(
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                       Text(engine.me.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: Txt.heading.copyWith(color: c.text)),
-                      Text(formatCode(engine.me.code), style: Txt.code.copyWith(fontSize: 16, color: c.muted)),
+                      CodeRow(engine: engine, size: 16, color: c.muted, center: false),
                     ]),
                   ),
                   Padding(padding: const EdgeInsets.only(right: 6), child: Icon24(Ico.Edit, size: 20, color: c.muted)),
@@ -71,7 +75,7 @@ class SettingsScreen extends StatelessWidget {
               _Group(children: [
                 Toggle('Accept from saved devices', 'Unknown devices always have to ask', s.autoAccept, icon: Ico.Shield,
                     change: (v) => engine.updateSettings((s) => s.autoAccept = v)),
-                Toggle('Receive in the background', 'Stays connected while the app is closed', s.background, icon: Ico.Down,
+                Toggle('Receive in the background', 'Stays connected for 10 minutes after you leave the app, longer while files move', s.background, icon: Ico.Down,
                     change: (v) => engine.updateSettings((s) => s.background = v)),
                 Toggle('Distances on the map', 'Uses your location. Only connected devices see it, never a server', s.location, icon: Ico.Place, change: (v) async {
                   if (v) {
@@ -86,10 +90,12 @@ class SettingsScreen extends StatelessWidget {
               ]),
               const SizedBox(height: 16),
               _Group(children: [
+                if (Native.android) _Choice('Share without Wi-Fi', 'Make a hotspot that phones scan to join', Ico.Wifi, () => openHotspotSheet(context)),
+                if (Native.android) _Choice('Save received files to', s.saveLabel, Ico.Down, () => chooseSaveFolder(context, engine)),
                 _Choice('DropKiwi website', s.site.replaceFirst('https://', '').trim().isEmpty ? 'Not set' : s.site.replaceFirst('https://', ''), Ico.Globe,
                     () => openSheet<void>(context, (_) => _SiteSheet(engine: engine))),
                 _Choice('Connection server', s.signalHost.trim().isEmpty ? 'The public one' : s.signalHost, Ico.Server, () => openSheet<void>(context, (_) => _ServerSheet(engine: engine))),
-                _Choice('New code for this phone', 'Saved devices then have to add it again', Ico.Qr, () => openSheet<void>(context, (_) => _CodeSheet(engine: engine))),
+                _Choice('New code for this phone', 'Saved devices follow it by themselves', Ico.Qr, () => openSheet<void>(context, (_) => _CodeSheet(engine: engine))),
               ]),
               const SizedBox(height: 16),
               Padding(
@@ -332,7 +338,8 @@ class _CodeSheet extends StatelessWidget {
       Text('Make a new code?', style: Txt.heading.copyWith(color: c.text)),
       Padding(
         padding: const EdgeInsets.only(top: 6, bottom: 20),
-        child: Text('Devices that saved this phone have to add it again with the new code.', style: Txt.body.copyWith(color: c.muted)),
+        child: Text('Devices that saved this phone switch to the new code by themselves the next time it reaches them. Others have to add it again.',
+            style: Txt.body.copyWith(color: c.muted)),
       ),
       Row(children: [
         Expanded(child: Pill('Keep it', look: Look.soft, expand: true, onTap: () => Navigator.pop(context))),

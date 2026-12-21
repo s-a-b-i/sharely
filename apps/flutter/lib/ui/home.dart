@@ -16,10 +16,12 @@ import 'city.dart';
 import 'design.dart';
 import 'files.dart';
 import 'icons.dart';
+import 'offline.dart';
 import 'news.dart';
 import 'settings.dart';
 import 'sheets.dart';
 import 'tv.dart';
+import 'welcome.dart';
 
 enum Screen { home, files, settings }
 
@@ -42,6 +44,7 @@ class _MainState extends State<Main> {
   /// Null: nobody has chosen yet, so a device that is alone is chosen.
   List<String>? _picks;
   StreamSubscription<void>? _changes;
+  StreamSubscription<EngineEvent>? _news;
   String? _declined;
   Hop? _hop;
 
@@ -53,16 +56,31 @@ class _MainState extends State<Main> {
     if (_hop != null) return;
     final hop = _hop = HopScope.of(context);
     _changes = engine.changes.listen((_) => _watchDecline());
+    _news = engine.events.listen((e) {
+      final text = identityNews(e);
+      if (text != null && mounted) toast(context, text, long: true);
+    });
     hop.shared.addListener(_onShared);
     hop.linkProblem.addListener(_onLinkProblem);
-    WidgetsBinding.instance.addPostFrameCallback((_) => _onLinkProblem());
+    storageNotice.addListener(_onStorage);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _onLinkProblem();
+      if (mounted) welcomeOnce(context, hop);
+    });
+  }
+
+  void _onStorage() {
+    final text = storageNotice.value;
+    if (text != null && mounted) toast(context, text, long: true);
   }
 
   @override
   void dispose() {
     _changes?.cancel();
+    _news?.cancel();
     _hop?.shared.removeListener(_onShared);
     _hop?.linkProblem.removeListener(_onLinkProblem);
+    storageNotice.removeListener(_onStorage);
     super.dispose();
   }
 
@@ -124,7 +142,9 @@ class _MainState extends State<Main> {
       if (sent && mounted) setState(() => _picks = null);
       return;
     }
-    hop.sendShared(codes);
+    final to = await followMoved(context, engine, codes);
+    if (!mounted) return;
+    hop.sendShared(to);
     setState(() => _picks = null);
   }
 
@@ -170,7 +190,7 @@ class _MainState extends State<Main> {
                     alignment: Alignment.bottomCenter,
                     child: _BottomBar(
                     screen: _screen,
-                    busy: engine.moving && _screen != Screen.files,
+                    moving: movingOf(engine),
                     go: _go,
                     onSend: _send,
                       onScan: () => scanAndJoin(context),
@@ -282,9 +302,11 @@ class _Home extends StatelessWidget {
           nearby: false,
           moving: engine.transfers.values.where((t) => t.peer == d.code && t.status == Status.active).firstOrNull,
           way: d.place == null ? null : me.place?.to(d.place!),
+          place: d.place,
+          // Same building: within 150 m, or on the same Wi-Fi or hotspot (known even with no internet or location).
+          here: (d.place != null && me.place != null && me.place!.to(d.place!).here) || engine.isLocal(d.code),
         ),
-      for (final n in engine.nearby)
-        if (engine.devices[n.code]?.paired != true) Star(code: n.code, name: n.name, platform: n.platform, linked: false, nearby: true),
+      for (final n in engine.nearbyNew) Star(code: n.code, name: n.name, platform: n.platform, linked: false, nearby: true, here: n.local),
     ];
     final linked = all.where((s) => s.linked).length;
     final more = all.length - maxStars;
@@ -292,9 +314,7 @@ class _Home extends StatelessWidget {
     final asked = paired.where((d) => d.asked).firstOrNull;
     final total = running.fold<int>(0, (a, t) => a + t.total);
 
-    final heading = active != null
-        ? '${active.incoming ? 'Receiving from ' : 'Sending to '}${running.length == 1 ? active.peerName : '${running.map((t) => t.peer).toSet().length} devices'}'
-        : chosen.length > 1
+    final heading = chosen.length > 1
             ? '${chosen.length} devices selected'
             : chosen.isNotEmpty
                 ? 'Ready to send to ${chosen.first.label}'
@@ -311,8 +331,7 @@ class _Home extends StatelessWidget {
     if (me.error != null) {
       sub = me.error!;
     } else if (active != null) {
-      final eta = formatEta(active.total - active.done, active.speed);
-      sub = active.title + (eta.isEmpty ? '' : ', $eta');
+      sub = sharingLine(active, running.length);
     } else if (chosen.length > 1) {
       sub = chosen.map((d) => d.label).join(', ');
     } else if (chosen.length == 1 && chosen.first.linked && me.place != null) {
@@ -338,31 +357,39 @@ class _Home extends StatelessWidget {
               height: 60,
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 20),
-                child: Row(children: [
-                  const Expanded(child: Align(alignment: Alignment.centerLeft, child: Logo())),
+                child: LayoutBuilder(builder: (context, bar) => Row(children: [
+                  // The wordmark gives way on a narrow phone with large text, so nothing runs off the side.
+                  const Expanded(child: Align(alignment: Alignment.centerLeft, child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Logo()))),
+                  const SizedBox(width: 10),
                   // Only worth saying when it is not so.
                   if (me.status != MeStatus.online)
                     Text(me.status == MeStatus.starting ? 'Connecting…' : 'Offline', style: Txt.small.copyWith(color: me.status == MeStatus.starting ? c.warn : c.bad))
                   else
+                    // One icon: a pin while distances show, a crossed-out pin while they are hidden.
                     Raised(
-                      face: c.surface,
-                      edge: c.edge,
-                      radius: 18,
+                      face: engine.settings.location ? violet : c.surface,
+                      edge: engine.settings.location ? violetEdge : c.edge,
+                      rim: !engine.settings.location,
+                      radius: 20,
                       raise: 3,
                       onTap: onLocate,
+                      selected: engine.settings.location,
                       label: engine.settings.location ? 'Hide distances' : 'Show distances',
-                      padding: const EdgeInsets.fromLTRB(10, 7, 13, 7),
-                      child: Row(mainAxisSize: MainAxisSize.min, children: [
-                        Icon24(Ico.Place, size: 15, color: c.accent),
-                        const SizedBox(width: 5),
-                        Text(engine.settings.location ? 'Hide distances' : 'Show distances', style: withWeight(Txt.small, 700).copyWith(color: c.accent)),
-                      ]),
+                      padding: const EdgeInsets.all(9),
+                      child: AnimatedSwitcher(
+                        duration: context.still ? Duration.zero : const Duration(milliseconds: 180),
+                        transitionBuilder: (child, a) => FadeTransition(opacity: a, child: ScaleTransition(scale: Tween(begin: 0.6, end: 1.0).animate(a), child: child)),
+                        child: engine.settings.location
+                            ? const Icon24(Ico.Place, key: ValueKey('on'), size: 20, color: Colors.white)
+                            : Icon24(Ico.PlaceOff, key: const ValueKey('off'), size: 20, color: c.muted),
+                      ),
                     ),
-                ]),
+                ])),
               ),
             ),
           ),
         ),
+        LocalBar(me: me),
         Expanded(
           child: CityMap(
             stars: all.take(maxStars).toList(),
@@ -370,6 +397,7 @@ class _Home extends StatelessWidget {
             progress: running.isEmpty ? null : running.fold<int>(0, (a, t) => a + t.done) / (total < 1 ? 1 : total),
             onTap: onStar,
             onCentre: onCentre,
+            centreIcon: deviceIcon(engine.platform),
           ),
         ),
         if (shared != null)
@@ -378,9 +406,19 @@ class _Home extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 28),
             child: Column(children: [
-              Text(heading, textAlign: TextAlign.center, style: Txt.heading.copyWith(color: c.text)),
-              const SizedBox(height: 2),
-              Text(sub, textAlign: TextAlign.center, maxLines: 2, overflow: TextOverflow.ellipsis, style: Txt.small.copyWith(color: c.muted)),
+              // While something moves, one quiet line says who shares what; the map and the Files icon show the rest.
+              if (active == null || me.error != null) ...[
+                Text(heading, textAlign: TextAlign.center, style: Txt.heading.copyWith(color: c.text)),
+                const SizedBox(height: 2),
+              ],
+              Text.rich(
+                (active != null && me.error == null) ? sharingSpan(context, active, running.length) : TextSpan(text: sub),
+                semanticsLabel: sub,
+                textAlign: TextAlign.center,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: Txt.small.copyWith(color: c.muted),
+              ),
             ]),
           ),
         // Once somebody is chosen, the way on is right below.
@@ -463,7 +501,6 @@ class _ThisPhone extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.c;
-    final code = formatCode(engine.me.code);
     return Padding(
       padding: const EdgeInsets.fromLTRB(18, 14, 18, 0),
       child: ConstrainedBox(
@@ -476,21 +513,32 @@ class _ThisPhone extends StatelessWidget {
           label: 'Show it larger',
           onTap: onQr,
           padding: const EdgeInsets.all(12),
-          child: Row(children: [
-            Container(
-              padding: const EdgeInsets.all(11),
-              decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(20)),
-              child: Qr(engine: engine, size: 88),
-            ),
-            const SizedBox(width: 15),
-            Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(engine.me.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: Txt.item.copyWith(fontSize: 18, height: 24 / 18, color: c.text)),
-                const SizedBox(height: 3),
-                Text(code, style: Txt.code.copyWith(color: c.muted)),
-              ]),
-            ),
-            RoundButton(Ico.Copy, 'Copy code', tint: c.text, back: c.surface, edge: c.edge, onTap: () => copyText(context, code)),
+          // Share sits in the top corner, so the name and the code get the whole width beside the QR code.
+          child: Stack(children: [
+            Row(children: [
+              Container(
+                padding: const EdgeInsets.all(11),
+                decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(20)),
+                child: Qr(engine: engine, size: 88),
+              ),
+              const SizedBox(width: 15),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Padding(
+                    padding: const EdgeInsets.only(right: 40),
+                    child: Text(engine.me.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: Txt.item.copyWith(fontSize: 20, height: 26 / 20, color: c.text)),
+                  ),
+                  const SizedBox(height: 4),
+                  CodeRow(engine: engine, size: 22, color: c.muted, center: false, share: false),
+                ]),
+              ),
+            ]),
+            if (inviteLink(engine.site, engine.me.code) != null)
+              Positioned(
+                top: 0,
+                right: 0,
+                child: RoundButton(Ico.Share, 'Share invite link', size: 40, tint: c.muted, onTap: () => shareInvite(context, engine)),
+              ),
           ]),
         ),
       ),
@@ -533,9 +581,9 @@ class _SharedCard extends StatelessWidget {
 // ---------- the floating bar ----------
 
 class _BottomBar extends StatefulWidget {
-  const _BottomBar({required this.screen, required this.busy, required this.go, required this.onSend, required this.onScan});
+  const _BottomBar({required this.screen, required this.moving, required this.go, required this.onSend, required this.onScan});
   final Screen screen;
-  final bool busy;
+  final Moving moving;
   final ValueChanged<Screen> go;
   final VoidCallback onSend, onScan;
   @override
@@ -583,14 +631,16 @@ class _BottomBarState extends State<_BottomBar> with SingleTickerProviderStateMi
                 child: Row(mainAxisSize: MainAxisSize.min, children: [
                   _BarItem('Home', Ico.House, widget.screen == Screen.home, () => widget.go(Screen.home)),
                   const SizedBox(width: 6),
-                  Stack(children: [
-                    _BarItem('Files', Ico.Folder, widget.screen == Screen.files, () => widget.go(Screen.files)),
-                    if (widget.busy)
-                      const Positioned(
-                        top: 10,
-                        right: 10,
-                        child: IgnorePointer(child: SizedBox.square(dimension: 9, child: DecoratedBox(decoration: BoxDecoration(color: violet, shape: BoxShape.circle)))),
-                      ),
+                  Stack(clipBehavior: Clip.none, children: [
+                    _BarItem(
+                      widget.moving.progress == null ? 'Files' : 'Files, ${(widget.moving.progress! * 100).floor()}% sent',
+                      Ico.Folder,
+                      widget.screen == Screen.files,
+                      () => widget.go(Screen.files),
+                      draw: (ink) => FilesGlyph(moving: widget.moving, size: 22, color: ink),
+                    ),
+                    if (widget.moving.progress case final p?)
+                      Positioned(top: -1, right: -9, child: IgnorePointer(child: ProgressBadge(p))),
                   ]),
                   const SizedBox(width: 6),
                   Press(
@@ -601,11 +651,11 @@ class _BottomBarState extends State<_BottomBar> with SingleTickerProviderStateMi
                       height: 54,
                       decoration: const BoxDecoration(color: violet, shape: BoxShape.circle),
                       alignment: Alignment.center,
-                      child: const Icon24(Ico.Plus, size: 25, color: Colors.white),
+                      child: Transform.translate(offset: const Offset(1, -1), child: const Icon24(Ico.Send, size: 24, color: Colors.white)),
                     ),
                   ),
                   const SizedBox(width: 6),
-                  _BarItem('Settings', Ico.Sliders, widget.screen == Screen.settings, () => widget.go(Screen.settings)),
+                  _BarItem('Settings', Ico.Cog, widget.screen == Screen.settings, () => widget.go(Screen.settings)),
                 ]),
               ),
             ),
@@ -638,11 +688,13 @@ class _CirclePainter extends CustomPainter {
 }
 
 class _BarItem extends StatelessWidget {
-  const _BarItem(this.text, this.icon, this.selected, this.onTap);
+  const _BarItem(this.text, this.icon, this.selected, this.onTap, {this.draw});
   final String text;
   final Glyph icon;
   final bool selected;
   final VoidCallback onTap;
+  /// Draws the icon itself in the given colour, in place of [icon].
+  final Widget Function(Color ink)? draw;
 
   @override
   Widget build(BuildContext context) => Press(
@@ -655,7 +707,7 @@ class _BarItem extends StatelessWidget {
             child: TweenAnimationBuilder<Color?>(
               tween: ColorTween(end: selected ? violet : _haze),
               duration: const Duration(milliseconds: 200),
-              builder: (context, ink, _) => Icon24(icon, size: 22, color: ink ?? _haze),
+              builder: (context, ink, _) => draw?.call(ink ?? _haze) ?? Icon24(icon, size: 22, color: ink ?? _haze),
             ),
           ),
         ),
@@ -829,4 +881,152 @@ class _Ask extends StatelessWidget {
       ]),
     );
   }
+}
+
+/// One quiet line about what is moving: "MacBook Air is sharing Holiday in Lisbon, 2m 10s left".
+String sharingLine(Transfer t, [int running = 1]) {
+  final eta = formatEta(t.total - t.done, t.speed);
+  final what = t.incoming ? '${t.peerName} is sharing ${t.title}' : 'Sharing ${t.title} with ${t.peerName}';
+  return what + (running > 1 ? ' and ${running - 1} more' : '') + (eta.isEmpty ? '' : ', $eta');
+}
+
+/// The same line with the parts that matter standing out: who, what, and the time left.
+TextSpan sharingSpan(BuildContext context, Transfer t, [int running = 1]) {
+  final c = context.c;
+  final eta = formatEta(t.total - t.done, t.speed);
+  final who = TextSpan(text: t.peerName, style: TextStyle(color: c.text, fontWeight: FontWeight.w700));
+  final what = TextSpan(text: t.title, style: TextStyle(color: c.text, fontWeight: FontWeight.w600));
+  return TextSpan(children: [
+    if (t.incoming) ...[who, const TextSpan(text: ' is sharing '), what] else ...[const TextSpan(text: 'Sharing '), what, const TextSpan(text: ' with '), who],
+    if (running > 1) TextSpan(text: ' and ${running - 1} more'),
+    if (eta.isNotEmpty) ...[const TextSpan(text: ', '), TextSpan(text: eta, style: TextStyle(color: c.accent, fontWeight: FontWeight.w700, fontFeatures: const [FontFeature.tabularFigures()]))],
+  ]);
+}
+
+/// How far everything that is moving has got ([progress] is null when nothing moves), and whether the last one
+/// that finished went through.
+typedef Moving = ({double? progress, bool ok});
+
+Moving movingOf(Engine engine) {
+  final running = engine.transfers.values.where((t) => t.status == Status.active).toList();
+  final total = running.fold<int>(0, (a, t) => a + t.total);
+  final done = running.fold<int>(0, (a, t) => a + t.done);
+  return (
+    progress: running.isEmpty ? null : (total < 1 ? 0.0 : (done / total).clamp(0.0, 1.0)),
+    ok: engine.history.firstOrNull?.status == Status.done,
+  );
+}
+
+/// The Files icon: a folder, and when what was moving has all gone through, a tick that draws itself for a moment
+/// before the folder comes back.
+class FilesGlyph extends StatefulWidget {
+  const FilesGlyph({super.key, required this.moving, required this.color, this.size = 22, this.tick});
+  final Moving moving;
+  final Color color;
+  final Color? tick;
+  final double size;
+  @override
+  State<FilesGlyph> createState() => _FilesGlyphState();
+}
+
+class _FilesGlyphState extends State<FilesGlyph> {
+  bool _done = false;
+  Timer? _back;
+
+  @override
+  void didUpdateWidget(FilesGlyph old) {
+    super.didUpdateWidget(old);
+    if (old.moving.progress != null && widget.moving.progress == null && widget.moving.ok) {
+      _back?.cancel();
+      setState(() => _done = true);
+      _back = Timer(const Duration(milliseconds: 1800), () {
+        if (mounted) setState(() => _done = false);
+      });
+    } else if (widget.moving.progress != null && _done) {
+      _back?.cancel();
+      setState(() => _done = false);
+    }
+  }
+
+  @override
+  void dispose() {
+    _back?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final still = context.still;
+    return SizedBox.square(
+      dimension: widget.size,
+      child: AnimatedSwitcher(
+        duration: still ? Duration.zero : const Duration(milliseconds: 200),
+        transitionBuilder: (child, a) => FadeTransition(opacity: a, child: ScaleTransition(scale: Tween(begin: 0.7, end: 1.0).animate(a), child: child)),
+        child: _done
+            ? FilesTick(key: const ValueKey('tick'), size: widget.size, color: widget.tick ?? context.c.ok)
+            : Icon24(Ico.Folder, key: const ValueKey('folder'), size: widget.size, color: widget.color),
+      ),
+    );
+  }
+}
+
+class _TickPainter extends CustomPainter {
+  _TickPainter(this.t, this.color);
+  final double t;
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final k = size.width / 24;
+    final path = Path()
+      ..moveTo(4 * k, 12.5 * k)
+      ..lineTo(9 * k, 17.5 * k)
+      ..lineTo(20 * k, 6.5 * k);
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2.6 * k
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+    for (final m in path.computeMetrics()) {
+      canvas.drawPath(m.extractPath(0, m.length * t), paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_TickPainter o) => o.t != t || o.color != color;
+}
+
+/// "42%" in a small violet pill, on the Files icon while something moves.
+class ProgressBadge extends StatelessWidget {
+  const ProgressBadge(this.progress, {super.key});
+  final double progress;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
+        constraints: const BoxConstraints(minWidth: 26),
+        decoration: const ShapeDecoration(color: violet, shape: StadiumBorder(side: BorderSide(color: _barFace, width: 2))),
+        child: Text(
+          '${(progress * 100).floor()}%',
+          textAlign: TextAlign.center,
+          textScaler: TextScaler.noScaling,
+          style: const TextStyle(fontSize: 10, height: 1.3, fontWeight: FontWeight.w700, color: Colors.white, fontFeatures: [FontFeature.tabularFigures()]),
+        ),
+      );
+}
+
+/// A tick that draws itself once.
+class FilesTick extends StatelessWidget {
+  const FilesTick({super.key, required this.size, required this.color});
+  final double size;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) => TweenAnimationBuilder<double>(
+        tween: Tween(begin: context.still ? 1 : 0, end: 1),
+        duration: const Duration(milliseconds: 460),
+        curve: Curves.easeOutCubic,
+        builder: (context, t, _) => CustomPaint(size: Size.square(size), painter: _TickPainter(t, color)),
+      );
 }

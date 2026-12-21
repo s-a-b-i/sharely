@@ -14,11 +14,21 @@ const isWebBuild = true;
 bool get isAndroid => false;
 bool get isIOS => false;
 
-Future<FileStore> openFileStore() async => _MemFileStore();
+Future<FileStore> openFileStore([String Function()? chosen]) async => _MemFileStore();
 
 Future<String?> openReceived(String path) async => 'Not available in the browser';
 
+/// Browsers cannot open local links: the web build stays on the internet path.
+Network withLocal(Network internet, KeyValue store, LanMe Function() me, LinkKeys Function(String code) keys) => internet;
+bool get hasLocal => false;
+int get localPort => 0;
+Future<List<String>> localAddresses() async => const [];
+Future<void> reachLocal(List<String> addresses, int port) async {}
+Future<void> refreshLocal() async {}
+
 Future<String?> shareReceived(List<String> paths) async => 'Not available in the browser';
+
+Future<String?> shareText(String text) async => 'Not available in the browser';
 
 final _log = <Map<String, Object>>[];
 

@@ -44,6 +44,8 @@ class MemPipe implements Pipe {
   @override
   int? get maxMessageSize => 64 * 1024;
   @override
+  bool get direct => false;
+  @override
   set onBufferedLow(void Function()? fn) {}
 
   @override
@@ -114,12 +116,19 @@ class MemNetwork implements Network {
   @override
   Stream<String> get unavailable => _unavailable.stream;
 
+  /// The token of the last start: a restart must keep it (the server refuses the code to another token).
+  String token = '';
+
   @override
-  Future<void> start(String id) async {
+  Future<void> start(String id, [String token = '']) async {
     this.id = id;
+    this.token = token;
     hub.nets[id] = this;
     scheduleMicrotask(() => _events.add(const NetEvent(NetStatus.online)));
   }
+
+  /// The server says the code is held by another connection, as PeerJS's ID-TAKEN.
+  void emitTaken() => _events.add(const NetEvent(NetStatus.starting, null, true));
 
   @override
   Pipe dial(String target) {

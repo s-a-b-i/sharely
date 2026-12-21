@@ -266,6 +266,37 @@ class _RaisedPainter extends CustomPainter {
   bool shouldRepaint(_RaisedPainter o) => o.face != face || o.edge != edge || o.sink != sink || o.focus != focus || o.radius != radius || o.high != high || o.rim != rim;
 }
 
+/// How a focused row or round button looks with a TV remote or a keyboard: a soft violet wash with a thin rounded
+/// ring, reaching a little past the row's own edges so it sits inside the card like the cards themselves. It appears
+/// at once, since focus follows the remote and must never lag behind it.
+class _FocusPainter extends CustomPainter {
+  _FocusPainter(this.color, this.circle);
+  final Color color;
+  final bool circle;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final wash = Paint()..color = color.withValues(alpha: 0.12);
+    final ring = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2
+      ..color = color;
+    if (circle) {
+      final c = size.center(Offset.zero);
+      final r = size.shortestSide / 2 + 3;
+      canvas.drawCircle(c, r, wash);
+      canvas.drawCircle(c, r, ring);
+      return;
+    }
+    final box = RRect.fromRectAndRadius(Rect.fromLTWH(-10, -2, size.width + 20, size.height + 4), const Radius.circular(18));
+    canvas.drawRRect(box, wash);
+    canvas.drawRRect(box.deflate(1), ring);
+  }
+
+  @override
+  bool shouldRepaint(_FocusPainter o) => o.color != color || o.circle != circle;
+}
+
 /// Shrinks a little under the finger. Focusable with a ring, like [Raised].
 class Press extends StatefulWidget {
   const Press({super.key, required this.onTap, required this.child, this.label, this.enabled = true, this.circle = true, this.selected, this.autofocus = false});
@@ -289,9 +320,8 @@ class _PressState extends State<Press> {
       scale: _down ? 0.95 : 1,
       duration: context.still ? Duration.zero : const Duration(milliseconds: 120),
       curve: Curves.easeOut,
-      child: DecoratedBox(
-        position: DecorationPosition.foreground,
-        decoration: _focused ? BoxDecoration(shape: widget.circle ? BoxShape.circle : BoxShape.rectangle, border: Border.all(color: context.c.accent, width: 3)) : const BoxDecoration(),
+      child: CustomPaint(
+        painter: _focused ? _FocusPainter(context.c.accent, widget.circle) : null,
         child: widget.child,
       ),
     );
@@ -568,7 +598,16 @@ class Field extends StatelessWidget {
   }
 }
 
-Glyph deviceIcon(String platform) => RegExp('android|ios|iphone|ipad|watch', caseSensitive: false).hasMatch(platform) ? Ico.Smartphone : Ico.Laptop;
+/// The picture of a device, from the platform it reports ("DropKiwi app on Android TV", "Chrome on Windows"):
+/// a TV, a watch, a tablet, a phone, or a computer for everything else (a browser or the extension).
+Glyph deviceIcon(String platform) {
+  bool has(String p) => RegExp(p, caseSensitive: false).hasMatch(platform);
+  if (has(r'android tv|google tv|\btv\b')) return Ico.Tv;
+  if (has(r'wear ?os|watch')) return Ico.Watch;
+  if (has(r'ipad|tablet')) return Ico.Tablet;
+  if (has(r'android|ios|iphone')) return Ico.Smartphone;
+  return Ico.Laptop;
+}
 
 // ---------- sheets and toasts ----------
 

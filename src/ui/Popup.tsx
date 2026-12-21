@@ -9,6 +9,9 @@ import { useLocation } from './location';
 import { DeviceMap, starsOf } from './DeviceMap';
 import { AddDevice, MyCard, NearbyList, PairRequests } from './Devices';
 import { itemsFromDrop, textFromDrop } from './files';
+import { followMoved } from './follow';
+import { useDialog } from './Dialog';
+import { ElsewhereNotice } from './Elsewhere';
 import { MiniTransfer, Requests, isActive } from './Transfers';
 
 /** The extension's toolbar popup: same design as the website, sized for a 380 px window. */
@@ -24,6 +27,7 @@ function SectionTitle({ children, action }: { children: React.ReactNode; action?
 
 export function Popup() {
   const client = useClient();
+  const dialog = useDialog();
   const state = useEngineState();
   // null: nobody has chosen yet, so a device that is alone is chosen.
   const [picks, setPicks] = useState<string[] | null>(null);
@@ -38,6 +42,7 @@ export function Popup() {
       </main>
     );
   }
+  if (state.elsewhere) return <ElsewhereNotice compact />;
   const only = linked.length === 1 ? linked : devices.length === 1 ? devices : [];
   const ready = devices.filter((d) => !isAsked(d));
   const codes = ready.map((d) => d.code).filter((c) => (picks ?? only.map((d) => d.code)).includes(c));
@@ -46,7 +51,8 @@ export function Popup() {
     const tab = await client.currentTab?.();
     if (!tab?.url) return;
     const { url } = tab;
-    await Promise.all(codes.map((c) => client.call('sendText', c, url)));
+    const to = await followMoved(client, state.devices, codes, dialog.confirm);
+    await Promise.all(to.map((c) => client.call('sendText', c, url)));
     setSent(true);
     setTimeout(() => setSent(false), 2200);
   };
@@ -89,11 +95,12 @@ export function Popup() {
                   }}
                   onDropOn={(s, dt) => {
                     if (s.kind === 'nearby') return;
-                    if (dt.files.length) void itemsFromDrop(dt).then((items) => client.sendFiles(s.code, items));
-                    else {
-                      const text = textFromDrop(dt);
-                      if (text) void client.call('sendText', s.code, text);
-                    }
+                    const text = dt.files.length ? '' : textFromDrop(dt);
+                    const items = dt.files.length ? itemsFromDrop(dt) : null;
+                    void followMoved(client, state.devices, [s.code], dialog.confirm).then(async ([to = s.code]) => {
+                      if (items) await client.sendFiles(to, await items);
+                      else if (text) await client.call('sendText', to, text);
+                    });
                   }}
                 />
               </div>

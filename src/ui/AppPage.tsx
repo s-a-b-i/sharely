@@ -15,6 +15,7 @@ import { Share, type Held } from './Share';
 import { Sheet } from './Sheet';
 import { useLocation } from './location';
 import { Requests } from './Transfers';
+import { ElsewhereNotice } from './Elsewhere';
 
 /** The home page's sections, as in its own header. */
 function SiteLinks() {
@@ -118,6 +119,8 @@ export function AppPage({ invite, shared, initialFiles, initialTo, home }: { inv
   // Once the other device answers, the page itself says what it is waiting for.
   const connecting = dialed && !state?.devices.some((d) => d.code === dialed && (d.online || !d.paired)) ? `Connecting to ${formatCode(dialed)}…` : '';
   const note = banner || connecting;
+  // (The website itself shows its own notice: there the engine never reports this.)
+  if (state?.elsewhere) return <ElsewhereNotice />;
   const hasAlerts = !!state && (!!note || state.transfers.some((t) => t.status === 'requested') || state.devices.some((d) => !d.paired && d.online && (d.pairedBack || d.declined)) || !!wantsPlace(state));
 
   return (

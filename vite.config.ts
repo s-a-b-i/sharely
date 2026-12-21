@@ -1,6 +1,6 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 // Three builds share one config:
@@ -14,7 +14,19 @@ const version = JSON.parse(readFileSync(resolve(root, 'package.json'), 'utf8')).
 const site = process.env.SITE_URL || (process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : '');
 
 export default defineConfig(({ mode }) => {
-  const define = { __WEB__: JSON.stringify(mode === 'web'), __VERSION__: JSON.stringify(version), __SITE__: JSON.stringify(site.replace(/\/+$/, '')) };
+  const devOrigins = process.env.EXTENSION_DEV === '1';
+  const define = { __WEB__: JSON.stringify(mode === 'web'), __VERSION__: JSON.stringify(version), __SITE__: JSON.stringify(site.replace(/\/+$/, '')), __DEV_ORIGINS__: JSON.stringify(devOrigins) };
+  /** The website (and, for development, localhost) may open a port to the extension: src/core/twin.ts. */
+  const connectable = {
+    name: 'externally-connectable',
+    writeBundle() {
+      const file = resolve(root, 'dist/manifest.json');
+      const manifest = JSON.parse(readFileSync(file, 'utf8'));
+      const origin = new URL(site || 'https://dropkiwi.vercel.app').origin;
+      manifest.externally_connectable = { matches: [`${origin}/*`, ...(devOrigins ? ['http://localhost/*', 'http://127.0.0.1/*'] : [])] };
+      writeFileSync(file, JSON.stringify(manifest, null, 2) + '\n');
+    },
+  };
 
   if (mode === 'background') {
     return {
@@ -53,7 +65,7 @@ export default defineConfig(({ mode }) => {
     root: resolve(root, 'src/pages'),
     base: './',
     publicDir: resolve(root, 'public'),
-    plugins: [react()],
+    plugins: [react(), connectable],
     build: {
       outDir: resolve(root, 'dist'),
       emptyOutDir: true,

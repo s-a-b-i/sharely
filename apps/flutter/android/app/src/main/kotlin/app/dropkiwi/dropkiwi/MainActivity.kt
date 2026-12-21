@@ -35,9 +35,6 @@ class MainActivity : FlutterActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (savedInstanceState == null) takeShared(intent)
-        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 7100)
-        }
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -47,6 +44,9 @@ class MainActivity : FlutterActivity() {
                 when (call.method) {
                     "pick" -> pick(call.argument<String>("what") ?: "files", result)
                     "scan" -> scan(result)
+                    "askNotifications" -> askNotifications(result)
+                    "askAllFiles" -> askAllFiles(result)
+                    "askNearby" -> askNearby(result)
                     else -> result.notImplemented()
                 }
             }
@@ -64,6 +64,59 @@ class MainActivity : FlutterActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         takeShared(intent)
+    }
+
+    // ---------- permissions ----------
+    // Asked from the app's own screens, each when it is needed and after saying why, never straight away at launch.
+
+    private var permissionWait: MethodChannel.Result? = null
+    private var settingsWait: MethodChannel.Result? = null
+
+    private fun askNotifications(result: MethodChannel.Result) {
+        if (Build.VERSION.SDK_INT < 33 || checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) {
+            return result.success(true)
+        }
+        permissionWait?.success(false)
+        permissionWait = result
+        requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), ASK_NOTES)
+    }
+
+    /** What a phone needs to make its own hotspot: Nearby devices on Android 13+, Location before. */
+    private fun askNearby(result: MethodChannel.Result) {
+        val need = if (Build.VERSION.SDK_INT >= 33) Manifest.permission.NEARBY_WIFI_DEVICES else Manifest.permission.ACCESS_FINE_LOCATION
+        if (checkSelfPermission(need) == PackageManager.PERMISSION_GRANTED) return result.success(true)
+        permissionWait?.success(false)
+        permissionWait = result
+        requestPermissions(arrayOf(need), ASK_NEARBY)
+    }
+
+    /** Android 11 and later: the system's "All files access" page for DropKiwi; the answer comes when the user is back. */
+    private fun askAllFiles(result: MethodChannel.Result) {
+        if (app.allFiles()) return result.success(true)
+        if (Build.VERSION.SDK_INT < 30) {
+            permissionWait?.success(false)
+            permissionWait = result
+            return requestPermissions(arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE, Manifest.permission.WRITE_EXTERNAL_STORAGE), ASK_FILES)
+        }
+        val mine = Intent(android.provider.Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:$packageName"))
+        val all = Intent(android.provider.Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION)
+        val i = listOf(mine, all).firstOrNull { it.resolveActivity(packageManager) != null } ?: return result.success(false)
+        settingsWait?.success(false)
+        settingsWait = result
+        startActivity(i)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        settingsWait?.let { settingsWait = null; it.success(app.allFiles()) }
+    }
+
+    @Deprecated("The Flutter embedding still delivers results here")
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode != ASK_NOTES && requestCode != ASK_FILES && requestCode != ASK_NEARBY) return
+        val ok = grantResults.isNotEmpty() && grantResults.all { it == PackageManager.PERMISSION_GRANTED }
+        permissionWait?.let { permissionWait = null; it.success(ok) }
     }
 
     // ---------- pickers ----------
@@ -174,5 +227,8 @@ class MainActivity : FlutterActivity() {
 
     companion object {
         private const val PICK = 7101
+        private const val ASK_NOTES = 7100
+        private const val ASK_FILES = 7102
+        private const val ASK_NEARBY = 7103
     }
 }

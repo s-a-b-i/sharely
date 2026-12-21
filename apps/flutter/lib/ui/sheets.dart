@@ -12,23 +12,30 @@ import '../core/codes.dart';
 import '../core/engine.dart';
 import '../core/models.dart';
 import '../core/safe.dart';
+import '../platform/io.dart' if (dart.library.js_interop) '../platform/io_web.dart' as io;
 import '../platform/native.dart';
+import 'browse.dart';
 import 'design.dart';
 import 'icons.dart';
+import 'offline.dart';
 
 /// This device's QR code: what the iPhone camera or another DropKiwi scans to connect.
 class Qr extends StatelessWidget {
-  const Qr({super.key, required this.engine, required this.size});
+  const Qr({super.key, required this.engine, required this.size, this.data, this.label = 'QR code of this phone'});
   final Engine engine;
   final double size;
 
+  /// What to put in it instead of this device's invite link (a hotspot QR code).
+  final String? data;
+  final String label;
+
   @override
   Widget build(BuildContext context) => Semantics(
-        label: 'QR code of this phone',
+        label: label,
         image: true,
         child: ExcludeSemantics(
           child: QrImageView(
-            data: qrText(engine.settings.site, engine.me.code),
+            data: data ?? qrText(engine.site, engine.me.code),
             size: size,
             padding: EdgeInsets.zero,
             backgroundColor: Colors.white,
@@ -147,6 +154,57 @@ class _WhoPillState extends State<_WhoPill> with TickerProviderStateMixin {
 
 /// Who and what to send. [held]: something from another app is waiting already, so only who is asked. Returns
 /// whether anything was sent.
+/// Before sending: a picked device that is offline but shows up nearby under a new code ([Engine.movedTo]) is offered at
+/// that code. The nearby list cannot prove who is behind it, so the user decides; a device that holds a key from this
+/// one still has to prove itself before anything goes there ([Engine.followDevice]). Returns the codes to send to.
+Future<List<String>> followMoved(BuildContext context, Engine engine, List<String> codes) async {
+  final out = <String>[];
+  for (final code in codes) {
+    final d = engine.devices[code];
+    final to = d == null ? null : engine.movedTo(d);
+    if (d == null || to == null || !context.mounted) {
+      out.add(code);
+      continue;
+    }
+    final yes = await openSheet<bool>(context, (_) => _MovedSheet(name: d.label, from: code, to: to)) ?? false;
+    out.add(yes ? engine.followDevice(code) : code);
+  }
+  return out;
+}
+
+class _MovedSheet extends StatelessWidget {
+  const _MovedSheet({required this.name, required this.from, required this.to});
+  final String name, from, to;
+  @override
+  Widget build(BuildContext context) {
+    final c = context.c;
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
+      Text('Did $name change its code?', style: Txt.heading.copyWith(color: c.text)),
+      Padding(
+        padding: const EdgeInsets.only(top: 6, bottom: 20),
+        child: Text('$name is offline at ${formatCode(from)}, but a device on your network says it is $name with the code ${formatCode(to)}. Send there instead?',
+            style: Txt.body.copyWith(color: c.muted)),
+      ),
+      Row(children: [
+        Expanded(child: Pill('Keep waiting', look: Look.soft, expand: true, onTap: () => Navigator.pop(context, false))),
+        const SizedBox(width: 12),
+        Expanded(child: Pill('Use the new code', expand: true, onTap: () => Navigator.pop(context, true))),
+      ]),
+    ]);
+  }
+}
+
+/// What the screens say when a device's code changed (see [EngineEvent]); null for other events.
+String? identityNews(EngineEvent e) {
+  final d = e.device;
+  return switch (e.type) {
+    'moved' when d != null => '${d.label} has a new code: ${formatCode(d.code)}. Your list uses it now.',
+    'notSame' when d != null && e.code != null => '${formatCode(e.code!)} could not prove it is ${d.label}, so nothing goes there.',
+    'renewed' when e.code != null => 'This code was in use on another device too, so this one has a new code: ${formatCode(e.code!)}.',
+    _ => null,
+  };
+}
+
 Future<bool> openSendSheet(BuildContext context, {required List<String> codes, required ValueChanged<String> toggle, VoidCallback? held}) async {
   final sent = await openSheet<bool>(context, (_) => _SendSheet(codes: codes, toggle: toggle, held: held));
   return sent ?? false;
@@ -179,13 +237,21 @@ class _SendSheetState extends State<_SendSheet> {
   }
 
   Future<void> _pick(Engine engine, String what) async {
-    final to = [..._codes];
+    final to = await followMoved(context, engine, [..._codes]);
+    if (!mounted) return;
     setState(() => _preparing = true);
     List<OutItem> list;
+    final tv = HopScope.of(context).kind == DeviceKind.tv;
     try {
-      list = await Native.pick(what);
+      // A TV has no system file picker (and its photo picker is not made for a remote): DropKiwi shows the files.
+      list = tv ? await browseToSend(context, what) : await Native.pick(what);
+    } on PlatformException catch (e) {
+      // A phone without a picker app for this (some Android builds): the same browser.
+      list = e.code == 'none' && Native.android && mounted ? await browseToSend(context, what) : const [];
+      if (e.code != 'none' && mounted) toast(context, e.message ?? 'The files could not be opened');
     } catch (_) {
       list = const [];
+      if (mounted) toast(context, 'The files could not be opened');
     }
     if (!mounted) return;
     if (list.isEmpty) {
@@ -219,8 +285,10 @@ class _SendSheetState extends State<_SendSheet> {
         body = [
           Field(controller: _text, hint: 'Write or paste a link or text', lines: 4, autofocus: true, onChanged: (_) => setState(() {})),
           const SizedBox(height: 14),
-          Pill('Send', icon: Ico.Send, expand: true, enabled: _text.text.trim().isNotEmpty && _codes.isNotEmpty, onTap: () {
-            engine.sendTextTo(_codes, _text.text);
+          Pill('Send', icon: Ico.Send, expand: true, enabled: _text.text.trim().isNotEmpty && _codes.isNotEmpty, onTap: () async {
+            final to = await followMoved(context, engine, _codes);
+            if (!context.mounted) return;
+            engine.sendTextTo(to, _text.text);
             Navigator.pop(context, true);
           }),
         ];
@@ -229,8 +297,10 @@ class _SendSheetState extends State<_SendSheet> {
       } else if (widget.held != null) {
         body = [
           const SizedBox(height: 12),
-          Pill(_codes.length > 1 ? 'Send to ${_codes.length} devices' : 'Send', icon: Ico.Send, expand: true, onTap: () {
-            hop.sendShared(_codes);
+          Pill(_codes.length > 1 ? 'Send to ${_codes.length} devices' : 'Send', icon: Ico.Send, expand: true, onTap: () async {
+            final to = await followMoved(context, engine, _codes);
+            if (!context.mounted) return;
+            hop.sendShared(to);
             Navigator.pop(context, true);
           }),
         ];
@@ -417,8 +487,8 @@ class _ConnectSheetState extends State<_ConnectSheet> {
             child: Qr(engine: engine, size: 208),
           ),
           Padding(
-            padding: const EdgeInsets.only(top: 14, bottom: 20),
-            child: SelectableText(formatCode(engine.me.code), style: Txt.code.copyWith(fontSize: 27, height: 36 / 27, color: c.text)),
+            padding: const EdgeInsets.only(top: 10, bottom: 14),
+            child: CodeRow(engine: engine, size: 27),
           ),
           Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Expanded(
@@ -429,7 +499,7 @@ class _ConnectSheetState extends State<_ConnectSheet> {
                 autocorrect: false,
                 keyboard: TextInputType.visiblePassword,
                 action: TextInputAction.done,
-                formatters: [LengthLimitingTextInputFormatter(120), _Upper()],
+                formatters: [LengthLimitingTextInputFormatter(120), CodeInput()],
                 onChanged: (_) => setState(() => _problem = null),
                 onSubmitted: (_) => _add(),
               ),
@@ -438,15 +508,81 @@ class _ConnectSheetState extends State<_ConnectSheet> {
             Pill('Add', enabled: _typed.text.trim().isNotEmpty, onTap: _add),
           ]),
           if (_problem != null) Padding(padding: const EdgeInsets.only(top: 10), child: Text(_problem!, textAlign: TextAlign.center, style: Txt.small.copyWith(color: c.bad))),
+          if (io.hasLocal)
+            Padding(
+              padding: const EdgeInsets.only(top: 14),
+              child: Pill('No Wi-Fi? Share without it', icon: Ico.Wifi, look: Look.soft, expand: true, onTap: () {
+                // Opened from the page under this sheet, which stays once this one closes.
+                final nav = Navigator.of(context)..pop();
+                unawaited(openHotspotSheet(nav.context));
+              }),
+            ),
         ]),
       );
     });
   }
 }
 
-class _Upper extends TextInputFormatter {
+/// Types a code the way it is shown, "K7QM-2XPA": upper case, the dash added by itself. The cursor stays after the
+/// same character it was after. A pasted link is left alone.
+class CodeInput extends TextInputFormatter {
   @override
-  TextEditingValue formatEditUpdate(TextEditingValue oldValue, TextEditingValue newValue) => newValue.copyWith(text: newValue.text.toUpperCase());
+  TextEditingValue formatEditUpdate(TextEditingValue oldValue, TextEditingValue newValue) {
+    final text = typingCode(newValue.text);
+    if (text == newValue.text) return newValue;
+    bool counts(String ch) => ch != '-' && ch.trim().isNotEmpty;
+    final end = newValue.selection.end.clamp(0, newValue.text.length);
+    var before = 0;
+    for (final ch in newValue.text.substring(0, end).split('')) {
+      if (counts(ch)) before++;
+    }
+    var at = 0;
+    for (var seen = 0; at < text.length && seen < before; at++) {
+      if (counts(text[at])) seen++;
+    }
+    return TextEditingValue(text: text, selection: TextSelection.collapsed(offset: at));
+  }
+}
+
+/// This device's code, with a button that copies just the code and, where a share sheet exists, one that shares the
+/// whole invite link (opening it on another device asks to connect to this one).
+class CodeRow extends StatelessWidget {
+  const CodeRow({super.key, required this.engine, this.size = 19, this.color, this.center = true, this.share = true});
+  final Engine engine;
+  final double size;
+  final Color? color;
+  final bool center;
+
+  /// Whether the share button sits in the row (off where the card has it in a corner).
+  final bool share;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.c;
+    final code = formatCode(engine.me.code);
+    final tv = HopScope.of(context).kind == DeviceKind.tv;
+    final link = inviteLink(engine.site, engine.me.code);
+    final button = (size * 1.9).clamp(36.0, 46.0);
+    return Row(mainAxisSize: MainAxisSize.min, mainAxisAlignment: center ? MainAxisAlignment.center : MainAxisAlignment.start, children: [
+      Flexible(
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(code, maxLines: 1, style: Txt.code.copyWith(fontSize: size, height: 1.35, color: color ?? c.text)),
+        ),
+      ),
+      const SizedBox(width: 6),
+      RoundButton(Ico.Copy, 'Copy code', size: button, tint: c.muted, onTap: () => copyText(context, code)),
+      if (share && !tv && link != null) RoundButton(Ico.Share, 'Share invite link', size: button, tint: c.muted, onTap: () => shareInvite(context, engine)),
+    ]);
+  }
+}
+
+/// Shares the invite link; where sharing does not work, copies it.
+Future<void> shareInvite(BuildContext context, Engine engine) async {
+  final link = inviteLink(engine.site, engine.me.code);
+  if (link == null) return;
+  final problem = await io.shareText(link);
+  if (problem != null && context.mounted) await copyText(context, link);
 }
 
 /// Opens the QR scanner, then connects what it found. On iOS and the web, where there is no Google scanner, the

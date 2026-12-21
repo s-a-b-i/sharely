@@ -4,6 +4,7 @@ import 'dart:math';
 import 'dart:typed_data';
 
 import 'codes.dart';
+import 'identity.dart';
 import 'models.dart';
 import 'ports.dart';
 import 'protocol.dart';
@@ -11,12 +12,15 @@ import 'safe.dart';
 
 /// Something the screens should tell the user about.
 class EngineEvent {
-  const EngineEvent(this.type, {this.transfer, this.device});
+  const EngineEvent(this.type, {this.transfer, this.device, this.code});
 
-  /// request: files or a text wait for a yes; received / sent: a transfer ended well; asks: a device wants to connect.
+  /// request: files or a text wait for a yes; received / sent: a transfer ended well; asks: a device wants to connect;
+  /// moved: a saved device proved it has a new code ([code] is the old one); notSame: [code], dialled for [device],
+  /// did not prove it is that device; renewed: this device's code was in use elsewhere for good, [code] is the new one.
   final String type;
   final Transfer? transfer;
   final Device? device;
+  final String? code;
 }
 
 typedef NearbyCall = Future<Map<String, dynamic>?> Function(String url, Map<String, Object?> body);
@@ -32,6 +36,12 @@ class _Link {
   String? sending;
   String? receiving;
   String? site;
+
+  /// Its hello carried a device id: it takes part in keys and proofs (identity.dart).
+  bool modern = false;
+
+  /// It holds a key from this device already.
+  bool knows = false;
 }
 
 class _Out {
@@ -72,6 +82,12 @@ class Engine {
   final Map<String, Transfer> transfers = {};
   List<NearbyDevice> nearby = const [];
 
+  /// From the nearby service ([_webNearby]) and heard on this Wi-Fi or hotspot ([_lanNearby], hidden ones included).
+  List<NearbyDevice> _webNearby = const [], _lanNearby = const [];
+
+  /// When this device last tried to move an internet link to the local link, per code.
+  final _upgraded = <String, int>{};
+
   final _links = <String, _Link>{};
   final _dialing = <String, (Pipe, int)>{};
   final _out = <String, _Out>{};
@@ -88,6 +104,21 @@ class Engine {
 
   /// How many transfers are kept (in memory and on disk).
   static const maxHistory = 200;
+
+  /// How long the server may refuse this device's code before it counts as taken for good: a connection of this same
+  /// device that the server has not noticed is gone holds it for at most 60 s. Past that another device runs with the
+  /// same stored identity (an app backup restored on a second phone), and one of the two must change.
+  static const takenForGood = 120000;
+
+  /// This device's lasting id (identity.dart).
+  String id = '';
+
+  /// Proves to the connection server that a restart is the same device, so its code is not refused meanwhile.
+  String token = '';
+  int _idTakenSince = 0;
+
+  /// New code -> saved device's old code, for codes dialled by [followDevice] until they prove who they are.
+  final _follow = <String, String>{};
 
   /// Saved devices that did not answer: (misses, when to call again). A device that comes online calls every saved
   /// device itself, so calling an absent one less often loses nothing; it spares the connection server and this phone a
@@ -109,6 +140,10 @@ class Engine {
       code = newCode();
       await store.set('code', code);
     }
+    id = store.get('id') ?? '';
+    if (!isDeviceId(id)) await store.set('id', id = newDeviceId());
+    token = store.get('token') ?? '';
+    if (!RegExp(r'^[a-z0-9]{8,40}$').hasMatch(token)) await store.set('token', token = _newToken());
     final rawDevices = store.get('devices');
     if (rawDevices != null) {
       for (final j in (jsonDecode(rawDevices) as List).cast<Map<String, dynamic>>()) {
@@ -124,6 +159,7 @@ class Engine {
     }
     final rawSettings = store.get('settings');
     if (rawSettings != null) settings = Settings.fromJson(jsonDecode(rawSettings) as Map<String, dynamic>);
+    if (isOldSite(settings.site)) settings.site = '';
     final rawHistory = store.get('history');
     if (rawHistory != null) {
       try {
@@ -136,6 +172,7 @@ class Engine {
     me = Me(code: code, name: _nameFor(code));
 
     _subs.add(network.events.listen(_onNet));
+    if (network case final LocalPeers l) _subs.add(l.local.listen(_onLocal));
     _subs.add(network.incoming.listen((e) {
       final code = codeFromPeerId(e.$1);
       if (code == null) return e.$2.close();
@@ -154,7 +191,7 @@ class Engine {
     _nearbyTimer = Timer.periodic(const Duration(seconds: 12), (_) {
       if (!background || ++_nearbyRound % 3 == 0) unawaited(_checkNearby());
     });
-    await network.start(peerId(code));
+    await network.start(peerId(code), token);
     _emit();
   }
 
@@ -203,7 +240,8 @@ class Engine {
     await store.set('settings', jsonEncode(settings.toJson()));
     if (old.location && !settings.location) _placeNow(null);
     if (!settings.discoverable) {
-      nearby = const [];
+      _webNearby = const [];
+      _mergeNearby();
       if (old.discoverable) await _leaveNearby();
     } else {
       unawaited(_checkNearby());
@@ -222,7 +260,7 @@ class Engine {
     me = me.copyWith(status: MeStatus.starting);
     _emit();
     await network.stop();
-    await network.start(peerId(me.code));
+    await network.start(peerId(me.code), token);
   }
 
   /// Off the connection server: without "Receive in the background", shortly after the app leaves the screen, or
@@ -234,7 +272,9 @@ class Engine {
     if (_offline || _stopped) return;
     _offline = true;
     await _leaveNearby();
-    nearby = const [];
+    _webNearby = const [];
+    _lanNearby = const [];
+    _mergeNearby();
     // The same as each connection dropping: what was moving pauses, to continue from what arrived.
     for (final l in _links.values.toList()) {
       _links.remove(l.code);
@@ -260,25 +300,41 @@ class Engine {
     _offline = false;
     me = me.copyWith(status: MeStatus.starting);
     _emit();
-    await network.start(peerId(me.code));
+    await network.start(peerId(me.code), token);
+  }
+
+  static String _newToken() {
+    final r = Random.secure();
+    return List.generate(16, (_) => r.nextInt(36).toRadixString(36)).join();
   }
 
   // ---------- network ----------
 
   void _onNet(NetEvent e) {
     if (_offline) return;
+    if (e.idTaken) {
+      final t0 = now();
+      if (_idTakenSince == 0) {
+        _idTakenSince = t0;
+      } else if (t0 - _idTakenSince > takenForGood) {
+        unawaited(_renew());
+        return;
+      }
+    } else if (e.status == NetStatus.online && !e.local) {
+      _idTakenSince = 0;
+    }
     switch (e.status) {
       case NetStatus.online:
-        me = me.copyWith(status: MeStatus.online, clearError: true);
+        me = me.copyWith(status: MeStatus.online, clearError: true, localOnly: e.local);
         _misses.clear();
         _dialAll();
         unawaited(_checkNearby());
       case NetStatus.starting:
-        me = me.copyWith(status: MeStatus.starting, clearError: true);
+        me = me.copyWith(status: MeStatus.starting, clearError: true, localOnly: false);
       case NetStatus.offline:
-        me = me.copyWith(status: MeStatus.offline, error: e.error ?? 'Cannot reach the connection server. Retrying…');
+        me = me.copyWith(status: MeStatus.offline, error: e.error ?? 'Cannot reach the connection server. Retrying…', localOnly: false);
       case NetStatus.error:
-        me = me.copyWith(status: MeStatus.error, error: e.error);
+        me = me.copyWith(status: MeStatus.error, error: e.error, localOnly: false);
     }
     _emit();
   }
@@ -399,15 +455,146 @@ class Engine {
   }
 
   void _hello(_Link link) {
+    final d = devices[link.code];
     _send(link, {
       't': 'hello',
       'v': protocolVersion,
       'name': deviceName,
       'platform': platform,
-      'paired': devices[link.code]?.paired ?? false,
+      'paired': d?.paired ?? false,
       'app': appVersion,
       'site': site,
+      'id': id,
+      'knows': d?.vk != null,
+      if (d?.pk != null) 'proof': makeProof(d!.pk!, me.code, link.code),
     });
+  }
+
+  /// Gives a saved device that takes part in proofs a key to check this device with, once.
+  void _offerKey(_Link link) {
+    final d = devices[link.code];
+    if (d == null || !d.paired || !link.modern || link.knows) return;
+    d.pk ??= newKey();
+    if (_send(link, {'t': 'key', 'k': d.pk})) link.knows = true;
+    _saveSoon(history: false);
+  }
+
+  /// Works out who sent a hello. A saved device under another code with this id, whose key checks the proof, has
+  /// changed its code: its entry moves to the new code. An id without a valid proof changes nothing.
+  void _recognise(_Link link, String hid, Object? proof) {
+    final d = devices[link.code];
+    if (proof is String) {
+      // The same device under the same code (its id may be new: two installs joined into one).
+      if (d != null && checkProof(d.vk, proof, link.code, me.code)) {
+        d.id = hid;
+        return;
+      }
+      // A saved device under another code: the one with this id first, then any that holds a key.
+      final others = devices.values.where((e) => e.code != link.code && e.vk != null).toList()
+        ..sort((x, y) => (y.id == hid ? 1 : 0) - (x.id == hid ? 1 : 0));
+      for (final e in others) {
+        if (checkProof(e.vk, proof, link.code, me.code)) return _moved(e, link.code, hid);
+      }
+    }
+    if (d?.id == null || d!.id == hid) return;
+    // Another install is now behind this code: keys given to the earlier one do not carry over.
+    d
+      ..vk = null
+      ..pk = null
+      ..id = hid;
+  }
+
+  /// [old] proved it now uses [code]: one entry under the new code, keeping your name for it and what waits for it.
+  void _moved(Device old, String code, [String? hid]) {
+    final cur = devices[code];
+    final merged = Device(
+      code: code,
+      name: cur?.name ?? old.name,
+      alias: old.alias ?? cur?.alias,
+      platform: cur?.platform ?? old.platform,
+      paired: old.paired || (cur?.paired ?? false),
+      pairedBack: cur?.pairedBack ?? false,
+      online: cur?.online ?? false,
+      lastSeen: max(old.lastSeen, cur?.lastSeen ?? 0),
+    )
+      ..id = hid ?? old.id
+      ..vk = old.vk
+      ..pk = old.pk
+      ..place = cur?.place;
+    devices.remove(old.code);
+    devices[code] = merged;
+    _misses.remove(old.code);
+    _dropDial(old.code);
+    _follow.remove(code);
+    for (final t in transfers.values) {
+      if (t.peer == old.code) t.peer = code;
+    }
+    _events.add(EngineEvent('moved', device: merged, code: old.code));
+    // The hello it got from here was written before it was recognised: say it again, and send what waits for it.
+    final link = _linkFor(code);
+    if (link != null) {
+      _hello(link);
+      _pump(link);
+    }
+    _saveSoon();
+    _emit();
+  }
+
+  /// The nearby list shows a saved device's id under another code ([movedTo]) and the user said to use it.
+  /// A device that holds a key from it is only moved once the new code proves it; until then what is sent waits for
+  /// the saved device. Without a key the user's word is all there is: the entry moves now. Returns the code to use.
+  String followDevice(String code) {
+    final d = devices[code];
+    final to = d == null ? null : movedTo(d);
+    if (d == null || to == null) return code;
+    if (d.vk == null) {
+      _moved(d, to);
+      _dial(to);
+      return to;
+    }
+    _follow[to] = code;
+    _misses.remove(to);
+    _dial(to);
+    return code;
+  }
+
+  void _checkFollow(String code) {
+    final old = _follow.remove(code);
+    final d = old == null ? null : devices[old];
+    if (d != null) _events.add(EngineEvent('notSame', device: d, code: code));
+  }
+
+  /// Offline here, but the nearby list shows its id under this other code: it has probably changed code.
+  String? movedTo(Device d) {
+    if (!d.paired || d.online || d.id == null) return null;
+    final n = nearby.where((x) => x.id == d.id && x.code != d.code).firstOrNull;
+    return n != null && !(devices[n.code]?.paired ?? false) ? n.code : null;
+  }
+
+  /// Nearby devices to show as new: not saved, and not a saved device under a new code ([movedTo]).
+  List<NearbyDevice> get nearbyNew {
+    final moved = {for (final d in devices.values) movedTo(d)};
+    return [for (final n in nearby) if (devices[n.code]?.paired != true && !moved.contains(n.code)) n];
+  }
+
+  /// The code is in use on another device for good: both run with the same stored identity. This one starts over
+  /// with a new code and id, so neither is mistaken for the other; saved devices see it as a new device.
+  Future<void> _renew() async {
+    _idTakenSince = 0;
+    await _leaveNearby();
+    final code = newCode();
+    await store.set('id', id = newDeviceId());
+    await store.set('code', code);
+    for (final d in devices.values) {
+      d.pk = null;
+    }
+    _misses.clear();
+    _saveSoon(history: false);
+    me = me.copyWith(code: code, name: _nameFor(code), status: MeStatus.starting);
+    _events.add(EngineEvent('renewed', code: code));
+    await network.stop();
+    await network.start(peerId(code), token);
+    _emit();
   }
 
   /// Tells a device where this one is. Only to a device that both sides have accepted.
@@ -422,7 +609,7 @@ class Engine {
   void _learnSite(String? from) {
     // An address the user typed wins; the built-in one gives way if the website has moved.
     final now = settings.site.trim();
-    if ((now.isNotEmpty && now != defaultSite) || from == null) return;
+    if ((now.isNotEmpty && now != defaultSite) || from == null || isOldSite(from)) return;
     final clean = cleanSite(from);
     if (clean == null || clean == site) return;
     settings.site = clean;
@@ -440,10 +627,24 @@ class Engine {
   void _onMsg(_Link link, Map<String, dynamic> m) {
     final id = '${m['id'] ?? ''}';
     switch (m['t']) {
+      case 'key':
+        final d = devices[link.code];
+        if (d != null && isKey(m['k'])) {
+          d.vk = m['k'] as String;
+          _saveSoon(history: false);
+        }
       case 'hello':
+        final hid = m['id'];
+        link.modern = isDeviceId(hid);
+        // A hello written before the key from here arrived still says no: once sent, it is known.
+        link.knows = link.knows || m['knows'] == true;
+        // Recognise it first: a saved device under a new code must not show up as a stranger asking to connect.
+        if (link.modern) _recognise(link, hid as String, m['proof']);
+        _checkFollow(link.code);
         var d = devices[link.code];
         final askedBefore = d?.pairedBack ?? false;
         d ??= devices[link.code] = Device(code: link.code, online: true);
+        if (link.modern && d.id == null && !devices.values.any((e) => e.id == hid)) d.id = hid as String;
         final name = '${m['name'] ?? ''}'.trim();
         final plat = '${m['platform'] ?? ''}';
         d.name = name.isEmpty ? 'Device' : (name.length > 60 ? name.substring(0, 60) : name);
@@ -460,6 +661,7 @@ class Engine {
           // Nobody is connected without a yes on this device, however the other one got the code.
           _events.add(EngineEvent('asks', device: d));
         }
+        _offerKey(link);
         _emit();
       case 'place':
         final lat = m['lat'];
@@ -1066,8 +1268,11 @@ class Engine {
     _emit();
   }
 
-  /// Makes a new code: devices that saved the old one can no longer reach this one.
+  /// Makes a new code. The device id and keys stay, so saved devices that hold a key from this one follow by
+  /// themselves when it calls them (they check its proof); others must add the new code.
   Future<void> newDeviceCode() async {
+    await _leaveNearby();
+    _misses.clear();
     final code = newCode();
     await store.set('code', code);
     for (final l in _links.values) {
@@ -1076,7 +1281,7 @@ class Engine {
     _links.clear();
     me = me.copyWith(code: code, name: _nameFor(code), status: MeStatus.starting);
     await network.stop();
-    await network.start(peerId(code));
+    await network.start(peerId(code), token);
     _emit();
   }
 
@@ -1089,20 +1294,75 @@ class Engine {
     if (call == null || !settings.discoverable || _stopped || me.status != MeStatus.online || _nearbyBusy) return;
     _nearbyBusy = true;
     try {
-      final data = await call(_nearbyUrl, {'code': me.code, 'name': deviceName, 'platform': platform});
+      final data = await call(_nearbyUrl, {'code': me.code, 'name': deviceName, 'platform': platform, 'id': id});
       final list = data?['devices'] is List ? data!['devices'] as List : const [];
       final next = list
           .whereType<Map>()
-          .map((d) => NearbyDevice(code: normalizeCode('${d['code'] ?? ''}') ?? '', name: '${d['name'] ?? 'Device'}', platform: '${d['platform'] ?? ''}'))
+          .map((d) => NearbyDevice(
+                code: normalizeCode('${d['code'] ?? ''}') ?? '',
+                name: '${d['name'] ?? 'Device'}',
+                platform: '${d['platform'] ?? ''}',
+                id: isDeviceId(d['id']) ? d['id'] as String : null,
+              ))
           .where((d) => d.code.isNotEmpty && d.code != me.code)
           .take(20)
           .toList();
-      nearby = next;
+      _webNearby = next;
     } catch (_) {
-      nearby = const [];
+      _webNearby = const [];
     } finally {
+      _mergeNearby();
       _nearbyBusy = false;
       _emit();
+    }
+  }
+
+  /// Devices on this Wi-Fi first (files go there fastest), then the ones the nearby service knows.
+  void _mergeNearby() {
+    final lan = settings.discoverable ? [for (final n in _lanNearby) if (!n.hidden && n.code != me.code) n] : const <NearbyDevice>[];
+    final codes = {for (final n in lan) n.code};
+    nearby = [...lan, for (final n in _webNearby) if (!codes.contains(n.code)) n];
+  }
+
+  /// Whether [code] is on this Wi-Fi or hotspot right now.
+  bool isLocal(String code) => _lanNearby.any((n) => n.code == code);
+
+  /// Whether the open link to [code] goes straight over the local network.
+  bool isDirect(String code) => _links[code]?.pipe.direct ?? false;
+
+  /// The keys the local link needs to prove both ends (lib/net/lan.dart).
+  ({String? give, String? check}) linkKeys(String code) {
+    final d = devices[code];
+    return (give: d != null && d.paired ? d.pk : null, check: d?.vk);
+  }
+
+  /// The devices on the local network changed. A saved one that just showed up is called at once (over the local
+  /// link, as the network picks it); one already linked over the internet moves to the local link when nothing is
+  /// moving, which the side with the smaller code does so both do not try at once.
+  void _onLocal(List<NearbyDevice> list) {
+    if (_stopped || _offline) return;
+    _lanNearby = list;
+    _mergeNearby();
+    _emit();
+    if (me.status != MeStatus.online) return;
+    final t0 = now();
+    for (final n in list) {
+      final d = devices[n.code];
+      if (d == null || !d.paired || n.code == me.code) continue;
+      final link = _links[n.code];
+      if (link == null || !link.open) {
+        final dialing = _dialing[n.code];
+        if (dialing != null && !dialing.$1.direct) {
+          _dialing.remove(n.code);
+          dialing.$1.close();
+        }
+        _misses.remove(n.code);
+        _dial(n.code);
+      } else if (!link.pipe.direct && link.sending == null && link.receiving == null && me.code.compareTo(n.code) < 0 && t0 - (_upgraded[n.code] ?? 0) > 30000) {
+        _upgraded[n.code] = t0;
+        // Replaces the internet link once it opens (see _attach).
+        _attach(network.dial(peerId(n.code)), n.code, me.code);
+      }
     }
   }
 

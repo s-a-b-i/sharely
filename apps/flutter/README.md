@@ -11,7 +11,7 @@ the browser extension ([docs/PROTOCOL.md](../../docs/PROTOCOL.md)), so any of th
   `Downloads/DropKiwi` on Android and in the app's Documents folder on iOS (visible in the Files app).
 - **Profile**: the name other devices see, your code, totals sent and received, saved devices, and your own
   connection server (Advanced).
-- **Links**: `https://share-ly.netlify.app/#c=CODE` opens the app when it is installed (Android App Links), else the
+- **Links**: `https://dropkiwi.vercel.app/#c=CODE` opens the app when it is installed (Android App Links), else the
   website.
 - **TV**: receive-first, two columns, works with the remote's D-pad.
 - **Watch (Wear OS)**: receive only, code and QR code on a round screen.
