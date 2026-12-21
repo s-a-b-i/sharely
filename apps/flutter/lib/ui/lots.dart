@@ -208,7 +208,7 @@ class LotArt {
 /// device ([homes]) are taller and warmer; nothing tall stands beside a device or its street ([streets]). [unit] is
 /// the size of small details. Lots are drawn once and kept, as pictures.
 class City {
-  City(this.grid, this.homes, List<List<Lot>> streets, this.dark, this.unit) {
+  City(this.grid, this.homes, List<List<Lot>> streets, this.dark, this.unit, this.frame) {
     // The lots beside the streets in use stay low, so that the street can be seen, and so do those where a name is.
     for (final s in streets) {
       for (var k = 1; k < s.length; k++) {
@@ -231,13 +231,33 @@ class City {
   final double unit;
   final _open = <Lot>{};
   final _made = <int, LotArt>{};
+  final _faded = <int, LotArt?>{};
+
+  /// The map's own box: at rest, the city is a patch in it whose edge fades out, as on the website.
+  final Size frame;
+
+  /// How far a lot is inside the patch: 1 in the middle, 0 at its rounded, uneven edge, below 0 outside it.
+  double rim(int i, int j) {
+    final c = grid.at(Lot(i.toDouble(), j.toDouble()));
+    final w = frame.width, h = frame.height;
+    if (c.dx < grid.a || c.dx > w - grid.a || c.dy < grid.b + 14 * unit || c.dy > h - grid.b) return -1;
+    final out = math.pow(((c.dx / w - 0.5).abs() * 2), 2.6) + math.pow(((c.dy / h - 0.5).abs() * 2), 2.6);
+    return 1 - out - KRandom(_i32(mul32(i, 7919) + mul32(j, 104729))).nextFloat() * 0.22;
+  }
+
+  /// The lot as part of the patch, fading towards its edge; null outside it.
+  LotArt? fadedArt(int i, int j) => _faded.putIfAbsent(key(i, j), () {
+        final r = rim(i, j);
+        return r > 0 ? _make(i, j, math.min(1.0, r * 4)) : null;
+      });
 
   /// The tallest a house gets above its lot, for knowing which lots can reach into view.
   double get tallest => 50 * unit;
 
   static int key(int i, int j) => (i + 50000) * 100000 + (j + 50000);
 
-  LotArt art(int i, int j) => _made.putIfAbsent(key(i, j), () => _make(i, j));
+  /// The lot at full strength, as it looks once the map has been dragged out to it.
+  LotArt art(int i, int j) => _made.putIfAbsent(key(i, j), () => _make(i, j, 1));
 
   /// Pictures made so far: dropped from the far side once there are many.
   void forgetFar(Set<int> keep) {
@@ -247,16 +267,23 @@ class City {
       v.dispose();
       return true;
     });
+    _faded.removeWhere((k, v) {
+      if (keep.contains(k)) return false;
+      v?.dispose();
+      return true;
+    });
   }
 
   void dispose() {
-    for (final a in _made.values) {
-      a.dispose();
+    for (final a in [..._made.values, ..._faded.values]) {
+      a?.dispose();
     }
     _made.clear();
+    _faded.clear();
   }
 
-  LotArt _make(int i, int j) {
+  LotArt _make(int i, int j, double fade) {
+    final alpha = (fade * 255).toInt();
     final l = Lot(i.toDouble(), j.toDouble());
     final c = grid.at(l);
     final cool = dark ? _coolDark : _cool;
@@ -277,15 +304,15 @@ class City {
       if (d < near) near = d;
     }
     final heat = math.pow(math.max(0, 1 - near / 4.6), 1.1).toDouble();
-    final roof = _mix(cool.roof, warm.roof, heat, 255);
-    final left = _mix(cool.left, warm.left, heat, 255);
-    final right = _mix(cool.right, warm.right, heat, 255);
+    final roof = _mix(cool.roof, warm.roof, heat, alpha);
+    final left = _mix(cool.left, warm.left, heat, alpha);
+    final right = _mix(cool.right, warm.right, heat, alpha);
 
     final groundRec = ui.PictureRecorder();
     final ground = Canvas(groundRec);
     path.reset();
     add(grid.box(c, 0.43, 0).roof);
-    ground.drawPath(path, paint..color = _mix(cool.lot, warm.lot, heat, 255));
+    ground.drawPath(path, paint..color = _mix(cool.lot, warm.lot, heat, alpha));
     final groundArt = groundRec.endRecording();
     if (homes.contains(l)) return LotArt(groundArt, null, c);
 
@@ -329,7 +356,7 @@ class City {
     fillBox(house);
     // Windows, in rows; a few houses have none.
     final rows = (high / (6.5 * unit)).toInt();
-    if (rnd.nextFloat() > 0.15) {
+    if (rnd.nextFloat() > 0.15 && fade > 0.48) {
       path.reset();
       for (var r = 0; r < rows; r++) {
         for (var k = 0; k <= 2; k++) {
@@ -340,7 +367,7 @@ class City {
           }
         }
       }
-      g.drawPath(path, paint..color = _mix(cool.glass, warm.glass, heat, 255));
+      g.drawPath(path, paint..color = _mix(cool.glass, warm.glass, heat, alpha));
     }
     // Something on the roof: a box for the lift, or a smaller floor.
     if (high > 12 * unit && rnd.nextFloat() > 0.45) fillBox(grid.box(c, size * 0.42, 4 * unit, high));
