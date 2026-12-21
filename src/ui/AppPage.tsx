@@ -81,14 +81,14 @@ export function AppPage({ invite, shared, initialFiles, initialTo, home }: { inv
   const codeOpen = useRef(false);
   const close = useCallback(() => setSheet(null), []);
 
-  // An invite link (#c=CODE) adds that device once.
+  // An invite link (#c=CODE) adds that device once, after this device is online (reach() needs it to ask the other one).
   useEffect(() => {
-    if (!state || invited.current || !invite) return;
+    if (!state || invited.current || !invite || state.me.status !== 'online') return;
     invited.current = true;
     const code = normalizeCode(invite);
     if (!code || code === state.me.code) return;
     void client
-      .call('addDevice', code)
+      .call('reach', code)
       .then(() => setDialed(code))
       .catch((e) => setBanner(e instanceof Error ? e.message : String(e)));
     history.replaceState(null, '', location.pathname + location.search);

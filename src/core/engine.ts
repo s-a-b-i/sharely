@@ -8,7 +8,7 @@
  * arrives, and a window of acknowledged bytes keeps memory flat on both sides however big the file is.
  */
 import { Peer, type DataConnection, type PeerError } from 'peerjs';
-import { codeFromPeerId, newCode, normalizeCode, peerId } from './codes';
+import { codeFromPeerId, formatCode, newCode, normalizeCode, peerId } from './codes';
 import { checkProof, isDeviceId, isKey, makeProof, newDeviceId, newKey } from './identity';
 import { friendlyName } from './names';
 import { placeOf, type Place } from './place';
@@ -123,6 +123,8 @@ export class Engine {
   private peer: Peer | null = null;
   private links = new Map<string, Link>();
   private dialing = new Map<string, { conn: DataConnection; at: number }>();
+  /** reach() waiting to hear whether a typed code belongs to a device that answers. */
+  private probes = new Map<string, (found: boolean) => void>();
   private out = new Map<string, Outgoing>();
   private incoming = new Map<string, Incoming>();
   private listeners = new Set<(s: EngineState) => void>();
@@ -296,6 +298,7 @@ export class Engine {
         if (code) {
           this.missed(code);
           this.dropDial(code);
+          this.probed(code, false);
         }
         return;
       }
@@ -517,6 +520,7 @@ export class Engine {
       }
       this.setBlocked(code, false);
       this.setOnline(code, true);
+      this.probed(code, true);
       // The hello goes first: its proof takes a moment to make (Web Crypto is asynchronous).
       void this.hello(link).finally(() => {
         if (this.links.get(code) !== link) return;
@@ -539,6 +543,10 @@ export class Engine {
     const closed = () => {
       if (this.dialing.get(code)?.conn === conn) this.dialing.delete(code);
       if (!link.openedAt && conn.peerConnection?.remoteDescription && conn.peerConnection.iceConnectionState === 'failed' && !this.links.get(code)?.open) this.setBlocked(code, true);
+      // A call that never opened but was answered (the other side sent its part) still proves the device exists. A call
+      // closed for other reasons decides nothing: when both sides dial at once, one call is dropped while the other
+      // opens. Only the server's "no such device" or reach()'s time limit mean not found.
+      if (!link.openedAt && conn.peerConnection?.remoteDescription) this.probed(code, true);
       if (this.links.get(code) !== link) return;
       this.links.delete(code);
       link.open = false;
@@ -1257,6 +1265,50 @@ export class Engine {
 
   clearHistory() {
     for (const t of [...this.transfers.values()]) if (isFinished(t)) this.removeTransfer(t.id);
+  }
+
+  private probed(code: string, found: boolean) {
+    const done = this.probes.get(code);
+    if (!done) return;
+    this.probes.delete(code);
+    done(found);
+  }
+
+  /**
+   * Adds a device by a code someone typed or scanned, but only once a device with that code answers: a mistyped or
+   * made-up code is refused instead of being saved and dialled forever. Throws a message to show when it fails.
+   */
+  async reach(code: string, name?: string, wait = 15000): Promise<Device> {
+    const c = normalizeCode(code);
+    if (!c) throw new Error('That is not a DropKiwi code. A code has 8 letters and numbers, like K7QM-2XPA.');
+    if (c === this.me.code) throw new Error('That is this device’s own code. Use the one on the other device.');
+    const had = this.devices.get(c);
+    if (had?.paired) throw new Error(`${had.alias || had.name} is already added.`);
+    if (!this.links.get(c)?.open) {
+      if (this.me.status !== 'online') throw new Error('DropKiwi is not connected yet. Try again in a moment.');
+      const found = await new Promise<boolean>((resolve) => {
+        const before = this.probes.get(c);
+        const timer = setTimeout(() => {
+          if (this.probes.get(c) === finish) this.probes.delete(c);
+          resolve(false);
+        }, wait);
+        const finish = (ok: boolean) => {
+          clearTimeout(timer);
+          before?.(ok);
+          resolve(ok);
+        };
+        this.probes.set(c, finish);
+        this.misses.delete(c);
+        this.dial(c);
+      });
+      if (!found) {
+        if (!this.devices.get(c)?.paired) this.dropDial(c);
+        throw new Error(`No device with the code ${formatCode(c)} answered. Check the code, and that DropKiwi is open on the other device.`);
+      }
+    }
+    const now = this.devices.get(c);
+    if (now?.paired) return { ...now };
+    return this.addDevice(c, name);
   }
 
   addDevice(code: string, name?: string): Device {

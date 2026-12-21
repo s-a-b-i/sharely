@@ -27,7 +27,7 @@ function useRise() {
 }
 
 /** Header: a clean white bar with a hairline, links in the middle, the app link as a violet pill. */
-function Header() {
+export function Header() {
   return (
     <header className="sticky top-0 z-40 border-b border-black/[0.06] bg-[#f7f7f9]/85 backdrop-blur-xl">
       <div className="wrap flex h-[68px] items-center gap-6">
@@ -36,9 +36,9 @@ function Header() {
         </a>
         <nav className="mx-auto hidden items-center gap-1 md:flex">
           {[
-            ['#features', 'Why DropKiwi'],
-            ['#how', 'How it works'],
-            ['#download', 'Get the app'],
+            ['/#features', 'Why DropKiwi'],
+            ['/#how', 'How it works'],
+            ['/#download', 'Get the app'],
           ].map(([href, label]) => (
             <a key={href} href={href} className={`rounded-full px-4 py-2 text-[0.9rem] text-fg/70 transition-colors hover:bg-black/[0.04] hover:text-fg ${FOCUS}`}>
               {label}
@@ -115,7 +115,7 @@ function Hero() {
   );
 }
 
-function Footer() {
+export function Footer() {
   const reduce = useReducedMotion();
   const reveal = (d: number) => (reduce ? {} : { initial: { opacity: 0, y: 16 }, whileInView: { opacity: 1, y: 0 }, viewport: { once: true, amount: 0.4 }, transition: { delay: d, duration: 0.7, ease: EASE } });
   return (
@@ -140,7 +140,7 @@ function Footer() {
               Start sending
               <ArrowRight size={17} strokeWidth={2} className="transition-transform duration-200 group-hover:translate-x-0.5" />
             </a>
-            <a href="#download" className={`btn btn-dark btn-lg ${FOCUS}`}>
+            <a href="/#download" className={`btn btn-dark btn-lg ${FOCUS}`}>
               Get the extension
             </a>
           </motion.div>
@@ -212,9 +212,9 @@ const PLATFORMS = [
 ];
 
 const FOOT: { title: string; links: [string, string][] }[] = [
-  { title: 'Product', links: [['/app', 'Open DropKiwi'], ['#features', 'Features'], ['#how', 'How to use']] },
-  { title: 'Get it', links: [['#download', 'Website'], ['#download', 'Browser extension'], ['#download', 'All devices']] },
-  { title: 'Project', links: [['https://github.com/s-a-b-i/sharely', 'Source code'], ['https://github.com/s-a-b-i/sharely/issues', 'Report a problem']] },
+  { title: 'Product', links: [['/app', 'Open DropKiwi'], ['/#features', 'Features'], ['/#how', 'How to use']] },
+  { title: 'Get it', links: [['/#download', 'Website'], ['/#download', 'Browser extension'], ['/#download', 'All devices']] },
+  { title: 'Project', links: [['https://github.com/s-a-b-i/sharely', 'Source code'], ['https://github.com/s-a-b-i/sharely/issues', 'Report a problem'], ['/privacy', 'Privacy policy']] },
 ];
 
 export function Landing() {

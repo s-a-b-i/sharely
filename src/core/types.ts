@@ -174,6 +174,8 @@ export const DEFAULT_SETTINGS: Settings = {
 /** Commands every client can call. File sending is separate because File objects cannot go through JSON. */
 export interface Commands {
   addDevice(code: string, name?: string): Device;
+  /** Adds a device by a typed or scanned code once that device answers; rejects with the reason otherwise. */
+  reach(code: string, name?: string): Promise<Device>;
   removeDevice(code: string): void;
   renameDevice(code: string, name: string): void;
   sendText(code: string, text: string): string;

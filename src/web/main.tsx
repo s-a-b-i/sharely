@@ -2,6 +2,8 @@ import { lazy, StrictMode, Suspense, type ComponentType } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Loader } from '../ui/bits';
 import { Landing } from './landing';
+import { NotFound } from './NotFound';
+import { Privacy } from './Privacy';
 import { useRoute } from './nav';
 import '../ui/theme.css';
 
@@ -30,6 +32,8 @@ function Router() {
       </Suspense>
     );
   }
+  if (route === 'privacy') return <Privacy />;
+  if (route === 'missing') return <NotFound />;
   return <Landing />;
 }
 
