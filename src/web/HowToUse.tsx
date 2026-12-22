@@ -1,66 +1,12 @@
-import { motion, useMotionValueEvent, useReducedMotion, useScroll, useSpring, useTransform, type MotionValue } from 'motion/react';
-import { useRef, useState } from 'react';
-import { Laptop, Phone } from './devices';
+import { Check, Laptop, Monitor, Smartphone, Tablet } from 'lucide-react';
+import { AnimatePresence, motion, useMotionValueEvent, useReducedMotion, useScroll, useSpring, useTransform, type MotionValue } from 'motion/react';
+import { useRef, useState, type ReactNode } from 'react';
 
-/** Real screens of the website, taken by scripts/how-shots.mjs while the devices were connected to each other. */
-const FILES = import.meta.glob<string>('./shots/*.webp', { eager: true, query: '?url', import: 'default' });
-type Frame = [name: string, alt: string];
-
-const STEPS: { title: string; text: string; device: 'laptop' | 'phone'; frames: Frame[] }[] = [
-  {
-    title: 'Open it and scan',
-    text: 'Open DropKiwi on your computer and point your phone camera at the code. On the same Wi-Fi the devices also find each other.',
-    device: 'laptop',
-    frames: [
-      ['mac-code', 'The computer shows its QR code'],
-      ['mac-waiting', 'It waits for the iPhone to accept'],
-    ],
-  },
-  {
-    title: 'Accept on the other device',
-    text: 'Nothing connects by itself. The other device asks first, and once you tap Accept they know each other for good.',
-    device: 'phone',
-    frames: [
-      ['iphone-ask', 'The iPhone asks: MacBook wants to connect'],
-      ['iphone-connected', 'Accepted: connected to the MacBook'],
-    ],
-  },
-  {
-    title: 'Choose who gets it, and send',
-    text: 'Tap one or more devices and pick photos, videos, files or a folder. Every device shows its own progress.',
-    device: 'laptop',
-    frames: [
-      ['mac-chosen', 'Three devices chosen'],
-      ['mac-sending-1', 'A video on its way to all three at once'],
-      ['mac-sending-2', 'Each one shows how far it is'],
-      ['mac-sent', 'Arrived on all three'],
-    ],
-  },
+const STEPS = [
+  { title: 'Open it and scan', text: 'Open DropKiwi on your computer and point your phone camera at the code. On the same Wi-Fi the devices also find each other.' },
+  { title: 'Accept on the other device', text: 'Nothing connects by itself. The other device asks first, and once you tap Accept they know each other for good.' },
+  { title: 'Choose who gets it, and send', text: 'Tap one or more devices and pick photos, videos, files or a folder. Every device shows its own progress.' },
 ];
-const LAPTOP = STEPS.flatMap((s, i) => (s.device === 'laptop' ? s.frames.map((f) => ({ step: i, f })) : []));
-const PHONE = STEPS.flatMap((s, i) => (s.device === 'phone' ? s.frames.map((f) => ({ step: i, f })) : []));
-
-/** Which screen of a step is showing at `t` (0..1 through the step). The first comes at once, the last stays a while. */
-const frameAt = (t: number, n: number) => Math.min(n - 1, Math.max(0, Math.floor(t * n * 1.15)));
-
-/** The screens of one device, stacked; the current one is shown. The iPhone's page starts below its camera. */
-function Screens({ list, now, below = false }: { list: { step: number; f: Frame }[]; now: string; below?: boolean }) {
-  return (
-    <div className="absolute inset-0 bg-[#f6f5fb]">
-      {list.map(({ f: [name, alt] }) => (
-        <img
-          key={name}
-          src={FILES[`./shots/${name}.webp`]}
-          alt={name === now ? alt : ''}
-          loading="lazy"
-          decoding="async"
-          draggable={false}
-          className={`absolute inset-x-0 top-0 h-full w-full object-cover object-top transition-[opacity,transform] duration-500 ease-out ${below && name !== 'iphone-connected' ? 'bg-[#7b7b7e] pt-[12%]' : ''} ${name === now ? 'scale-100 opacity-100' : 'scale-[1.02] opacity-0'}`}
-        />
-      ))}
-    </div>
-  );
-}
 
 /** How far through each step: a bar that fills as you scroll. */
 function Bar({ at, i }: { at: MotionValue<number>; i: number }) {
@@ -72,10 +18,121 @@ function Bar({ at, i }: { at: MotionValue<number>; i: number }) {
   );
 }
 
+/** One card of the little story on the right: a header with a device, and what it says. */
+function Card({ icon, name, side, children, className = '' }: { icon: ReactNode; name: string; side?: ReactNode; children: ReactNode; className?: string }) {
+  return (
+    <div className={`card3d w-full p-5 sm:p-6 ${className}`}>
+      <div className="flex items-center gap-3">
+        <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-primary-soft text-primary">{icon}</span>
+        <span className="flex-1 text-[1.05rem] font-semibold text-fg">{name}</span>
+        {side}
+      </div>
+      <div className="mt-5">{children}</div>
+    </div>
+  );
+}
+
+const Online = () => <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-[0.8rem] font-semibold text-emerald-700">Online</span>;
+
+/** Step one: the computer shows its code and waits; then somebody asks. */
+function Scan({ t }: { t: number }) {
+  return (
+    <div className="space-y-4">
+      <Card icon={<Laptop size={19} strokeWidth={2} />} name="MacBook" side={<Online />}>
+        <div className="text-[0.85rem] font-medium text-muted">Your code</div>
+        <div className="mt-1 font-mono text-[clamp(1.7rem,3vw,2.3rem)] font-semibold tracking-[0.08em] text-fg">K7QM-2XPA</div>
+        <div className="mt-4 flex items-center gap-2 text-[0.95rem] text-muted">
+          <span className="how-dots" aria-hidden="true">
+            <i />
+            <i />
+            <i />
+          </span>
+          {t < 0.55 ? 'Waiting for a device to scan it' : 'iPhone scanned the code'}
+        </div>
+      </Card>
+      <motion.div initial={false} animate={t >= 0.55 ? { opacity: 1, y: 0, scale: 1 } : { opacity: 0, y: 24, scale: 0.96 }} transition={{ type: 'spring', stiffness: 260, damping: 24 }}>
+        <Card icon={<Smartphone size={19} strokeWidth={2} />} name="iPhone">
+          <p className="text-[0.98rem] text-fg/80">Asking MacBook to connect. It has to accept first.</p>
+        </Card>
+      </motion.div>
+    </div>
+  );
+}
+
+/** Step two: the question, the tap on Accept, and then they know each other. */
+function Accept({ t }: { t: number }) {
+  const pressed = t >= 0.42;
+  const done = t >= 0.6;
+  return (
+    <Card icon={<Smartphone size={19} strokeWidth={2} />} name="iPhone">
+      <AnimatePresence mode="wait" initial={false}>
+        {!done ? (
+          <motion.div key="ask" exit={{ opacity: 0, y: -10 }} transition={{ duration: 0.2 }}>
+            <p className="text-[1.25rem] font-semibold tracking-[-0.02em] text-fg">MacBook wants to connect</p>
+            <p className="mt-1 text-[0.95rem] text-muted">Accept only a device that you know.</p>
+            <div className="mt-5 grid grid-cols-2 gap-3">
+              <span className="btn !h-12 justify-center">Decline</span>
+              <span className={`btn btn-primary !h-12 justify-center transition-transform duration-200 ${pressed ? 'translate-y-[3px] shadow-none' : ''}`}>Accept</span>
+            </div>
+          </motion.div>
+        ) : (
+          <motion.div key="done" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ type: 'spring', stiffness: 260, damping: 22 }} className="flex items-center gap-4">
+            <span className="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-emerald-500 text-white">
+              <Check size={24} strokeWidth={3} />
+            </span>
+            <span>
+              <span className="block text-[1.25rem] font-semibold tracking-[-0.02em] text-fg">Connected to MacBook</span>
+              <span className="block text-[0.95rem] text-muted">From now on they find each other by themselves.</span>
+            </span>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </Card>
+  );
+}
+
+const TO = [
+  { name: 'iPhone', icon: Smartphone, late: 0 },
+  { name: 'iPad', icon: Tablet, late: 0.1 },
+  { name: 'Office PC', icon: Monitor, late: 0.2 },
+];
+
+/** Step three: one file to three devices at once, each with its own progress. */
+function Send({ t }: { t: number }) {
+  const parts = TO.map((d) => Math.min(1, Math.max(0, (t - 0.12 - d.late) / 0.55)));
+  const all = parts.every((p) => p >= 1);
+  return (
+    <Card icon={<Laptop size={19} strokeWidth={2} />} name="MacBook" side={<span className="text-[0.9rem] font-medium text-muted">Holiday.mp4, 180 MB</span>}>
+      <ul className="space-y-4">
+        {TO.map((d, i) => {
+          const p = parts[i] as number;
+          return (
+            <li key={d.name}>
+              <div className="flex items-center gap-2.5 text-[0.98rem]">
+                <d.icon size={17} strokeWidth={2} className="text-muted" />
+                <span className="flex-1 font-medium text-fg">{d.name}</span>
+                <span className={`tabular-nums ${p >= 1 ? 'font-semibold text-emerald-600' : 'text-muted'}`}>{p >= 1 ? 'Arrived' : p > 0 ? `${Math.round(p * 100)}%` : 'Waiting'}</span>
+              </div>
+              <div className="mt-2 h-2 overflow-hidden rounded-full bg-black/[0.07]">
+                <div className={`h-full origin-left rounded-full transition-[transform,background-color] duration-200 ${p >= 1 ? 'bg-emerald-500' : 'bg-primary'}`} style={{ transform: `scaleX(${Math.max(0.02, p)})` }} />
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+      <p className={`mt-5 flex items-center gap-2 text-[0.98rem] font-semibold transition-opacity duration-300 ${all ? 'text-emerald-700 opacity-100' : 'opacity-0'}`} aria-hidden={!all}>
+        <Check size={18} strokeWidth={3} /> Arrived on all three, as it was sent
+      </p>
+    </Card>
+  );
+}
+
+const SCENES = [Scan, Accept, Send];
+
 /**
- * "How it works": the section stays in place while you scroll through it, and the scrolling itself plays it. The steps on
- * the left fill one after the other; on the right the computer and the iPhone show the real screens of each moment and
- * take turns in front. Everything follows the scroll position, from the moment the section comes into view.
+ * "How it works": the section stays in place while you scroll through it, and the scrolling plays it. The steps on the
+ * left fill one after the other; on the right, plain cards show what happens on the devices at that moment. Everything
+ * follows the scroll position from the moment the section comes into view.
  */
 export function HowToUse() {
   const reduce = useReducedMotion() ?? false;
@@ -89,27 +146,15 @@ export function HowToUse() {
   const [now, setNow] = useState({ step: 0, t: 0 });
   useMotionValueEvent(at, 'change', (v) => {
     const step = Math.min(STEPS.length - 1, Math.max(0, Math.floor(v)));
-    const t = Math.min(1, Math.max(0, v - step));
-    setNow((o) => (o.step === step && frameAt(o.t, STEPS[step]!.frames.length) === frameAt(t, STEPS[step]!.frames.length) ? o : { step, t }));
+    const t = Math.round(Math.min(1, Math.max(0, v - step)) * 40) / 40;
+    setNow((o) => (o.step === step && o.t === t ? o : { step, t }));
   });
 
-  // The picture rises and grows into place while the section comes into view.
-  const rise = useTransform(coming, [0, 1], [90, 0]);
-  const grow = useTransform(coming, [0, 1], [0.86, 1]);
-  const show = useTransform(coming, [0, 0.45], [0, 1]);
+  // The cards rise into place while the section comes into view.
+  const rise = useTransform(coming, [0, 1], [80, 0]);
+  const show = useTransform(coming, [0, 0.5], [0, 1]);
   const reveal = useTransform(coming, [0.15, 0.75], ['inset(0% 0% 100% 0%)', 'inset(0% 0% 0% 0%)']);
-  // The iPhone comes to the front for step two, and the computer steps back meanwhile.
-  const phoneIn = useTransform(at, [0.82, 1.08, 1.86, 2.1], [0, 1, 1, 0]);
-  const phoneY = useTransform(phoneIn, [0, 1], ['70%', '0%']);
-  const phoneTurn = useTransform(phoneIn, [0, 1], [6, 0]);
-  const laptopBack = useTransform(phoneIn, [0, 1], [1, 0.9]);
-  const laptopDim = useTransform(phoneIn, [0, 1], [1, 0.4]);
-  const laptopX = useTransform(phoneIn, [0, 1], ['0%', '-7%']);
-
-  const step = STEPS[now.step]!;
-  const frame = step.frames[frameAt(now.t, step.frames.length)]!;
-  const laptopNow = step.device === 'laptop' ? frame[0] : now.step < 1 ? LAPTOP[0]!.f[0] : 'mac-waiting';
-  const phoneNow = step.device === 'phone' ? frame[0] : now.step > 1 ? 'iphone-connected' : PHONE[0]!.f[0];
+  const Scene = SCENES[now.step] ?? Scan;
 
   if (reduce)
     return (
@@ -129,10 +174,10 @@ export function HowToUse() {
     );
 
   return (
-    <section id="how" ref={root} className="relative h-[360vh] lg:h-[400vh]">
+    <section id="how" ref={root} className="relative h-[330vh] lg:h-[360vh]">
       <div className="sticky top-[60px] flex h-[calc(100svh-60px)] flex-col overflow-hidden lg:top-[68px] lg:h-[calc(100svh-68px)]">
-        <div className="wrap grid h-full min-h-0 grid-rows-[auto_minmax(0,1fr)] gap-5 py-6 lg:grid-cols-[minmax(0,0.82fr)_minmax(0,1.18fr)] lg:grid-rows-1 lg:items-center lg:gap-16 lg:py-10">
-          <div className="lg:order-1">
+        <div className="wrap grid h-full min-h-0 grid-rows-[auto_minmax(0,1fr)] content-center gap-6 py-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:grid-rows-1 lg:items-center lg:gap-20 lg:py-10">
+          <div>
             <motion.h2 style={{ clipPath: reveal }} className="text-[clamp(2rem,4.4vw,3.9rem)] font-semibold leading-[1.02] tracking-[-0.05em] text-fg">
               How it works
             </motion.h2>
@@ -142,7 +187,7 @@ export function HowToUse() {
               {STEPS.map((s, i) => {
                 const on = i === now.step;
                 return (
-                  <li key={s.title} className={`relative pl-6 transition-[opacity] duration-300 max-lg:${on ? 'block' : 'hidden'} ${on ? 'opacity-100' : 'opacity-40'}`} aria-current={on ? 'step' : undefined}>
+                  <li key={s.title} className={`relative pl-6 transition-opacity duration-300 ${on ? 'opacity-100' : 'opacity-40 max-lg:hidden'}`} aria-current={on ? 'step' : undefined}>
                     <Bar at={at} i={i} />
                     <div className="py-1 lg:py-3">
                       <div className="flex items-baseline gap-3">
@@ -159,28 +204,24 @@ export function HowToUse() {
                 );
               })}
             </ol>
-            {/* What the screen shows, in words. */}
-            <p className="mt-4 flex items-baseline gap-2.5 text-[0.95rem] font-medium text-fg/70 lg:mt-10 lg:pl-6" aria-live="polite">
-              <span className="font-mono tabular-nums text-fg/45">
-                0{now.step + 1}/0{STEPS.length}
-              </span>
-              <span key={frame[0]} className="how-say">{frame[1]}</span>
-            </p>
           </div>
 
-          <motion.div style={{ y: rise, scale: grow, opacity: show }} className="relative min-h-0 lg:order-2 lg:h-[min(560px,72svh)]">
-            <div className="relative mx-auto h-full max-w-[720px]">
-              <motion.div style={{ scale: laptopBack, opacity: laptopDim, x: laptopX }} className="absolute inset-0 flex items-center origin-center">
-                <Laptop className="mx-auto w-full max-lg:max-w-[min(100%,calc((100svh-300px)*1.75))]">
-                  <Screens list={LAPTOP} now={laptopNow} />
-                </Laptop>
+          <motion.div style={{ y: rise, opacity: show }} className="relative mx-auto w-full max-w-[460px] self-start lg:self-center">
+            {/* Two card edges behind: the next steps are waiting. */}
+            <span className="absolute inset-x-6 -bottom-3 h-10 rounded-[26px] bg-white/70 shadow-[inset_0_0_0_1px_#ebe7f6]" aria-hidden="true" />
+            <span className="absolute inset-x-12 -bottom-6 h-10 rounded-[26px] bg-white/45 shadow-[inset_0_0_0_1px_#ebe7f6]" aria-hidden="true" />
+            <AnimatePresence mode="wait" initial={false}>
+              <motion.div
+                key={now.step}
+                className="relative"
+                initial={{ opacity: 0, y: 40, scale: 0.96 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: -30, scale: 0.97 }}
+                transition={{ type: 'spring', stiffness: 260, damping: 26 }}
+              >
+                <Scene t={now.t} />
               </motion.div>
-              <motion.div style={{ y: phoneY, rotate: phoneTurn, opacity: phoneIn }} className="absolute bottom-0 right-[6%] top-0 flex items-center lg:right-[12%]">
-                <Phone className="h-[min(96%,520px)] w-auto">
-                  <Screens list={PHONE} now={phoneNow} below />
-                </Phone>
-              </motion.div>
-            </div>
+            </AnimatePresence>
           </motion.div>
         </div>
       </div>
