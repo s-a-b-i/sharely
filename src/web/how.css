@@ -1,0 +1,49 @@
+/* "How it works" (HowToUse.tsx): cards that stick and stack while you scroll. Nothing above the cards may have overflow
+   hidden or a transform, or sticky stops working. The colours are DropKiwi's: white, violet, pale violet, near-black. */
+.how { padding-block: clamp(96px, 12vw, 180px); color: var(--text); }
+.how-title { font-size: clamp(48px, 8vw, 132px); line-height: 0.9; letter-spacing: -0.055em; font-weight: 600; margin: 0; }
+.how-sub { margin: 20px 0 clamp(40px, 6vw, 88px); max-width: 34ch; color: rgb(15 14 23 / 0.65); font-size: clamp(16px, 1.3vw, 20px); }
+
+.stack { display: flex; flex-direction: column; gap: 30vh; padding-bottom: 10vh; }
+.stack-card {
+  --dim: 0;
+  position: sticky;
+  top: calc(92px + var(--i) * 18px); /* below the header, each card 18px lower */
+  min-height: min(70vh, 640px);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 40px;
+  padding: clamp(22px, 3vw, 48px);
+  border-radius: 28px;
+  overflow: hidden;
+  isolation: isolate;
+  transform-origin: 50% 0;
+}
+.stack-card::after { /* the darkening, driven by --dim */
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  background: #000;
+  opacity: var(--dim);
+  pointer-events: none;
+}
+.stack-card--paper { background: #fff; color: var(--text); box-shadow: inset 0 0 0 1px #e8e4f4; }
+.stack-card--accent { background: #6c4cf5; color: #fff; }
+.stack-card--pale { background: #ebe6ff; color: var(--text); }
+.stack-card--dark { background: #17142b; color: #f4f2fb; box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.1); }
+
+.stack-top { display: flex; justify-content: space-between; opacity: 0.7; font-family: 'Geist Mono Variable', ui-monospace, monospace; font-size: 12px; letter-spacing: 0.04em; text-transform: uppercase; }
+.stack-body { position: relative; z-index: 1; display: grid; grid-template-columns: 1.25fr 1fr; gap: clamp(16px, 2vw, 32px); align-items: end; }
+.stack-title { font-size: clamp(42px, 6.4vw, 116px); line-height: 0.92; letter-spacing: -0.055em; font-weight: 600; margin: 0; }
+.stack-copy p { max-width: 40ch; font-size: clamp(16px, 1.3vw, 20px); line-height: 1.45; opacity: 0.85; margin: 0 0 20px; }
+.tags { display: flex; flex-wrap: wrap; gap: 6px; }
+.tag { padding: 5px 10px; border: 1px solid color-mix(in srgb, currentColor 22%, transparent); border-radius: 100px; font-family: 'Geist Mono Variable', ui-monospace, monospace; font-size: 11px; text-transform: uppercase; }
+.stack-glyph { position: absolute; z-index: 0; right: 3%; top: 2%; font-size: clamp(140px, 20vw, 340px); line-height: 1; opacity: 0.12; pointer-events: none; }
+
+@media (max-width: 900px) {
+  .stack { gap: 22vh; }
+  .stack-card { min-height: 66vh; top: calc(76px + var(--i) * 12px); }
+  .stack-body { grid-template-columns: 1fr; }
+}
