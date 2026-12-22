@@ -1,22 +1,12 @@
 import { Check, Laptop, Monitor, Smartphone, Tablet } from 'lucide-react';
-import { AnimatePresence, motion, useMotionValueEvent, useReducedMotion, useScroll, useSpring, useTransform, type MotionValue } from 'motion/react';
-import { useRef, useState, type ReactNode } from 'react';
+import { AnimatePresence, motion, useMotionValue, useMotionValueEvent, useReducedMotion, useScroll, useTransform, type MotionValue } from 'motion/react';
+import { useRef, useState, type ReactNode, type RefObject } from 'react';
 
 const STEPS = [
   { title: 'Open it and scan', text: 'Open DropKiwi on your computer and point your phone camera at the code. On the same Wi-Fi the devices also find each other.' },
   { title: 'Accept on the other device', text: 'Nothing connects by itself. The other device asks first, and once you tap Accept they know each other for good.' },
   { title: 'Choose who gets it, and send', text: 'Tap one or more devices and pick photos, videos, files or a folder. Every device shows its own progress.' },
 ];
-
-/** How far through each step: a bar that fills as you scroll. */
-function Bar({ at, i }: { at: MotionValue<number>; i: number }) {
-  const fill = useTransform(at, (v) => Math.min(1, Math.max(0, v - i)));
-  return (
-    <span className="absolute inset-y-0 left-0 w-[3px] overflow-hidden rounded-full bg-black/[0.08]" aria-hidden="true">
-      <motion.span className="block h-full w-full origin-top rounded-full bg-primary" style={{ scaleY: fill }} />
-    </span>
-  );
-}
 
 /** One card of the little story on the right: a header with a device, and what it says. */
 function Card({ icon, name, side, children, className = '' }: { icon: ReactNode; name: string; side?: ReactNode; children: ReactNode; className?: string }) {
@@ -128,102 +118,101 @@ function Send({ t }: { t: number }) {
 }
 
 const SCENES = [Scan, Accept, Send];
+const clamp = (v: number) => Math.min(1, Math.max(0, v));
 
 /**
- * "How it works": the section stays in place while you scroll through it, and the scrolling plays it. The steps on the
- * left fill one after the other; on the right, plain cards show what happens on the devices at that moment. Everything
- * follows the scroll position from the moment the section comes into view.
+ * One step as a card. All cards share one space and stay at the top one below the other, so they pile up: a card slides in
+ * from the left and lies on the one before, which moves back a little and fades. `enter` runs from 0 to 1 while this card
+ * comes up the screen, `next` while the next one does. Its little scene plays with them.
+ */
+function StepCard({ i, enter, next, after, mark }: { i: number; enter: MotionValue<number>; next: MotionValue<number> | null; after: MotionValue<number>; mark: RefObject<HTMLDivElement | null> }) {
+  const x = useTransform(enter, [0, 0.8], ['-12%', '0%']);
+  const rotate = useTransform(enter, [0, 0.8], [-3, 0]);
+  const appear = useTransform(enter, [0, 0.12], [0, 1]);
+  const zero = useMotionValue(0);
+  const covered = next ?? zero;
+  const back = useTransform(covered, [0.2, 1], [1, 0.92]);
+  const dim = useTransform(covered, [0.3, 1], [1, 0.45]);
+  // The last card has no card after it: it plays while the space below it scrolls by.
+  const play = useTransform(() => clamp((enter.get() - 0.6) * 2.5 + after.get() * 1.1));
+  const [t, setT] = useState(0);
+  useMotionValueEvent(play, 'change', (v) => setT((o) => (Math.round(v * 40) / 40 === o ? o : Math.round(v * 40) / 40)));
+  const Scene = SCENES[i] ?? Scan;
+  const s = STEPS[i]!;
+  return (
+    <>
+      <div ref={mark} aria-hidden="true" />
+      <motion.article
+        style={{ x, rotate, opacity: appear, scale: back, top: `calc(84px + ${i * 26}px)` }}
+        className={`sticky origin-top overflow-hidden rounded-[34px] bg-[#f3f0fd] p-5 shadow-[inset_0_0_0_1px_#e4def7,0_-18px_50px_-30px_rgb(60_40_150/0.28),0_24px_60px_-30px_rgb(60_40_150/0.3)] sm:p-9 ${next ? 'mb-[38svh]' : 'mb-[46svh]'}`}
+      >
+        <motion.div style={{ opacity: dim }}>
+          <div className="flex items-baseline gap-3">
+            <span className="font-mono text-[1rem] font-semibold tabular-nums text-primary">0{i + 1}</span>
+            <h3 className="text-[clamp(1.5rem,3vw,2.2rem)] font-semibold leading-[1.1] tracking-[-0.035em] text-fg">{s.title}</h3>
+          </div>
+          <p className="mt-3 max-w-[52ch] text-[1.02rem] leading-relaxed text-fg/75 sm:text-[1.1rem]">{s.text}</p>
+          <div className="mt-6 sm:mt-8">
+            <Scene t={t} />
+          </div>
+        </motion.div>
+      </motion.article>
+    </>
+  );
+}
+
+/** The three cards in one space, so that they stay on top of each other. */
+function Stack() {
+  const m0 = useRef<HTMLDivElement>(null);
+  const m1 = useRef<HTMLDivElement>(null);
+  const m2 = useRef<HTMLDivElement>(null);
+  const m3 = useRef<HTMLDivElement>(null);
+  const range = ['start end', 'start 90px'] as const;
+  const { scrollYProgress: e0 } = useScroll({ target: m0, offset: [...range] });
+  const { scrollYProgress: e1 } = useScroll({ target: m1, offset: [...range] });
+  const { scrollYProgress: e2 } = useScroll({ target: m2, offset: [...range] });
+  const { scrollYProgress: e3 } = useScroll({ target: m3, offset: ['start end', 'start 45%'] });
+  return (
+    <div className="relative mt-10 pb-[12svh]">
+      <StepCard i={0} enter={e0} next={e1} after={e1} mark={m0} />
+      <StepCard i={1} enter={e1} next={e2} after={e2} mark={m1} />
+      <StepCard i={2} enter={e2} next={null} after={e3} mark={m2} />
+      <div ref={m3} className="h-px" aria-hidden="true" />
+    </div>
+  );
+}
+
+/**
+ * "How it works": three cards in one column that stack on each other while you scroll, each showing in plain cards what
+ * happens on the devices at that moment. A plain list with reduced motion.
  */
 export function HowToUse() {
   const reduce = useReducedMotion() ?? false;
-  const root = useRef<HTMLElement>(null);
-  // Coming into view: from the section's top at the bottom of the screen until it reaches the top.
-  const { scrollYProgress: coming } = useScroll({ target: root, offset: ['start end', 'start start'] });
-  // While it stays in place.
-  const { scrollYProgress: through } = useScroll({ target: root, offset: ['start start', 'end end'] });
-  const soft = useSpring(through, { stiffness: 160, damping: 30, restDelta: 0.0005 });
-  const at = useTransform(soft, (v) => v * STEPS.length);
-  const [now, setNow] = useState({ step: 0, t: 0 });
-  useMotionValueEvent(at, 'change', (v) => {
-    const step = Math.min(STEPS.length - 1, Math.max(0, Math.floor(v)));
-    const t = Math.round(Math.min(1, Math.max(0, v - step)) * 40) / 40;
-    setNow((o) => (o.step === step && o.t === t ? o : { step, t }));
-  });
-
-  // The cards rise into place while the section comes into view.
-  const rise = useTransform(coming, [0, 1], [80, 0]);
-  const show = useTransform(coming, [0, 0.5], [0, 1]);
-  const reveal = useTransform(coming, [0.15, 0.75], ['inset(0% 0% 100% 0%)', 'inset(0% 0% 0% 0%)']);
-  const Scene = SCENES[now.step] ?? Scan;
-
-  if (reduce)
-    return (
-      <section id="how" className="wrap py-24 sm:py-32">
-        <h2 className="text-[clamp(2.3rem,4.6vw,4rem)] font-semibold leading-[1.02] tracking-[-0.05em] text-fg">How it works</h2>
-        <ol className="mt-10 grid gap-10 lg:grid-cols-3">
-          {STEPS.map((s, i) => (
-            <li key={s.title}>
-              <h3 className="text-[1.5rem] font-semibold tracking-[-0.03em] text-fg">
-                <span className="text-primary">{i + 1}.</span> {s.title}
-              </h3>
-              <p className="mt-3 text-[1.08rem] leading-relaxed text-fg/75">{s.text}</p>
-            </li>
-          ))}
-        </ol>
-      </section>
-    );
-
   return (
-    <section id="how" ref={root} className="relative h-[330vh] lg:h-[360vh]">
-      <div className="sticky top-[60px] flex h-[calc(100svh-60px)] flex-col overflow-hidden lg:top-[68px] lg:h-[calc(100svh-68px)]">
-        <div className="wrap grid h-full min-h-0 grid-rows-[auto_minmax(0,1fr)] content-center gap-6 py-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:grid-rows-1 lg:items-center lg:gap-20 lg:py-10">
-          <div>
-            <motion.h2 style={{ clipPath: reveal }} className="text-[clamp(2rem,4.4vw,3.9rem)] font-semibold leading-[1.02] tracking-[-0.05em] text-fg">
-              How it works
-            </motion.h2>
-            <p className="mt-2 text-[1.02rem] text-fg/70 lg:mt-4 lg:text-[1.12rem]">Three steps, and you only do the first two once.</p>
-            {/* Phones: only the step that is playing. Computers: all three, the one playing in full. */}
-            <ol className="mt-5 lg:mt-12 lg:space-y-2">
-              {STEPS.map((s, i) => {
-                const on = i === now.step;
-                return (
-                  <li key={s.title} className={`relative pl-6 transition-opacity duration-300 ${on ? 'opacity-100' : 'opacity-40 max-lg:hidden'}`} aria-current={on ? 'step' : undefined}>
-                    <Bar at={at} i={i} />
-                    <div className="py-1 lg:py-3">
-                      <div className="flex items-baseline gap-3">
-                        <span className="font-mono text-[0.95rem] font-semibold tabular-nums text-primary">0{i + 1}</span>
-                        <h3 className="text-[clamp(1.25rem,2vw,1.7rem)] font-semibold leading-tight tracking-[-0.03em] text-fg">{s.title}</h3>
-                      </div>
-                      <div className={`grid transition-[grid-template-rows] duration-500 ease-out ${on ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]'}`}>
-                        <p className="overflow-hidden text-[1rem] leading-relaxed text-fg/75 lg:text-[1.08rem]">
-                          <span className="block max-w-[42ch] pt-2">{s.text}</span>
-                        </p>
-                      </div>
-                    </div>
-                  </li>
-                );
-              })}
-            </ol>
-          </div>
-
-          <motion.div style={{ y: rise, opacity: show }} className="relative mx-auto w-full max-w-[460px] self-start lg:self-center">
-            {/* Two card edges behind: the next steps are waiting. */}
-            <span className="absolute inset-x-6 -bottom-3 h-10 rounded-[26px] bg-white/70 shadow-[inset_0_0_0_1px_#ebe7f6]" aria-hidden="true" />
-            <span className="absolute inset-x-12 -bottom-6 h-10 rounded-[26px] bg-white/45 shadow-[inset_0_0_0_1px_#ebe7f6]" aria-hidden="true" />
-            <AnimatePresence mode="wait" initial={false}>
-              <motion.div
-                key={now.step}
-                className="relative"
-                initial={{ opacity: 0, y: 40, scale: 0.96 }}
-                animate={{ opacity: 1, y: 0, scale: 1 }}
-                exit={{ opacity: 0, y: -30, scale: 0.97 }}
-                transition={{ type: 'spring', stiffness: 260, damping: 26 }}
-              >
-                <Scene t={now.t} />
-              </motion.div>
-            </AnimatePresence>
-          </motion.div>
-        </div>
+    <section id="how" className="wrap pt-24 sm:pt-32">
+      <div className="mx-auto max-w-[680px]">
+        <h2 className="text-[clamp(2.3rem,4.6vw,3.9rem)] font-semibold leading-[1.02] tracking-[-0.05em] text-fg">How it works</h2>
+        <p className="mt-3 text-[1.08rem] text-fg/70">Three steps, and you only do the first two once.</p>
+        {reduce ? (
+          <ol className="mt-10 space-y-6">
+            {STEPS.map((s, i) => {
+              const Scene = SCENES[i] ?? Scan;
+              return (
+                <li key={s.title} className="rounded-[34px] bg-[#f3f0fd] p-6 shadow-[inset_0_0_0_1px_#e4def7]">
+                  <h3 className="text-[1.6rem] font-semibold tracking-[-0.03em] text-fg">
+                    <span className="text-primary">0{i + 1}</span> {s.title}
+                  </h3>
+                  <p className="mt-3 text-[1.05rem] leading-relaxed text-fg/75">{s.text}</p>
+                  <div className="mt-6">
+                    <Scene t={1} />
+                  </div>
+                </li>
+              );
+            })}
+          </ol>
+        ) : (
+          <Stack />
+        )}
       </div>
     </section>
   );
