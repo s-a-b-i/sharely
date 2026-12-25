@@ -145,23 +145,18 @@ class MainActivity : FlutterActivity() {
     }
 
     /** What the settings page that was opened decides, read when the user is back. */
-    private var settingsCheck: () -> Boolean = { app.allFiles() }
+    private var settingsCheck: () -> Boolean = { false }
 
-    /** Android 11 and later: the system's "All files access" page for DropKiwi; the answer comes when the user is back. */
+    /**
+     * Access for DropKiwi's own file browser (App.filesAccess): the storage permission before Android 11, the photo,
+     * video and music permissions after. No "All files access": Google Play does not allow it for this kind of app.
+     */
     private fun askAllFiles(result: MethodChannel.Result) {
-        if (app.allFiles()) return result.success(true)
-        if (Build.VERSION.SDK_INT < 30) {
-            permissionWait?.success(false)
-            permissionWait = result
-            return requestPermissions(arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE, Manifest.permission.WRITE_EXTERNAL_STORAGE), ASK_FILES)
-        }
-        val mine = Intent(android.provider.Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:$packageName"))
-        val all = Intent(android.provider.Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION)
-        val i = listOf(mine, all).firstOrNull { it.resolveActivity(packageManager) != null } ?: return result.success(false)
-        settingsWait?.success(false)
-        settingsCheck = { app.allFiles() }
-        settingsWait = result
-        startActivity(i)
+        if (app.filesAccess()) return result.success(true)
+        if (Build.VERSION.SDK_INT >= 30) return askMedia(result)
+        permissionWait?.success(false)
+        permissionWait = result
+        requestPermissions(arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE, Manifest.permission.WRITE_EXTERNAL_STORAGE), ASK_FILES)
     }
 
     override fun onResume() {

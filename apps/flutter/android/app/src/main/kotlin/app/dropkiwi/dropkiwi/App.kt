@@ -78,6 +78,8 @@ class App : Application() {
                 "model" -> result.success(model())
                 "volumes" -> worker.execute { val v = runCatching { volumes() }.getOrDefault(emptyList()); main.post { result.success(v) } }
                 "allFiles" -> result.success(allFiles())
+                "filesAccess" -> result.success(filesAccess())
+                "anywhere" -> result.success(Build.VERSION.SDK_INT < 30 || Environment.isExternalStorageManager())
                 "notificationsOn" -> result.success(NotificationManagerCompat.from(this).areNotificationsEnabled())
                 "buzz" -> {
                     buzz()
@@ -151,8 +153,8 @@ class App : Application() {
 
     /**
      * The storage this device has: its own, and any memory card or USB drive that is in. [path] is the folder DropKiwi
-     * can write to there: the whole card with "All files access" on Android 11 and later; on older Android a card only
-     * lets an app write to its own folder on it.
+     * can write to there: the whole card only with "All files access" (which the Play version does not have); otherwise
+     * a card lets an app write to its own folder on it, which Android removes with the app.
      */
     private fun volumes(): List<Map<String, Any?>> {
         val sm = getSystemService(StorageManager::class.java) ?: return emptyList()
@@ -162,7 +164,7 @@ class App : Application() {
                 File(v.javaClass.getMethod("getPath").invoke(v) as String)
             }.getOrNull()
             root ?: return@mapNotNull null
-            val path = if (v.isRemovable && Build.VERSION.SDK_INT < 30) own.firstOrNull { it.absolutePath.startsWith(root.absolutePath) } ?: return@mapNotNull null else root
+            val path = if (v.isRemovable && (Build.VERSION.SDK_INT < 30 || !Environment.isExternalStorageManager())) own.firstOrNull { it.absolutePath.startsWith(root.absolutePath) } ?: return@mapNotNull null else root
             val st = runCatching { StatFs(path.absolutePath) }.getOrNull()
             mapOf(
                 "path" to path.absolutePath,
@@ -172,6 +174,21 @@ class App : Application() {
                 "free" to (st?.availableBytes ?: 0L),
                 "total" to (st?.totalBytes ?: 0L),
             )
+        }
+    }
+
+    /**
+     * What DropKiwi's own file browser can show. Android 11 and later: photos, videos and music (and always its own
+     * files); older Android: all storage, with the storage permission.
+     */
+    fun filesAccess(): Boolean {
+        fun has(p: String) = checkSelfPermission(p) == PackageManager.PERMISSION_GRANTED
+        return when {
+            Build.VERSION.SDK_INT >= 30 && Environment.isExternalStorageManager() -> true
+            Build.VERSION.SDK_INT >= 34 -> has(Manifest.permission.READ_MEDIA_IMAGES) || has(Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED) || has(Manifest.permission.READ_MEDIA_AUDIO)
+            Build.VERSION.SDK_INT >= 33 -> has(Manifest.permission.READ_MEDIA_IMAGES) || has(Manifest.permission.READ_MEDIA_AUDIO)
+            Build.VERSION.SDK_INT >= 30 -> has(Manifest.permission.READ_EXTERNAL_STORAGE)
+            else -> has(Manifest.permission.WRITE_EXTERNAL_STORAGE)
         }
     }
 

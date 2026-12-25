@@ -42,7 +42,9 @@ class SettingsScreen extends StatelessWidget {
                   constraints: const BoxConstraints(minHeight: 48),
                   child: Row(children: [
                     Expanded(child: Semantics(header: true, child: Text('Settings', style: Txt.title.copyWith(color: c.text)))),
-                    RoundButton(Ico.Help, 'Ask for help', back: c.surface, size: 42, edge: c.edge, onTap: () => openSheet<void>(context, (_) => const _HelpSheet())),
+                    // The help form (FormSubmit) is for early testers only: builds for Google Play leave it out
+                    // (flutter build appbundle --dart-define=STORE=play).
+                    if (!playStore) RoundButton(Ico.Help, 'Ask for help', back: c.surface, size: 42, edge: c.edge, onTap: () => openSheet<void>(context, (_) => const _HelpSheet())),
                   ]),
                 ),
               ),
@@ -547,6 +549,9 @@ Future<String?> checkSite(String address) async {
 const _helpTo = 'mycomputer2214@gmail.com';
 
 /// Write to the people making DropKiwi: what happened, a way to answer, and a file if it helps (a screenshot).
+/// Built for Google Play (--dart-define=STORE=play).
+const playStore = String.fromEnvironment('STORE') == 'play';
+
 class _HelpSheet extends StatefulWidget {
   const _HelpSheet();
   @override
