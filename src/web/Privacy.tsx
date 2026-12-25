@@ -2,7 +2,7 @@ import { FOCUS } from '../ui/components';
 import { Footer, Header } from './landing';
 
 /** The privacy policy (also the one the Chrome Web Store listing links to). Plain words; keep it true to the code. */
-const UPDATED = '21 December 2026';
+const UPDATED = '23 December 2026';
 
 const SECTIONS: { title: string; body: React.ReactNode }[] = [
   {
@@ -61,6 +61,11 @@ const SECTIONS: { title: string; body: React.ReactNode }[] = [
             server forgets the entry within about 90 seconds. Entries are filed under a one-way hash of your network address;
             the address itself is not stored.
           </li>
+          <li>
+            <b>The same Wi-Fi or hotspot (Android app).</b> The app announces itself on the local network with a random
+            temporary id that says nothing about you or your device. DropKiwi apps that hear it then exchange their device
+            code, device name, platform and random device id over an encrypted connection, without any server.
+          </li>
         </ul>
       </>
     ),
@@ -108,6 +113,35 @@ const SECTIONS: { title: string; body: React.ReactNode }[] = [
         <li>
           <b>Access to sites (optional, off until you allow it):</b> only to fetch an image you right-click, so it can be
           sent as a file. Nothing is read from any page otherwise.
+        </li>
+      </ul>
+    ),
+  },
+  {
+    title: 'Android app permissions',
+    body: (
+      <ul>
+        <li>
+          <b>Photos, videos and music:</b> to show them in the Send screen (and on a TV, in DropKiwi's own browser) so you
+          can pick what to send. Nothing is read until you open it, and nothing goes anywhere you did not choose.
+        </li>
+        <li>
+          <b>Install apps:</b> only when you tap Install on an app another of your devices sent. Android asks you to confirm
+          every install.
+        </li>
+        <li>
+          <b>Notifications and running in the background:</b> to keep receiving and show progress while DropKiwi is not on
+          screen. The ongoing notification has a button to go offline.
+        </li>
+        <li>
+          <b>Nearby Wi-Fi devices and Wi-Fi:</b> to find your devices on the same network, and to share over your
+          phone&apos;s own hotspot when there is no Wi-Fi. They are not used to find your location.
+        </li>
+        <li>
+          <b>Location (optional):</b> only for the &quot;Distances&quot; setting described above.
+        </li>
+        <li>
+          <b>Scanning a QR code:</b> done by Google Play services&apos; scanner. DropKiwi itself has no camera permission.
         </li>
       </ul>
     ),

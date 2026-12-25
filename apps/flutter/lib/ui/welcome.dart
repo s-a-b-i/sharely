@@ -11,7 +11,7 @@ import 'icons.dart';
 Future<void> welcomeOnce(BuildContext context, Hop hop) async {
   if (!Native.android || hop.engine.settings.welcomed) return;
   final notes = await Native.notificationsOn();
-  final files = await Native.allFiles();
+  final files = await Native.filesAccess();
   if (!context.mounted) return;
   // A TV has no file picker, so DropKiwi shows the files itself; phones use the system picker and need nothing.
   final tv = hop.kind == DeviceKind.tv;
@@ -70,7 +70,7 @@ class _WelcomeState extends State<_Welcome> {
               _Ask(
                 icon: Ico.Folder,
                 title: 'Files',
-                hint: 'Choose files to send and open what you receive. This TV has no file picker, so DropKiwi shows them itself.',
+                hint: 'Send photos, videos and music, and open what you receive. This TV has no file picker, so DropKiwi shows them itself.',
                 on: _files,
                 first: _notes && !_files,
                 allow: () async {

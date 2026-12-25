@@ -1,6 +1,7 @@
 // Every screen at the sizes it really meets (a TV is only 960 x 540 points, a small phone with large text, a watch).
 // It always runs: anything that overflows ("BOTTOM OVERFLOWED BY 57 PIXELS") fails it. With
-// `SHOTS=1 flutter test test/shots_test.dart` it also writes PNGs to build/shots, to look at.
+// `SHOTS=1 flutter test test/shots_test.dart` it also writes PNGs to build/shots, to look at. With STORE=1 it writes the
+// Google Play screenshots instead (phone 2160 x 3840, TV 3840 x 2160) to build/store.
 // The engine is never started; its state is set by hand below, so nothing goes over a network.
 import 'dart:async';
 import 'dart:io';
@@ -23,6 +24,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'fakes.dart';
 
 final _on = Platform.environment['SHOTS'] == '1';
+final _store = Platform.environment['STORE'] == '1';
 const _now = 1766150000000;
 
 Engine _engine({String platform = 'DropKiwi app on Android', bool devices = true, bool one = false, bool busy = false, bool request = false, bool history = false, String? places}) {
@@ -84,9 +86,9 @@ Future<void> _fonts() async {
 }
 
 Future<void> _shot(WidgetTester tester, String name, Engine engine,
-    {Size size = const Size(412, 915), bool dark = false, DeviceKind kind = DeviceKind.phone, double text = 1, Future<void> Function()? act, void Function(Hop hop)? prep}) async {
-  tester.view.physicalSize = size * 2;
-  tester.view.devicePixelRatio = 2;
+    {Size size = const Size(412, 915), bool dark = false, DeviceKind kind = DeviceKind.phone, double text = 1, Future<void> Function()? act, void Function(Hop hop)? prep, double ratio = 2, String? dir}) async {
+  tester.view.physicalSize = size * ratio;
+  tester.view.devicePixelRatio = ratio;
   tester.platformDispatcher.textScaleFactorTestValue = text;
   tester.platformDispatcher.platformBrightnessTestValue = dark ? Brightness.dark : Brightness.light;
   final hop = Hop(engine, kind);
@@ -122,12 +124,13 @@ Future<void> _shot(WidgetTester tester, String name, Engine engine,
   }
   final problem = tester.takeException();
   final boundary = key.currentContext!.findRenderObject()! as RenderRepaintBoundary;
-  if (_on) {
+  if (_on || dir != null) {
    await tester.runAsync(() async {
-    final ui.Image img = await boundary.toImage(pixelRatio: 2);
+    final ui.Image img = await boundary.toImage(pixelRatio: ratio);
     final png = await img.toByteData(format: ui.ImageByteFormat.png);
-    Directory('build/shots').createSync(recursive: true);
-    File('build/shots/$name.png').writeAsBytesSync(png!.buffer.asUint8List());
+    final out = dir ?? 'build/shots';
+    Directory(out).createSync(recursive: true);
+    File('$out/$name.png').writeAsBytesSync(png!.buffer.asUint8List());
    });
   }
   expect(problem, isNull, reason: '$name: something did not fit');
@@ -200,4 +203,29 @@ void main() {
     addTearDown(tester.view.reset);
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
   });
+
+  // Google Play screenshots: a 9:16 phone at 2160 x 3840 and a TV at 3840 x 2160 (Play's largest, so they stay sharp), light theme.
+  testWidgets('store', (tester) async {
+    const phone = Size(360, 640), tv = Size(960, 540), out = 'build/store';
+    // On the TV shots the TV is this device, so it is not also in its own list.
+    Engine onTv({bool one = false, bool busy = false, bool history = false, bool devices = true}) {
+      final e = _engine(platform: 'DropKiwi app on Android TV', one: one, busy: busy, history: history, devices: devices);
+      e.me = const Me(code: 'K7QM2XPA', name: 'Living room TV', status: MeStatus.online);
+      e.devices.remove('CCCC4444');
+      e.transfers.remove('h4');
+      return e;
+    }
+    await _shot(tester, 'phone-1-home', _engine(), size: phone, ratio: 6, dir: out);
+    await _shot(tester, 'phone-2-send', _engine(), size: phone, ratio: 6, dir: out, act: () => tester.tap(find.bySemanticsLabel('Send').first));
+    await _shot(tester, 'phone-3-busy', _engine(busy: true), size: phone, ratio: 6, dir: out);
+    await _shot(tester, 'phone-4-request', _engine(request: true), size: phone, ratio: 6, dir: out);
+    await _shot(tester, 'phone-5-files', _engine(busy: true, history: true), size: phone, ratio: 6, dir: out, act: () => tester.tap(find.bySemanticsLabel(RegExp(r'^Files'))));
+    await _shot(tester, 'phone-6-connect', _engine(devices: false), size: phone, ratio: 6, dir: out, act: () => tester.tap(find.bySemanticsLabel(RegExp('^Show it larger'))));
+    await _shot(tester, 'tv-1-home', onTv(), size: tv, kind: DeviceKind.tv, ratio: 4, dir: out);
+    await _shot(tester, 'tv-2-busy', onTv(busy: true), size: tv, kind: DeviceKind.tv, ratio: 4, dir: out);
+    await _shot(tester, 'tv-3-files', onTv(one: true, history: true), size: tv, kind: DeviceKind.tv, ratio: 4, dir: out,
+        act: () => tester.tap(find.text('Files').first));
+    await _shot(tester, 'tv-4-empty', onTv(devices: false), size: tv, kind: DeviceKind.tv, ratio: 4, dir: out);
+    addTearDown(tester.view.reset);
+  }, skip: !_store);
 }

@@ -3,7 +3,7 @@
     "relation": ["delegate_permission/common.handle_all_urls"],
     "target": {
       "namespace": "android_app",
-      "package_name": "app.dropkiwi.dropkiwi",
+      "package_name": "app.extbeacon.dropkiwi",
       "sha256_cert_fingerprints": [
         "B4:D0:94:38:C2:55:E9:35:B5:14:E2:17:CB:25:D3:2D:C8:3A:03:38:60:17:9C:42:E5:23:C3:AD:BB:BD:6E:FE"
       ]

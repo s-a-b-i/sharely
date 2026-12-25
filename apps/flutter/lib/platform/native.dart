@@ -321,7 +321,29 @@ class Native {
     }
   }
 
-  /// Opens the system page that turns on "All files access" for DropKiwi. True once it is on, when the user is back.
+  /// What DropKiwi's own file browser may show: photos, videos and music on Android 11 and later (and always the files
+  /// DropKiwi received), all storage on older Android.
+  static Future<bool> filesAccess() async {
+    if (!android) return false;
+    try {
+      return await _call<bool>(_app, 'filesAccess') ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Whether received files may be saved in any folder the user picks: older Android, or "All files access" (which the
+  /// Google Play version does not have). Otherwise only Downloads or DropKiwi's own folder on a memory card.
+  static Future<bool> anywhere() async {
+    if (!android) return false;
+    try {
+      return await _call<bool>(_app, 'anywhere') ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Asks for what [filesAccess] needs: Android's photo, video and music question, or the storage one on older Android.
   static Future<bool> askAllFiles() async {
     if (!android) return false;
     try {

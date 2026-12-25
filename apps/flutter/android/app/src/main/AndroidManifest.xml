@@ -28,11 +28,11 @@
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" tools:node="remove" />
     <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" tools:node="remove" />
     <!--
-      Phones pick files with the system picker, which needs no storage permission, and save to Download/DropKiwi,
-      which needs none either. "All files access" is asked only when someone chooses to save somewhere else (a memory
-      card, a USB drive) or uses DropKiwi's own file browser, which TVs need because they have no system picker.
+      No "All files access" (Google Play allows it only for file managers and the like). Phones pick files with the system
+      picker and save to Download/DropKiwi, which need no permission. A TV has no picker: DropKiwi's own browser shows
+      photos, videos and music (the media permissions below) and the files DropKiwi received itself.
     -->
-    <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" tools:ignore="ScopedStorage" />
+    <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" tools:node="remove" />
     <!-- The Send drawer's own gallery and music list, like a file-sharing app shows them; asked when it first opens. -->
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" tools:replace="android:maxSdkVersion" />
     <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
@@ -45,6 +45,14 @@
     <!-- One APK for phones, tablets, TVs and watches: none of these are required. -->
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
     <uses-feature android:name="android.software.leanback" android:required="false" />
+    <!-- The location and Wi-Fi permissions make Google Play assume GPS and Wi-Fi are required, which would hide the app
+         from TVs (often wired, never GPS). Both are optional here. -->
+    <uses-feature android:name="android.hardware.location" android:required="false" />
+    <uses-feature android:name="android.hardware.location.gps" android:required="false" />
+    <uses-feature android:name="android.hardware.location.network" android:required="false" />
+    <uses-feature android:name="android.hardware.wifi" android:required="false" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
+    <uses-feature android:name="android.hardware.camera.autofocus" android:required="false" />
 
     <application
         android:label="DropKiwi"

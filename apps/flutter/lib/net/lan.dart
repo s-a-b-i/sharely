@@ -18,7 +18,10 @@ import 'peerjs.dart' show trace;
 /// The local link (docs/PROTOCOL.md, "Local link"): devices on the same Wi-Fi or hotspot find each other with UDP
 /// beacons and talk over TCP straight to each other, with no internet and no server. Much faster than WebRTC.
 ///
-/// Each link agrees fresh AES-256-GCM keys with ECDH (P-256) and seals every frame after the set-up. Anyone can
+/// A beacon says nothing about the device: only a random id that changes with every start, and a port. Who it is (code,
+/// name, platform, device id) is told over an encrypted connection ([_introduce]).
+///
+/// Each link agrees fresh AES-256-GCM keys with ECDH (P-256) and seals every frame after that, the rest of the set-up included. Anyone can
 /// connect, so who is on the other end is proved with the keys saved devices swap: each side sends an HMAC of the
 /// set-up (both ECDH keys and a nonce), so nobody in between can swap the keys. A saved device that cannot prove
 /// itself is refused; a new device is let in, and the engine asks the user, as for any new device.
@@ -59,6 +62,14 @@ class LanNetwork implements LocalNetwork {
   bool _up = false;
   bool _stopped = true;
   final _peers = <String, _Peer>{};
+
+  /// What this device's beacons carry instead of who it is: random, new with every start and whenever its name or
+  /// another part of its card changes (so the others ask again).
+  String _token = '';
+  LanMe? _told;
+
+  /// Beacon ids being asked who they are, or asked lately: when to ask again, and how often it failed.
+  final _asked = <String, ({DateTime next, int fails})>{};
   final _pipes = <LanPipe>{};
 
   /// Addresses learnt outside discovery (a hotspot QR code): beacons also go straight there.
@@ -99,6 +110,8 @@ class LanNetwork implements LocalNetwork {
   Future<void> start(String id, [String token = '']) async {
     _id = id;
     _stopped = false;
+    _token = newDeviceId();
+    _told = me();
     try {
       _server ??= await ServerSocket.bind(InternetAddress.anyIPv4, 0);
       _server!.listen((s) => unawaited(_accept(s)), onError: (Object e) => trace('lan server: $e'));
@@ -148,6 +161,7 @@ class LanNetwork implements LocalNetwork {
     _udp?.close();
     _udp = null;
     _peers.clear();
+    _asked.clear();
     _publish();
   }
 
@@ -215,13 +229,22 @@ class LanNetwork implements LocalNetwork {
     if (_peers.values.any((p) => now.difference(p.seen) >= forgetAfter)) {
       _peers.removeWhere((_, p) => now.difference(p.seen) >= forgetAfter);
     }
+    _asked.removeWhere((_, a) => now.difference(a.next) > const Duration(minutes: 1));
     _publish();
+    final card = me();
+    if (card != _told) {
+      _told = card;
+      _token = newDeviceId();
+    }
     if (_up) _beacon();
   }
 
-  Uint8List _beaconBytes() {
+  Uint8List _beaconBytes() => utf8.encode(jsonEncode({'dk': 2, 's': _token, 'port': port}));
+
+  /// Who this device is. Only ever sent sealed.
+  Map<String, Object?> _card() {
     final m = me();
-    return utf8.encode(jsonEncode({'dk': 1, 'p': _id, 'port': port, 'n': m.name, 'pl': m.platform, 'id': m.id, if (m.hidden) 'h': true}));
+    return {'p': _id, 's': _token, 'port': port, 'n': m.name, 'pl': m.platform, 'id': m.id, if (m.hidden) 'h': true};
   }
 
   void _beacon([(InternetAddress, int)? only]) {
@@ -243,32 +266,71 @@ class LanNetwork implements LocalNetwork {
   }
 
   void _heard(Datagram d) {
-    Map<String, dynamic> m;
+    if (_stopped) return;
+    final Object? s, port;
     try {
       final j = jsonDecode(utf8.decode(d.data));
-      if (j is! Map<String, dynamic> || j['dk'] != 1) return;
-      m = j;
+      if (j is! Map<String, dynamic> || j['dk'] != 2) return;
+      s = j['s'];
+      port = j['port'];
     } catch (_) {
       return;
     }
-    final peer = m['p'];
-    final port = m['port'];
-    if (peer is! String || peer == _id || codeFromPeerId(peer) == null) return;
-    if (port is! int || port <= 0 || port > 65535) return;
-    final was = _peers[peer];
-    // A network full of made-up beacons must not grow this list (or the answers) without end.
-    if (was == null && _peers.length >= 64) return;
-    final next = _Peer(d.address, port, DateTime.now(), _text(m['n'], 60), _text(m['pl'], 60), isDeviceId(m['id']) ? m['id'] as String : null, m['h'] == true);
-    _peers[peer] = next;
-    // Someone new: answer at once and straight back, so they need not wait for the next beacon (and find this
-    // device even when they could not take the discovery port).
-    if (was == null || was.address != next.address || DateTime.now().difference(was.answered) > const Duration(seconds: 3)) {
-      next.answered = DateTime.now();
-      _beacon((d.address, d.port));
-    } else {
-      next.answered = was.answered;
+    if (!isDeviceId(s) || s == _token || !_isPort(port)) return;
+    final now = DateTime.now();
+    for (final MapEntry(key: peer, value: was) in _peers.entries) {
+      if (was.token != s) continue;
+      final next = was.at(d.address, port as int, now);
+      _peers[peer] = next;
+      // Answer straight back now and then: the other device may not have got the discovery port, and then hears only this.
+      if (was.address != next.address || now.difference(was.answered) > const Duration(seconds: 3)) {
+        next.answered = now;
+        _beacon((d.address, d.port));
+      }
+      return;
     }
-    if (was == null || !was.same(next)) _publish();
+    // Someone new: answer at once and straight back, so they need not wait for the next beacon, and ask who it is.
+    // A network full of made-up beacons must not grow these lists (or the answers) without end.
+    final asked = _asked[s];
+    if (asked != null ? now.isBefore(asked.next) : _asked.length >= 64) return;
+    if (_peers.length >= 64) return;
+    final fails = asked?.fails ?? 0;
+    // Longer than the whole exchange may take, so one is never asked twice at once.
+    _asked[s as String] = (next: now.add(const Duration(seconds: 30)), fails: fails);
+    _beacon((d.address, d.port));
+    unawaited(_introduce(d.address, port as int, s, fails));
+  }
+
+  static bool _isPort(Object? v) => v is int && v > 0 && v <= 65535;
+
+  /// Asks the device behind a beacon who it is, and tells it who this one is, both sealed.
+  Future<void> _introduce(InternetAddress address, int port, String token, int fails) async {
+    final pipe = LanPipe._(sealer);
+    var ok = false;
+    try {
+      await _call(pipe, address, port);
+      pipe._sendControl({'who': _card()});
+      final answer = await pipe._control().timeout(const Duration(seconds: 8));
+      ok = _learn(answer['who'], address);
+    } catch (e) {
+      trace('lan: no introduction from ${address.address}: $e');
+    } finally {
+      pipe._fail('Introduced');
+    }
+    if (_stopped) return;
+    final wait = ok ? 3 : min(30, 2 << min(fails, 4));
+    _asked[token] = (next: DateTime.now().add(Duration(seconds: wait)), fails: ok ? 0 : fails + 1);
+  }
+
+  /// Keeps who a device said it is. False when that makes no sense.
+  bool _learn(Object? card, InternetAddress address) {
+    if (_stopped || card is! Map<String, dynamic>) return false;
+    final peer = card['p'], token = card['s'], port = card['port'];
+    if (peer is! String || peer == _id || codeFromPeerId(peer) == null || !isDeviceId(token) || !_isPort(port)) return false;
+    if (!_peers.containsKey(peer) && _peers.length >= 64) return false;
+    _peers[peer] = _Peer(address, port as int, DateTime.now(), token as String, _text(card['n'], 60), _text(card['pl'], 60), isDeviceId(card['id']) ? card['id'] as String : null, card['h'] == true);
+    _publish();
+    return true;
   }
 
   static String _text(Object? v, int max) {
@@ -301,61 +363,88 @@ class LanNetwork implements LocalNetwork {
     return pipe;
   }
 
-  /// The client side of the set-up: hello from the server, answer with this device's ECDH key and proof, then the
-  /// server's proof. See [_accept] for the other side.
+  /// Connects and agrees the keys, the client side: the server's ECDH key and nonce, then this device's key. Everything
+  /// after that is sealed. Returns what the proofs are tied to.
+  Future<({String setup, String nonce})> _call(LanPipe pipe, InternetAddress address, int port) async {
+    final socket = await Socket.connect(address, port, timeout: const Duration(seconds: 6));
+    if (pipe._isClosed || _stopped) {
+      socket.destroy();
+      throw StateError('Closed');
+    }
+    pipe._attach(socket);
+    _pipes.add(pipe);
+    unawaited(pipe.closed.then((_) => _pipes.remove(pipe)));
+    final hello = await pipe._control().timeout(const Duration(seconds: 8));
+    final nonce = hello['n'], theirs = hello['e'];
+    if (hello['v'] != 3 || nonce is! String || nonce.length < 16 || theirs is! String) throw StateError('Not a DropKiwi device');
+    final mine = _Ecdh();
+    final shared = mine.agree(theirs);
+    final setup = _setupHash(theirs, mine.public, nonce);
+    pipe._sendControl({'e': mine.public});
+    pipe._secure(send: _derive(shared, 'c2s', setup), receive: _derive(shared, 's2c', setup));
+    return (setup: setup, nonce: nonce);
+  }
+
+  /// The client side of a link: the keys ([_call]), then who calls whom with this device's proof, then the server's
+  /// proof. See [_accept] for the other side.
   Future<void> _connect(LanPipe pipe, _Peer peer, String target, String code) async {
-    Socket? socket;
     try {
-      socket = await Socket.connect(peer.address, peer.port, timeout: const Duration(seconds: 6));
-      if (pipe._isClosed) return socket.destroy();
-      pipe._attach(socket);
-      _pipes.add(pipe);
-      unawaited(pipe.closed.then((_) => _pipes.remove(pipe)));
-      final hello = await pipe._control().timeout(const Duration(seconds: 8));
-      final nonce = hello['n'], theirs = hello['e'];
-      if (hello['v'] != 2 || nonce is! String || nonce.length < 16 || theirs is! String) throw StateError('Not a DropKiwi device');
-      final mine = _Ecdh();
-      final shared = mine.agree(theirs);
-      final setup = _setupHash(theirs, mine.public, nonce);
+      final (:setup, :nonce) = await _call(pipe, peer.address, peer.port);
       final k = keys(code);
-      pipe._sendControl({'from': _id, 'to': target, 'e': mine.public, if (k.give != null) 'proof': makeLinkProof(k.give!, myCode, code, setup, nonce)});
+      pipe._sendControl({'from': _id, 'to': target, if (k.give != null) 'proof': makeLinkProof(k.give!, myCode, code, setup, nonce)});
       final ok = await pipe._control().timeout(const Duration(seconds: 8));
       if (ok['ok'] != true) throw StateError('${ok['why'] ?? 'Refused'}');
       // A saved device must prove it is the one this device saved, not something that took its code here.
       if (k.check != null && !checkLinkProof(k.check, ok['proof'], code, myCode, setup, nonce)) throw StateError('Could not prove it is $code');
-      pipe._secure(send: _derive(shared, 'c2s', setup), receive: _derive(shared, 's2c', setup));
+      pipe._ready();
       trace('lan: linked to $code at ${peer.address.address}');
     } catch (e) {
       trace('lan: dial $code failed: $e');
-      if (socket != null && !pipe._attached) socket.destroy();
       pipe._fail('$e');
     }
   }
 
   Future<void> _accept(Socket socket) async {
+    final InternetAddress address;
+    try {
+      address = socket.remoteAddress;
+    } catch (_) {
+      return socket.destroy(); // It hung up already.
+    }
     final pipe = LanPipe._(sealer).._attach(socket);
     _pipes.add(pipe);
     unawaited(pipe.closed.then((_) => _pipes.remove(pipe)));
     try {
       final nonce = base64Url.encode(List<int>.generate(18, (_) => _rand.nextInt(256)));
       final mine = _Ecdh();
-      pipe._sendControl({'v': 2, 'n': nonce, 'e': mine.public});
+      pipe._sendControl({'v': 3, 'n': nonce, 'e': mine.public});
+      final theirs = (await pipe._control().timeout(const Duration(seconds: 8)))['e'];
+      if (theirs is! String) throw StateError('No key');
+      final shared = mine.agree(theirs);
+      final setup = _setupHash(mine.public, theirs, nonce);
+      pipe._secure(send: _derive(shared, 's2c', setup), receive: _derive(shared, 'c2s', setup));
+
       final hi = await pipe._control().timeout(const Duration(seconds: 8));
-      final from = hi['from'], theirs = hi['e'];
+      if (hi.containsKey('who')) {
+        // Only an introduction: the other side closes once it has the answer.
+        _learn(hi['who'], address);
+        pipe._sendControl({'who': _card()});
+        await pipe.closed.timeout(const Duration(seconds: 3), onTimeout: () {});
+        return pipe._fail('Introduced');
+      }
+      final from = hi['from'];
       final code = from is String ? codeFromPeerId(from) : null;
-      if (code == null || hi['to'] != _id || from == _id || theirs is! String) {
+      if (code == null || hi['to'] != _id || from == _id) {
         pipe._sendControl({'ok': false, 'why': 'Wrong device'});
         throw StateError('Wrong device');
       }
-      final shared = mine.agree(theirs);
-      final setup = _setupHash(mine.public, theirs, nonce);
       final k = keys(code);
       if (k.check != null && !checkLinkProof(k.check, hi['proof'], code, myCode, setup, nonce)) {
         pipe._sendControl({'ok': false, 'why': 'Could not prove it is $code'});
         throw StateError('Bad proof from $code');
       }
       pipe._sendControl({'ok': true, if (k.give != null) 'proof': makeLinkProof(k.give!, myCode, code, setup, nonce)});
-      pipe._secure(send: _derive(shared, 's2c', setup), receive: _derive(shared, 'c2s', setup));
+      pipe._ready();
       trace('lan: $code linked in');
       _incoming.add((from as String, pipe));
     } catch (e) {
@@ -401,27 +490,31 @@ class _Ecdh {
 }
 
 class _Peer {
-  _Peer(this.address, this.port, this.seen, this.name, this.platform, this.id, this.hidden);
+  _Peer(this.address, this.port, this.seen, this.token, this.name, this.platform, this.id, this.hidden);
   final InternetAddress address;
   final int port;
   final DateTime seen;
+
+  /// The random id its beacons carry now.
+  final String token;
   final String name;
   final String platform;
   final String? id;
   final bool hidden;
   DateTime answered = DateTime.fromMillisecondsSinceEpoch(0);
 
-  bool same(_Peer o) => o.address == address && o.port == port && o.name == name && o.platform == platform && o.id == id && o.hidden == hidden;
+  /// The same device, heard again.
+  _Peer at(InternetAddress address, int port, DateTime seen) => _Peer(address, port, seen, token, name, platform, id, hidden)..answered = answered;
 }
 
 /// One local link: TCP, cut into frames of `[type:1][length:4][payload]`.
-/// Types: 0 text (a control message of the data protocol), 1 file bytes, 2 keep-alive, 3 link set-up.
-/// After the set-up every frame is sealed (AES-256-GCM, one key and counter per direction).
+/// Types: 0 text (a control message of the data protocol), 1 file bytes, 2 keep-alive, 3 the two ECDH keys, 4 the rest
+/// of the link set-up. Everything but type 3 is sealed (AES-256-GCM, one key and counter per direction).
 class LanPipe implements Pipe {
   LanPipe._(this._sealer);
   final Sealer _sealer;
 
-  static const _text = 0, _bytes = 1, _ping = 2, _setup = 3;
+  static const _text = 0, _bytes = 1, _ping = 2, _keys = 3, _setup = 4;
   static const _maxFrame = 16 * 1024 * 1024;
 
   /// A peer that sends nothing for this long is gone (it sends a keep-alive every 4 s).
@@ -435,7 +528,6 @@ class LanPipe implements Pipe {
   final _early = <Map<String, dynamic>>[];
   bool _isClosed = false;
   bool _isOpen = false;
-  bool _attached = false;
   void Function()? _low;
   Timer? _keepAlive;
   DateTime _heard = DateTime.now();
@@ -443,8 +535,11 @@ class LanPipe implements Pipe {
 
   Uint8List? _sendKey, _receiveKey;
 
-  /// Sealed frames that came in the same read as the set-up's last answer, before the keys were in place.
+  /// Sealed frames that came in the same read as the other side's key, before the keys were in place.
   final _earlySealed = <(int, Uint8List)>[];
+
+  /// Messages that came right behind the set-up's last answer: kept until that answer is checked.
+  final _held = <Object>[];
   int _sendCount = 0, _receiveCount = 0;
 
   // Sealing runs on the platform, several frames at once; they go out (and come in) strictly in order.
@@ -483,7 +578,6 @@ class LanPipe implements Pipe {
 
   void _attach(Socket s) {
     _socket = s;
-    _attached = true;
     try {
       s.setOption(SocketOption.tcpNoDelay, true);
     } catch (_) {}
@@ -498,16 +592,24 @@ class LanPipe implements Pipe {
     });
   }
 
+  /// The keys are agreed: everything from here on is sealed. The link opens with [_ready].
   void _secure({required Uint8List send, required Uint8List receive}) {
     _sendKey = send;
     _receiveKey = receive;
-    _isOpen = true;
-    if (!_opened.isCompleted) _opened.complete();
     final early = List.of(_earlySealed);
     _earlySealed.clear();
     for (final (type, payload) in early) {
       _frameIn(type, payload);
     }
+  }
+
+  /// The set-up is done and the other side is who it should be.
+  void _ready() {
+    if (_isClosed) throw StateError('Closed');
+    _isOpen = true;
+    _held.forEach(_messages.add);
+    _held.clear();
+    if (!_opened.isCompleted) _opened.complete();
   }
 
   void _fail(String why) {
@@ -529,8 +631,9 @@ class LanPipe implements Pipe {
 
   void _sendControl(Map<String, Object?> m) {
     final body = utf8.encode(jsonEncode(m));
+    if (_sendKey != null) return _send(_setup, body);
     _buffered += 5 + body.length;
-    _out(_frame(_setup, body));
+    _out(_frame(_keys, body));
   }
 
   @override
@@ -664,27 +767,29 @@ class LanPipe implements Pipe {
     }
   }
 
+  void _controlIn(Uint8List payload) {
+    Map<String, dynamic>? m;
+    try {
+      final j = jsonDecode(utf8.decode(payload));
+      if (j is Map<String, dynamic>) m = j;
+    } catch (_) {}
+    if (m == null || _early.length >= 4) return close();
+    if (_setups.isNotEmpty) {
+      _setups.removeAt(0).complete(m);
+    } else {
+      _early.add(m);
+    }
+  }
+
   void _frameIn(int type, Uint8List payload) {
-    if (type == _setup) {
-      // Set-up frames come only before the keys are agreed.
+    if (type == _keys) {
+      // Keys come only once, before anything sealed.
       if (_receiveKey != null) return close();
-      Map<String, dynamic>? m;
-      try {
-        final j = jsonDecode(utf8.decode(payload));
-        if (j is Map<String, dynamic>) m = j;
-      } catch (_) {}
-      if (m == null) return close();
-      if (_setups.isNotEmpty) {
-        _setups.removeAt(0).complete(m);
-      } else {
-        _early.add(m);
-      }
-      return;
+      return _controlIn(payload);
     }
     final key = _receiveKey;
     if (key == null) {
-      // The other side may already send sealed frames right behind its last set-up answer: keep a few until the
-      // keys are agreed. Copied, as the read buffer they sit in is not kept.
+      // The other side sends sealed frames right behind its key: keep a few until the keys are agreed here too. Copied, as the read buffer they sit in is not kept.
       if (_earlySealed.length >= 16) return close();
       _earlySealed.add((type, Uint8List.fromList(payload)));
       return;
@@ -701,10 +806,18 @@ class LanPipe implements Pipe {
         final plain = await future;
         if (_isClosed) break;
         _opening.removeFirst();
-        if (type == _text) {
-          _messages.add(utf8.decode(plain, allowMalformed: true));
-        } else if (type == _bytes) {
-          _messages.add(plain);
+        if (type == _setup) {
+          // Only before the link is open.
+          if (_isOpen) return close();
+          _controlIn(plain);
+        } else if (type == _text || type == _bytes) {
+          final Object m = type == _text ? utf8.decode(plain, allowMalformed: true) : plain;
+          if (_isOpen) {
+            _messages.add(m);
+          } else {
+            if (_held.length >= 16) return close();
+            _held.add(m);
+          }
         }
         // Keep-alives, or something newer: nothing to deliver.
       }

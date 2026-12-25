@@ -91,7 +91,22 @@ function colorAt(x, y, size) {
   return c;
 }
 
-function render(size) {
+/**
+ * The same for Google Play, which rounds the corners itself and shows transparent ones black: violet to every edge, no
+ * bottom edge, and the bird a little smaller, in the middle.
+ */
+function colorFull(x, y) {
+  let c = lerp(TOP, BOTTOM, (x + y) / 96);
+  if (y < 24) c = lerp(c, WHITE, 0.16 * (1 - y / 24));
+  const kx = 25.5 + (x - 24) / 0.88, ky = 27.7 + (y - 24) / 0.88;
+  if (kx < 6 || kx > 45 || ky < 13 || ky > 44) return c; // nowhere near the bird
+  if (inKiwi(kx, ky - 1.4, 0)) c = lerp(c, EDGE, 0.45);
+  if (inKiwi(kx, ky, 0)) c = WHITE;
+  if ((kx - EYE.cx) ** 2 + (ky - EYE.cy) ** 2 <= EYE.r ** 2) c = BOTTOM;
+  return c;
+}
+
+function render(size, color = colorAt) {
   const raw = Buffer.alloc((size * 4 + 1) * size);
   const S = 6; // supersampling
   for (let y = 0; y < size; y++) {
@@ -99,7 +114,7 @@ function render(size) {
     for (let x = 0; x < size; x++) {
       let r = 0, g = 0, b = 0, a = 0;
       for (let sy = 0; sy < S; sy++) for (let sx = 0; sx < S; sx++) {
-        const c = colorAt(((x + (sx + 0.5) / S) / size) * 48, ((y + (sy + 0.5) / S) / size) * 48, size);
+        const c = color(((x + (sx + 0.5) / S) / size) * 48, ((y + (sy + 0.5) / S) / size) * 48, size);
         if (!c) continue;
         r += c[0]; g += c[1]; b += c[2]; a += 255;
       }
@@ -111,6 +126,14 @@ function render(size) {
   ihdr.writeUInt32BE(size, 0); ihdr.writeUInt32BE(size, 4);
   ihdr[8] = 8; ihdr[9] = 6;
   return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', ihdr), chunk('IDAT', deflateSync(raw)), chunk('IEND', Buffer.alloc(0))]);
+}
+
+// Only the Google Play icon: bun scripts/make-icons.mjs --play
+if (process.argv.includes('--play')) {
+  mkdirSync('release', { recursive: true });
+  writeFileSync('release/play-icon-512.png', render(512, colorFull));
+  console.log('Google Play icon written');
+  process.exit(0);
 }
 
 mkdirSync('public/icons', { recursive: true });

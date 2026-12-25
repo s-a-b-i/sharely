@@ -1,7 +1,7 @@
 // DropKiwi's own file browser, for what the system's pickers do on a phone: choosing where received files go
 // (this device, a memory card, a USB drive), picking files to send on a TV, where there is no system picker, and
-// looking through received files on a TV. It works with touch and with a TV remote. It needs Android's
-// "All files access", which is asked for first, after saying why.
+// looking through received files on a TV. It works with touch and with a TV remote. It asks for Android's photo,
+// video and music permission first, after saying why (no "All files access": Google Play does not allow it here).
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -18,9 +18,9 @@ import 'icons.dart';
 
 // ---------- permission ----------
 
-/// True when DropKiwi may use all files. Otherwise says why it needs it and opens the system page that turns it on.
+/// True when DropKiwi's browser may show files (Native.filesAccess). Otherwise says why, then asks Android.
 Future<bool> ensureAllFiles(BuildContext context, String why) async {
-  if (await Native.allFiles()) return true;
+  if (await Native.filesAccess()) return true;
   if (!context.mounted) return false;
   return await openSheet<bool>(context, (_) => _AccessSheet(why: why)) == true;
 }
@@ -48,8 +48,8 @@ class _AccessSheetState extends State<_AccessSheet> {
         const SizedBox(height: 6),
         Text(
           _refused
-              ? 'Access is still off. On the next screen, turn on "Allow access to manage all files" for DropKiwi, then come back.'
-              : 'On the next screen, turn on "Allow access to manage all files", then come back. DropKiwi only opens what you choose.',
+              ? 'Access is still off. Turn it on in this device\'s settings, under Apps, DropKiwi, Permissions.'
+              : 'Android asks next: allow photos, videos and music. DropKiwi only opens what you choose.',
           textAlign: TextAlign.center,
           style: Txt.small.copyWith(color: _refused ? c.bad : c.muted),
         ),
@@ -85,19 +85,21 @@ class _Badge extends StatelessWidget {
 /// The choice in Settings: Downloads, a memory card or USB drive, or any folder. Saves it in the settings.
 Future<void> chooseSaveFolder(BuildContext context, Engine engine) async {
   final vols = await Native.volumes();
+  final anywhere = await Native.anywhere();
   if (!context.mounted) return;
-  await openSheet<void>(context, (_) => _SaveSheet(engine: engine, volumes: vols));
+  await openSheet<void>(context, (_) => _SaveSheet(engine: engine, volumes: vols, anywhere: anywhere));
 }
 
 class _SaveSheet extends StatelessWidget {
-  const _SaveSheet({required this.engine, required this.volumes});
+  const _SaveSheet({required this.engine, required this.volumes, required this.anywhere});
   final Engine engine;
   final List<Volume> volumes;
+  /// Any folder may be chosen (Native.anywhere); otherwise Downloads or DropKiwi's own folder on a card.
+  final bool anywhere;
 
   Future<void> _use(BuildContext context, String path, String name) async {
-    if (path.isNotEmpty && !await ensureAllFiles(context, 'To save received files on ${name.split(',').first}, DropKiwi needs access to files.')) {
-      return;
-    }
+    // A card's path is DropKiwi's own folder there (App.volumes), which needs no permission; a chosen folder was asked
+    // for before the browser opened.
     if (path.isNotEmpty) {
       try {
         await Directory(path).create(recursive: true);
@@ -137,8 +139,9 @@ class _SaveSheet extends StatelessWidget {
         _Card(children: [
           row(Ico.Down, 'Downloads', 'In the DropKiwi folder on this device', now.isEmpty, () => _use(context, '', ''), first: true),
           for (final v in cards)
-            row(Ico.SdCard, v.label, '${formatBytes(v.free)} free, in a DropKiwi folder', now == '${v.path}/DropKiwi', () => _use(context, '${v.path}/DropKiwi', '${v.label}, in the DropKiwi folder')),
-          row(Ico.Folder, 'Choose a folder', now.isNotEmpty && !cards.any((v) => now == '${v.path}/DropKiwi') ? engine.settings.saveLabel : 'Anywhere on this device or a card', false, () async {
+            row(Ico.SdCard, v.label, anywhere ? '${formatBytes(v.free)} free, in a DropKiwi folder' : '${formatBytes(v.free)} free. Removed if DropKiwi is uninstalled', now == '${v.path}/DropKiwi', () => _use(context, '${v.path}/DropKiwi', '${v.label}, in the DropKiwi folder')),
+          if (anywhere)
+            row(Ico.Folder, 'Choose a folder', now.isNotEmpty && !cards.any((v) => now == '${v.path}/DropKiwi') ? engine.settings.saveLabel : 'Anywhere on this device or a card', false, () async {
             if (!await ensureAllFiles(context, 'To save received files in a folder you choose, DropKiwi needs access to files.')) return;
             if (!context.mounted) return;
             final got = await Navigator.of(context).push<(String, String)>(MaterialPageRoute(builder: (_) => const Browser(mode: BrowseMode.folder)));
@@ -166,9 +169,10 @@ Future<List<OutItem>> browseToSend(BuildContext context, String what) async {
   return await Navigator.of(context).push<List<OutItem>>(MaterialPageRoute(builder: (_) => Browser(mode: BrowseMode.send, what: what))) ?? const [];
 }
 
-/// Looks through the folder received files go to (on a TV, where there is no Files app).
+/// Looks through the folder received files go to (on a TV, where there is no Files app). DropKiwi can always see the
+/// files it saved itself, so it goes on even when the photo, video and music access is refused.
 Future<void> browseReceived(BuildContext context, Engine engine) async {
-  if (!await ensureAllFiles(context, 'To show the files you received, DropKiwi needs access to files.')) return;
+  await ensureAllFiles(context, 'To show the files you received, including photos and videos, DropKiwi needs access to them.');
   if (!context.mounted) return;
   final start = engine.settings.saveTo.isNotEmpty ? engine.settings.saveTo : await Native.downloadsDir().then((d) => d == null ? null : '$d/DropKiwi');
   if (!context.mounted) return;
