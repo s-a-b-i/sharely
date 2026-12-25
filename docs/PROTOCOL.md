@@ -136,24 +136,31 @@ Apps on the same network, or on a phone's own hotspot, talk straight to each oth
 **Discovery.** Every 2 s each app sends a UDP beacon to port 47811, to `255.255.255.255` and to the `/24` broadcast address of each of its private IPv4 networks:
 
 ```json
-{"dk":1,"p":"hopdrop-v1-K7QM2XPA","port":40123,"n":"Pixel 9 Pro","pl":"DropKiwi app on Android","id":"<device id>","h":true}
+{"dk":2,"s":"<beacon id>","port":40123}
 ```
 
-`port` is its TCP port. `h` means "Show me to nearby devices" is off: saved devices still use the link, but it stays off the nearby list. An app that hears a new device answers straight back to the beacon's source address and port, so one that could not take port 47811 is still found. A device not heard for 8 s is gone. Android needs a multicast lock to receive beacons.
+A beacon is readable by everyone on the network, so it says nothing about the device. `s` is 16 random bytes in base64url, made anew at every start and whenever the card below changes. `port` is its TCP port. An app that hears an unknown `s` connects to that port, agrees keys (Set-up, below) and swaps **cards** over the sealed connection, which is then closed: `{"who":{...}}` each way, the caller first. Later beacons with that `s` only keep the device on the list.
+
+```json
+{"p":"hopdrop-v1-K7QM2XPA","s":"<beacon id>","port":40123,"n":"Pixel 9 Pro","pl":"DropKiwi app on Android","id":"<device id>","h":true}
+```
+
+`h` means "Show me to nearby devices" is off: saved devices still use the link, but it stays off the nearby list. A card is a claim, not a proof: only the proofs of a link show who a saved device is. An app that hears a new device answers straight back to the beacon's source address and port, so one that could not take port 47811 is still found. A device not heard for 8 s is gone. Android needs a multicast lock to receive beacons.
 
 **Which path.** A device heard on the local network is dialled over the local link; anyone else over WebRTC. When two saved devices linked over WebRTC hear each other and nothing is moving, the one with the smaller code dials the local link, which replaces the WebRTC one (the usual rule: a newer link from the same side wins). Without internet an app with a local network counts as online, "nearby only".
 
-**Frames.** On the TCP stream: `[type: 1 byte][length: 4 bytes, big-endian][payload]`. Types: `0` a DropKiwi message (UTF-8 JSON), `1` file bytes, `2` keep-alive (sent after 4 s of quiet; a link quiet for 20 s is closed), `3` set-up. Frames before the set-up is done are at most 64 KB; after it, 16 MB.
+**Frames.** On the TCP stream: `[type: 1 byte][length: 4 bytes, big-endian][payload]`. Types: `0` a DropKiwi message (UTF-8 JSON), `1` file bytes, `2` keep-alive (sent after 4 s of quiet; a link quiet for 20 s is closed), `3` the two keys, `4` the rest of the set-up. Frames before the set-up is done are at most 64 KB; after it, 16 MB.
 
-**Set-up** (type 3, plain JSON), each side with a fresh P-256 key pair (keys are uncompressed points, base64url):
+**Set-up**, JSON, each side with a fresh P-256 key pair (keys are uncompressed points, base64url):
 
-1. Server: `{"v":2,"n":"<nonce, 18 random bytes, base64url>","e":"<server key>"}`
-2. Client: `{"from":"<client peer id>","to":"<server peer id>","e":"<client key>","proof":"..."}`
-3. Server: `{"ok":true,"proof":"..."}` or `{"ok":false,"why":"..."}`
+1. Type 3, plain. Server: `{"v":3,"n":"<nonce, 18 random bytes, base64url>","e":"<server key>"}`
+2. Type 3, plain. Client: `{"e":"<client key>"}`. From here on everything is sealed.
+3. Type 4. Client: `{"from":"<client peer id>","to":"<server peer id>","proof":"..."}`, or its card (`{"who":{...}}`, answered with a card).
+4. Type 4. Server: `{"ok":true,"proof":"..."}` or `{"ok":false,"why":"..."}`
 
 `setup` = base64url(SHA-256(`<server key>|<client key>|<nonce>`)), no padding. A proof is base64url(HMAC-SHA256(key, `dklan|<from code>|<to code>|<setup>|<nonce>`)), made with the key this device gave the other one (Device identity, above). It is left out when there is no such key. A side that holds a key to check the other with refuses the link when the proof is missing or wrong. A device with no key yet (a new one) is let in, and the user is asked as for any new device.
 
-**Sealing.** The shared ECDH secret (32 bytes, big-endian x) gives one key per direction: HMAC-SHA256(secret, `dklan key|c2s|<setup>`) for client to server, `...|s2c|...` the other way. After the set-up, every frame's payload is AES-256-GCM: nonce = 4 zero bytes and an 8-byte big-endian frame counter (starting at 0 in each direction), associated data = the type byte, payload = ciphertext then the 16-byte tag. A frame that fails its check closes the link.
+**Sealing.** The shared ECDH secret (32 bytes, big-endian x) gives one key per direction: HMAC-SHA256(secret, `dklan key|c2s|<setup>`) for client to server, `...|s2c|...` the other way. After the two keys, every frame's payload is AES-256-GCM: nonce = 4 zero bytes and an 8-byte big-endian frame counter (starting at 0 in each direction), associated data = the type byte, payload = ciphertext then the 16-byte tag. A frame that fails its check closes the link.
 
 **Hotspot.** A phone with no Wi-Fi can start a hotspot only DropKiwi uses and show a QR code: the usual invite link plus `&w=` and base64url JSON `{"s":"<SSID>","p":"<password>","x":<security: 1 WPA2, 2 WPA3 or WPA2, 3 WPA3>,"a":["<its IPv4 addresses>"],"u":<its UDP discovery port>}`. DropKiwi on the other phone joins that network, sends its beacons straight to those addresses, and adds the device by its code; the hotspot phone still accepts it.
 

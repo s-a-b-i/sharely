@@ -44,9 +44,10 @@ class Lan {
   final store = MemStore();
   LinkKeys keysFor = (give: null, check: null);
   bool hidden = false;
+  String? name;
   late final net = LanNetwork(
     store: store,
-    me: () => (name: 'Device $code', platform: 'test', id: 'id-$code-0123456789', hidden: hidden),
+    me: () => (name: name ?? 'Device $code', platform: 'test', id: 'id-$code-0123456789', hidden: hidden),
     keys: (_) => keysFor,
     sealer: sealer,
     discoveryPort: port,
@@ -178,6 +179,113 @@ void main() {
       await until(() => seen.last.isEmpty, timeout: const Duration(seconds: 12));
       expect(a.net.has(peerId('BBBB3333')), isFalse);
       await a.net.stop();
+    });
+
+    test('nothing on the wire says who a device is: not in beacons, introductions or link set-ups', () async {
+      // B's beacons come to this socket; they are passed on to A with the port of a relay that records every byte.
+      final ear = await RawDatagramSocket.bind(InternetAddress.loopbackIPv4, 0);
+      final a = Lan('AAAA2222', sealer: GcmSealer());
+      final b = Lan('BBBB3333', targets: [(InternetAddress.loopbackIPv4, ear.port)], sealer: GcmSealer());
+      final kA = newKey(), kB = newKey();
+      a.keysFor = (give: kA, check: kB);
+      b.keysFor = (give: kB, check: kA);
+      final wire = BytesBuilder(), beacons = <Map<String, dynamic>>[];
+      var relayed = 0;
+      final relay = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+      relay.listen((near) async {
+        relayed++;
+        final far = await Socket.connect(InternetAddress.loopbackIPv4, b.net.port);
+        void pass(Socket from, Socket to) => from.listen((d) {
+              wire.add(d);
+              to.add(d);
+            }, onDone: to.destroy, onError: (_) => to.destroy());
+        pass(near, far);
+        pass(far, near);
+      });
+      await a.start();
+      await b.start();
+      ear.listen((e) {
+        final d = e == RawSocketEvent.read ? ear.receive() : null;
+        if (d == null) return;
+        wire.add(d.data);
+        final m = jsonDecode(utf8.decode(d.data)) as Map<String, dynamic>;
+        beacons.add(m);
+        ear.send(utf8.encode(jsonEncode({...m, 'port': relay.port})), InternetAddress.loopbackIPv4, a.net.discovery);
+      });
+      await until(() => a.net.has(peerId('BBBB3333')) && b.net.has(peerId('AAAA2222')));
+      expect(a.net.around.single.name, 'Device BBBB3333');
+      expect(relayed, 1);
+      // The next beacon points A at the relay for links too.
+      final n = beacons.length;
+      await until(() => beacons.length >= n + 2);
+      final inbound = Completer<(String, Pipe)>();
+      b.net.incoming.listen(inbound.complete);
+      final p = a.net.dial(peerId('BBBB3333'));
+      await p.opened;
+      final (_, q) = await inbound.future;
+      final got = <Object>[];
+      q.messages.listen(got.add);
+      p.sendText('a private message');
+      await until(() => got.isNotEmpty);
+      expect(got, ['a private message']);
+      expect(relayed, 2, reason: 'the link went through the relay as well');
+
+      for (final m in beacons) {
+        expect(m.keys.toSet(), {'dk', 's', 'port'});
+      }
+      final seen = latin1.decode(wire.toBytes()).toLowerCase();
+      expect(seen, contains('"dk":2')); // the recording works
+      expect(seen, contains('"v":3'));
+      for (final secret in ['aaaa2222', 'bbbb3333', 'hopdrop', 'device ', '"test"', 'id-', 'proof', 'private']) {
+        expect(seen, isNot(contains(secret)), reason: '"$secret" was readable on the network');
+      }
+      p.close();
+      await a.net.stop();
+      await b.net.stop();
+      await relay.close();
+      ear.close();
+    });
+
+    test('a new name reaches the others, and each start uses another beacon id', () async {
+      final (a, b) = await pair();
+      b.name = 'Renamed';
+      b.hidden = true;
+      await until(() => a.net.around.length == 1 && a.net.around.single.name == 'Renamed' && a.net.around.single.hidden);
+
+      final ear = await RawDatagramSocket.bind(InternetAddress.loopbackIPv4, 0);
+      final ids = <String>{};
+      ear.listen((e) {
+        final d = e == RawSocketEvent.read ? ear.receive() : null;
+        if (d != null) ids.add((jsonDecode(utf8.decode(d.data)) as Map)['s'] as String);
+      });
+      final c = Lan('CCCC4444', targets: [(InternetAddress.loopbackIPv4, ear.port)]);
+      await c.start();
+      await until(() => ids.length == 1);
+      await c.net.stop();
+      await c.start();
+      await until(() => ids.length == 2);
+      await c.net.stop();
+      await a.net.stop();
+      await b.net.stop();
+      ear.close();
+    });
+
+    test('made-up beacons: garbage is ignored, and a dead port does not stop real devices being found', () async {
+      final (a, b) = await pair(start: false);
+      await a.start();
+      final out = await RawDatagramSocket.bind(InternetAddress.loopbackIPv4, 0);
+      for (final m in ['x', '[]', '{"dk":2}', '{"dk":2,"s":"short","port":5}', '{"dk":2,"s":"${newDeviceId()}","port":99999}', '{"dk":1,"p":"hopdrop-v1-cccc4444","port":5,"n":"Old"}']) {
+        out.send(utf8.encode(m), InternetAddress.loopbackIPv4, a.port);
+      }
+      for (var i = 0; i < 20; i++) {
+        out.send(utf8.encode('{"dk":2,"s":"${newDeviceId()}","port":1}'), InternetAddress.loopbackIPv4, a.port);
+      }
+      await b.start();
+      await until(() => a.net.has(peerId('BBBB3333')) && b.net.has(peerId('AAAA2222')));
+      expect(a.net.around.map((d) => d.code), ['BBBB3333']);
+      await a.net.stop();
+      await b.net.stop();
+      out.close();
     });
 
     test('a device found through a QR code: beacons go straight to it, and it answers back', () async {
