@@ -72,7 +72,10 @@ class _DrawerState extends State<_Drawer> {
 
   void _put(String key, List<OutItem> items) {
     HapticFeedback.selectionClick();
-    setState(() => _basket.containsKey(key) ? _basket.remove(key) : _basket[key] = items);
+    // Picking a file again in a picker keeps it; only its own cross (which hands back the same list) takes it out.
+    final picked = key.startsWith('pick:') || key.startsWith('folder:');
+    final off = _basket.containsKey(key) && (!picked || identical(_basket[key], items));
+    setState(() => off ? _basket.remove(key) : _basket[key] = items);
   }
 
   void _putAll(Map<String, List<OutItem>> all, bool on) {
@@ -360,7 +363,11 @@ class _DeviceMenuState extends State<_DeviceMenu> {
       }
       final seen = d.linked
           ? 'Connected'
-          : d.asked
+          : d.link == LinkState.blocked
+              ? 'Online, but the two networks block a direct connection'
+              : d.link == LinkState.away
+              ? 'In the background. It gets files when it is opened again'
+              : d.asked
               ? 'Waiting for it to say yes'
               : (d.lastSeen > 0 ? 'Last seen ${formatAgo(d.lastSeen)}' : 'Not seen yet');
       void close() => Navigator.pop(context);
@@ -597,18 +604,21 @@ class _Cache {
   static Future<Uint8List?> icon(String package) => icons.putIfAbsent(package, () => Native.appIcon(package, 96));
 }
 
+/// A picked file's own key: two different files can have the same name and size.
+String _pickKey(OutItem i) => 'pick:${switch (i) { UriItem(:final uri) => uri, PathItem(:final path) => path, _ => '${i.dir}/${i.name}:${i.size}' }}';
+
 /// Adds what the system picker returns: on phones without the drawer's own lists (iPhone) and as a way around them.
 Future<void> _pickInto(BuildContext context, String what, void Function(String, List<OutItem>) put) async {
   try {
     final list = await Native.pick(what);
     for (final i in list) {
-      put('pick:${i.dir}/${i.name}:${i.size}', [i]);
+      put(_pickKey(i), [i]);
     }
   } on PlatformException catch (e) {
     if (e.code == 'none' && Native.android && context.mounted) {
       final list = await browseToSend(context, what);
       for (final i in list) {
-        put('pick:${i.dir}/${i.name}:${i.size}', [i]);
+        put(_pickKey(i), [i]);
       }
     } else if (context.mounted) {
       toast(context, e.message ?? 'The files could not be opened');
@@ -644,13 +654,41 @@ class _MediaTabState extends State<_MediaTab> {
     final ok = ask ? await Native.askMedia() : await Native.askMedia();
     if (!mounted) return;
     setState(() => _allowed = ok);
-    if (ok && _all.isEmpty) await _more();
+    if (!ok) return;
+    // What was read before shows at once; photos taken or deleted since then change the list.
+    if (_all.isNotEmpty) {
+      final List<MediaEntry> now;
+      try {
+        now = await Native.media('visual', limit: 150);
+      } catch (_) {
+        return;
+      }
+      if (!mounted) return;
+      final same = now.length <= _all.length && Iterable.generate(now.length).every((i) => now[i].uri == _all[i].uri && now[i].size == _all[i].size);
+      if (same && (now.length == 150 || now.length == _all.length)) return;
+      return setState(() {
+        _end = now.length < 150;
+        _all = _kept = now;
+      });
+    }
+    await _more();
   }
 
   Future<void> _more() async {
     if (_loading || _end) return;
     setState(() => _loading = true);
-    final next = await Native.media('visual', offset: _all.length, limit: 150);
+    final List<MediaEntry> next;
+    try {
+      next = await Native.media('visual', offset: _all.length, limit: 150);
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _loading = false;
+          _end = true;
+        });
+      }
+      return;
+    }
     if (!mounted) return;
     setState(() {
       _loading = false;
@@ -841,14 +879,13 @@ class _AppsTabState extends State<_AppsTab> {
   @override
   void initState() {
     super.initState();
-    if (_apps == null) {
-      unawaited(Native.apps().then((a) {
-        _kept = a;
-        if (mounted) setState(() => _apps = a);
-      }, onError: (Object _) {
-        if (mounted) setState(() => _apps = const []);
-      }));
-    }
+    // Read every time: apps get installed, updated (their files move) and removed. The last list shows meanwhile.
+    unawaited(Native.apps().then((a) {
+      _kept = a;
+      if (mounted) setState(() => _apps = a);
+    }, onError: (Object _) {
+      if (mounted) setState(() => _apps ??= const []);
+    }));
   }
 
   @override
@@ -937,13 +974,18 @@ class _AudioTabState extends State<_AudioTab> {
     final ok = await Native.askMedia();
     if (!mounted) return;
     setState(() => _allowed = ok);
-    if (!ok || _songs != null) return;
+    if (!ok) return;
     final all = <MediaEntry>[];
     // Music lists are short next to photos: read them all, in pages.
-    for (var page = 0; page < 40; page++) {
-      final next = await Native.media('audio', offset: all.length, limit: 200);
-      all.addAll(next);
-      if (next.length < 200) break;
+    try {
+      for (var page = 0; page < 40; page++) {
+        final next = await Native.media('audio', offset: all.length, limit: 200);
+        all.addAll(next);
+        if (next.length < 200) break;
+      }
+    } catch (_) {
+      if (mounted) setState(() => _songs ??= const []);
+      return;
     }
     _kept = all;
     if (mounted) setState(() => _songs = all);
@@ -1042,7 +1084,7 @@ class _FilesTab extends StatelessWidget {
           if (Native.android) _PickCard(text: 'Browse the phone', icon: Ico.HardDrive, onTap: () async {
             final list = await browseToSend(context, 'files');
             for (final i in list) {
-              put('pick:${i.dir}/${i.name}:${i.size}', [i]);
+              put(_pickKey(i), [i]);
             }
           }),
           _PickCard(

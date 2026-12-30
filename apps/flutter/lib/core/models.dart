@@ -56,6 +56,12 @@ class Way {
   }
 }
 
+/// What is going on with a saved device: the same states as on the website (src/ui/status.ts) and in the Kotlin app.
+enum LinkState { connected, asked, away, blocked, offline }
+
+/// A page in the background counts as "still there" this long; after that it is simply offline.
+const _awayFor = 12 * 3600 * 1000;
+
 class Device {
   Device({required this.code, this.name = 'Device', this.alias, this.platform = '', this.paired = false, this.pairedBack = false, this.declined = false, this.online = false, this.lastSeen = 0, this.place});
   final String code;
@@ -77,6 +83,12 @@ class Device {
   bool online;
   int lastSeen;
 
+  /// When its page went to the background (0: it did not). Phones stop such a page after a while; it comes back.
+  int awayAt = 0;
+
+  /// It answers, but no direct connection can be made: the two networks block it. Not kept on disk.
+  bool blocked = false;
+
   /// Where it is, if it shares that. Not kept on disk.
   Place? place;
 
@@ -94,6 +106,22 @@ class Device {
   /// Connected for real: saved on both sides and reachable now.
   bool get linked => paired && pairedBack && online;
 
+  LinkState get link {
+    if (online) return pairedBack ? LinkState.connected : LinkState.asked;
+    if (blocked) return LinkState.blocked;
+    if (awayAt > 0 && DateTime.now().millisecondsSinceEpoch - awayAt < _awayFor) return LinkState.away;
+    return LinkState.offline;
+  }
+
+  /// [link] in a word or two.
+  String get short => switch (link) {
+        LinkState.connected => 'Connected',
+        LinkState.asked => 'Waiting for approval',
+        LinkState.blocked => 'Network blocked',
+        LinkState.away => 'In the background',
+        LinkState.offline => 'Offline',
+      };
+
   /// Asked to connect, and it has not said yes. Nothing goes to it before that.
   bool get asked => paired && online && !pairedBack;
 
@@ -108,6 +136,7 @@ class Device {
         'paired': paired,
         'lastSeen': lastSeen,
         if (favourite) 'favourite': true,
+        if (awayAt > 0) 'awayAt': awayAt,
         if (id != null) 'id': id,
         if (vk != null) 'vk': vk,
         if (pk != null) 'pk': pk,
@@ -121,6 +150,7 @@ class Device {
         lastSeen: (j['lastSeen'] as num?)?.toInt() ?? 0,
       )
         ..favourite = j['favourite'] == true
+        ..awayAt = (j['awayAt'] as num?)?.toInt() ?? 0
         ..id = isDeviceId(j['id']) ? j['id'] as String : null
         ..vk = isKey(j['vk']) ? j['vk'] as String : null
         ..pk = isKey(j['pk']) ? j['pk'] as String : null;

@@ -572,6 +572,8 @@ class LanPipe implements Pipe {
   @override
   int? get maxMessageSize => 256 * 1024;
   @override
+  bool get answered => _isOpen;
+  @override
   bool get direct => true;
   @override
   set onBufferedLow(void Function()? fn) => _low = fn;

@@ -24,6 +24,9 @@ abstract class Pipe {
   /// Called when the channel's buffer drains below 1 MB.
   set onBufferedLow(void Function()? fn);
 
+  /// The other device answered the call, even if no channel opened (some networks block direct connections).
+  bool get answered;
+
   /// A straight local link (same Wi-Fi or hotspot), not one over the internet.
   bool get direct;
   void close();

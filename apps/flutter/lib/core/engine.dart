@@ -72,6 +72,9 @@ class Engine {
   /// For example "DropKiwi app on Android".
   final String platform;
   final NearbyCall? nearbyCall;
+
+  /// Told which files are no longer needed: every device they went to has them, or they left the list.
+  void Function(List<OutItem> items)? released;
   final int Function() now;
   static int _clock() => DateTime.now().millisecondsSinceEpoch;
 
@@ -100,6 +103,18 @@ class Engine {
   final _changes = StreamController<void>.broadcast();
   final _events = StreamController<EngineEvent>.broadcast();
   Timer? _emitTimer, _saveTimer, _nearbyTimer, _tickTimer, _dialTimer;
+  final _redials = <String, Timer>{};
+
+  /// Starting and stopping the network happens one after the other, in the order it was asked for.
+  Future<void> _turn = Future.value();
+  Future<void> _inTurn(Future<void> Function() work) {
+    final mine = _turn.then((_) => work());
+    // One that fails must not stop the ones after it.
+    _turn = mine.then((_) {}, onError: (Object _) {});
+    return mine;
+  }
+
+  bool _netUp = false;
   bool _stopped = false;
   bool _nearbyBusy = false;
   int _nearbyRound = 0;
@@ -194,16 +209,19 @@ class Engine {
     _nearbyTimer = Timer.periodic(const Duration(seconds: 12), (_) {
       if (!background || ++_nearbyRound % 3 == 0) unawaited(_checkNearby());
     });
+    _netUp = true;
     await network.start(peerId(code), token);
     _emit();
   }
 
   Future<void> stop() async {
     _stopped = true;
+    await _sayLeave();
     await _leaveNearby();
     for (final t in [_emitTimer, _saveTimer, _nearbyTimer, _tickTimer, _dialTimer]) {
       t?.cancel();
     }
+    _stopRedials();
     for (final s in _subs) {
       await s.cancel();
     }
@@ -255,15 +273,53 @@ class Engine {
 
   /// Connects again from scratch, after the connection-server settings changed.
   Future<void> reconnect() async {
-    if (_offline) return;
-    for (final l in _links.values) {
-      l.pipe.close();
-    }
-    _links.clear();
+    if (_offline || _stopped) return;
+    _dropLinks();
     me = me.copyWith(status: MeStatus.starting);
     _emit();
-    await network.stop();
-    await network.start(peerId(me.code), token);
+    await _restart();
+  }
+
+  /// Every connection (or those [where] says) is over: what was moving pauses, to continue from what arrived.
+  void _dropLinks({bool Function(Pipe pipe)? where}) {
+    for (final l in _links.values.toList()) {
+      if (where != null && !where(l.pipe)) continue;
+      _links.remove(l.code);
+      l.open = false;
+      l.wake();
+      _onLinkLost(l);
+      l.pipe.close();
+      _setOnline(l.code, false);
+    }
+    for (final e in _dialing.entries.toList()) {
+      if (where != null && !where(e.value.$1)) continue;
+      _dialing.remove(e.key);
+      e.value.$1.close();
+    }
+  }
+
+  Future<void> _restart() => _inTurn(() async {
+        await network.stop();
+        _netUp = false;
+        if (_offline || _stopped) return;
+        _netUp = true;
+        await network.start(peerId(me.code), token);
+      });
+
+  /// This device moved to another network (Wi-Fi to mobile data, another Wi-Fi). Connections over the internet do not
+  /// survive that, but can look open for minutes: end them now, so they are made again on the new network. Local links
+  /// may run over a hotspot that has nothing to do with it, and notice by themselves when they are cut.
+  void networkChanged() {
+    if (_offline || _stopped) return;
+    _dropLinks(where: (p) => !p.direct);
+    _misses.clear();
+  }
+
+  /// Somebody is looking at the app again: call every device now, not at the next round.
+  void refresh() {
+    _misses.clear();
+    _dialAll();
+    unawaited(_checkNearby());
   }
 
   /// Off the connection server: without "Receive in the background", shortly after the app leaves the screen, or
@@ -274,36 +330,45 @@ class Engine {
   Future<void> goOffline() async {
     if (_offline || _stopped) return;
     _offline = true;
-    await _leaveNearby();
-    _webNearby = const [];
-    _lanNearby = const [];
-    _mergeNearby();
-    // The same as each connection dropping: what was moving pauses, to continue from what arrived.
-    for (final l in _links.values.toList()) {
-      _links.remove(l.code);
-      l.open = false;
-      l.wake();
-      _onLinkLost(l);
-      l.pipe.close();
+    await _inTurn(() async {
+      // The app may be back on the screen already.
+      if (!_offline || _stopped) return;
+      await _sayLeave();
+      if (!_offline || _stopped) return;
+      // Not waited for: without internet the answer takes seconds, and the app may come back meanwhile.
+      unawaited(_leaveNearby());
+      _webNearby = const [];
+      _lanNearby = const [];
+      _mergeNearby();
+      _stopRedials();
+      _dropLinks();
+      me = me.copyWith(status: MeStatus.offline, clearError: true);
+      _emit();
+      await network.stop();
+      _netUp = false;
+    });
+  }
+
+  /// Tells connected devices this one closes for real, so they need not wait for the connection to time out.
+  Future<void> _sayLeave() async {
+    var said = false;
+    for (final l in _links.values) {
+      if (l.open) said = _send(l, {'t': 'leave'}) || said;
     }
-    for (final d in _dialing.values) {
-      d.$1.close();
-    }
-    _dialing.clear();
-    for (final d in devices.values) {
-      d.online = false;
-    }
-    await network.stop();
-    me = me.copyWith(status: MeStatus.offline, clearError: true);
-    _emit();
+    // A moment to go out before the connections close.
+    if (said) await Future<void>.delayed(const Duration(milliseconds: 150));
   }
 
   Future<void> goOnline() async {
     if (!_offline || _stopped) return;
     _offline = false;
-    me = me.copyWith(status: MeStatus.starting);
-    _emit();
-    await network.start(peerId(me.code), token);
+    await _inTurn(() async {
+      if (_offline || _stopped || _netUp) return;
+      me = me.copyWith(status: MeStatus.starting);
+      _emit();
+      _netUp = true;
+      await network.start(peerId(me.code), token);
+    });
   }
 
   static String _newToken() {
@@ -378,8 +443,39 @@ class Engine {
   void _dropDial(String code) {
     final d = _dialing.remove(code);
     if (d == null) return;
+    // The call went nowhere, but the other device may have called in the meantime.
+    final open = _linkFor(code) != null;
+    if (d.$1.answered && !open) _setBlocked(code, true);
     d.$1.close();
-    _setOnline(code, false);
+    _setOnline(code, open);
+  }
+
+  /// It answered, but the two found no way to each other.
+  void _setBlocked(String code, bool blocked) {
+    final d = devices[code];
+    if (d == null || d.blocked == blocked) return;
+    d.blocked = blocked;
+    _emit();
+  }
+
+  /// Tries again soon after a connection broke, not only at the next round.
+  void _redial(String code, [int n = 0]) {
+    const waits = [700, 2300, 5000];
+    _redials.remove(code)?.cancel();
+    if (n >= waits.length || _stopped || _offline) return;
+    _redials[code] = Timer(Duration(milliseconds: waits[n]), () {
+      _redials.remove(code);
+      if (_linkFor(code) != null || devices[code]?.paired != true) return;
+      _dial(code);
+      _redial(code, n + 1);
+    });
+  }
+
+  void _stopRedials() {
+    for (final t in _redials.values) {
+      t.cancel();
+    }
+    _redials.clear();
   }
 
   void _attach(Pipe pipe, String code, String initiator) {
@@ -392,16 +488,21 @@ class Engine {
       if (_dialing[code]?.$1 == pipe) _dialing.remove(code);
       // A call that never opened, with no other way to that device: there is no device with this code (or it is away).
       final probe = _probes[code];
-      if (probe != null && !link.open && _linkFor(code) == null && !_dialing.containsKey(code)) {
+      if (probe != null && pipe.answered) {
+        _probes.remove(code);
+        probe.complete(true);
+      } else if (probe != null && !link.open && _linkFor(code) == null && !_dialing.containsKey(code)) {
         _probes.remove(code);
         probe.complete(false);
       }
+      if (!link.open && link.openedAt == 0 && pipe.answered && _linkFor(code) == null) _setBlocked(code, true);
       if (_links[code] != link) return;
       _links.remove(code);
       link.open = false;
       link.wake();
       _onLinkLost(link);
       _setOnline(code, false);
+      _redial(code);
     }
 
     pipe.opened.then((_) {
@@ -428,6 +529,7 @@ class Engine {
       _links[code] = link;
       _probes.remove(code)?.complete(true);
       pipe.onBufferedLow = () => link.wake();
+      _setBlocked(code, false);
       _hello(link);
       _setOnline(code, true);
       _pump(link);
@@ -531,6 +633,7 @@ class Engine {
       ..vk = old.vk
       ..pk = old.pk
       ..favourite = old.favourite
+      ..awayAt = cur?.awayAt ?? 0
       ..place = cur?.place;
     devices.remove(old.code);
     devices[code] = merged;
@@ -592,7 +695,7 @@ class Engine {
   /// with a new code and id, so neither is mistaken for the other; saved devices see it as a new device.
   Future<void> _renew() async {
     _idTakenSince = 0;
-    await _leaveNearby();
+    unawaited(_leaveNearby());
     final code = newCode();
     await store.set('id', id = newDeviceId());
     await store.set('code', code);
@@ -601,11 +704,11 @@ class Engine {
     }
     _misses.clear();
     _saveSoon(history: false);
+    _dropLinks();
     me = me.copyWith(code: code, name: _nameFor(code), status: MeStatus.starting);
     _events.add(EngineEvent('renewed', code: code));
-    await network.stop();
-    await network.start(peerId(code), token);
     _emit();
+    await _restart();
   }
 
   /// Tells a device where this one is. Only to a device that both sides have accepted.
@@ -662,6 +765,7 @@ class Engine {
         d.platform = plat.length > 60 ? plat.substring(0, 60) : plat;
         d.pairedBack = m['paired'] == true;
         d.online = true;
+        d.awayAt = 0;
         d.lastSeen = now();
         link.site = m['site'] is String ? m['site'] as String : null;
         _tellPlace(link);
@@ -682,6 +786,13 @@ class Engine {
           d.place = lat is num && lon is num && lat.abs() <= 90 && lon.abs() <= 180 ? Place(lat.toDouble(), lon.toDouble()).rounded() : null;
         }
         _emit();
+      case 'away':
+        devices[link.code]?.awayAt = m['on'] == true ? now() : 0;
+        _saveSoon(history: false);
+      case 'leave':
+        // Closed for real: not in the background, and no need to wait until the connection times out.
+        devices[link.code]?.awayAt = 0;
+        _dropLinks(where: (p) => identical(p, link.pipe));
       case 'offer':
         _onOffer(link, m);
       case 'text':
@@ -720,8 +831,8 @@ class Engine {
           _finish(t, Status.done);
           _events.add(EngineEvent('sent', transfer: t));
         }
-        final o = _out[id];
-        if (o?.done?.isCompleted == false) o!.done!.complete();
+        _resolveOut(id);
+        if (t.status == Status.done) _letGo(id);
         if (link.sending == id) link.sending = null;
         _pump(link);
       case 'cancel' || 'fail':
@@ -804,7 +915,8 @@ class Engine {
         return;
       }
       if (existing.status == Status.requested) return;
-      _send(link, {'t': 'decline', 'id': id});
+      // Everything is here already: the connection broke before the sender heard so.
+      _send(link, {'t': existing.status == Status.done ? 'done' : 'decline', 'id': id});
       return;
     }
     final list = m['files'] is List ? (m['files'] as List) : const [];
@@ -883,7 +995,8 @@ class Engine {
     if (t == null || st == null || st.failed) return;
     st.chain = st.chain.then((_) async {
       final sink = st.sink;
-      if (st.failed || sink == null) return;
+      if (st.failed || sink == null || st.index >= t.files.length) return;
+      if (sink.written + buf.length > t.files[st.index].size) throw StateError('received more than expected');
       await sink.write(buf);
       if (st.index < t.files.length) t.files[st.index].done = sink.written;
       t.done += buf.length;
@@ -1032,7 +1145,10 @@ class Engine {
       }
     }).whenComplete(() {
       if (link.sending == next.id) link.sending = null;
-      if (link.open) Timer.run(() => _pump(link));
+      if (!link.open) return;
+      // Still active on an open connection means the channel refused data: start over on a new one.
+      if (next.status == Status.active) return link.pipe.close();
+      Timer.run(() => _pump(link));
     });
   }
 
@@ -1043,8 +1159,11 @@ class Engine {
       t.status = Status.offered;
       _emit();
       o.done = Completer();
+      final said = o.done!;
       _send(link, {'t': 'text', 'id': t.id, 'text': t.text ?? ''});
-      await o.done!.future;
+      while (link.open && !t.finished && !said.isCompleted) {
+        await Future.any([said.future, Future<void>.delayed(const Duration(milliseconds: 500))]);
+      }
       return;
     }
     o.accept = Completer();
@@ -1117,7 +1236,7 @@ class Engine {
         off += bytes.length;
         f.done = off;
       }
-      _send(link, {'t': 'fe', 'id': t.id, 'index': i});
+      if (!_send(link, {'t': 'fe', 'id': t.id, 'index': i})) return;
     }
     // Wait for the receiver to confirm everything is on disk.
     while (alive() && !t.finished && !o.done!.isCompleted) {
@@ -1180,16 +1299,26 @@ class Engine {
     if (t == null) return;
     if (!t.finished) cancel(id);
     transfers.remove(id);
-    _out.remove(id);
+    _letGo(id);
     _saveSoon();
     _emit();
+  }
+
+  /// This transfer needs its files no more. They are let go once no other transfer (the same files to another device)
+  /// does either.
+  void _letGo(String id) {
+    final gone = _out.remove(id)?.items ?? const <OutItem>[];
+    if (gone.isEmpty || released == null) return;
+    final used = Set<OutItem>.identity()..addAll([for (final o in _out.values) ...o.items]);
+    final free = [for (final i in gone) if (!used.contains(i)) i];
+    if (free.isNotEmpty) released!(free);
   }
 
   /// Forgets every finished transfer.
   void clearHistory() {
     for (final t in transfers.values.where((t) => t.finished).toList()) {
       transfers.remove(t.id);
-      _out.remove(t.id);
+      _letGo(t.id);
     }
     _saveSoon();
     _emit();
@@ -1224,7 +1353,8 @@ class Engine {
       if (me.status != MeStatus.online) return 'This device is not connected yet. Try again in a moment.';
       final probe = _probes[c] ??= Completer<bool>();
       _dial(c);
-      final found = await probe.future.timeout(wait, onTimeout: () => false);
+      // Answered but not open yet (or blocked by the networks): the device is there all the same.
+      final found = await probe.future.timeout(wait, onTimeout: () => _dialing[c]?.$1.answered ?? false);
       if (identical(_probes[c], probe)) _probes.remove(c);
       if (!found) {
         if (!(devices[c]?.paired ?? false)) _dropDial(c);
@@ -1319,18 +1449,14 @@ class Engine {
   /// Makes a new code. The device id and keys stay, so saved devices that hold a key from this one follow by
   /// themselves when it calls them (they check its proof); others must add the new code.
   Future<void> newDeviceCode() async {
-    await _leaveNearby();
+    unawaited(_leaveNearby());
     _misses.clear();
     final code = newCode();
     await store.set('code', code);
-    for (final l in _links.values) {
-      l.pipe.close();
-    }
-    _links.clear();
+    _dropLinks();
     me = me.copyWith(code: code, name: _nameFor(code), status: MeStatus.starting);
-    await network.stop();
-    await network.start(peerId(code), token);
     _emit();
+    await _restart();
   }
 
   // ---------- nearby ----------
@@ -1496,7 +1622,7 @@ class Engine {
     final old = transfers.values.where((t) => t.finished).toList()..sort((a, b) => a.createdAt.compareTo(b.createdAt));
     for (final t in old.take(transfers.length - maxHistory)) {
       transfers.remove(t.id);
-      _out.remove(t.id);
+      _letGo(t.id);
     }
   }
 

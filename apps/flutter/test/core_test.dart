@@ -332,10 +332,14 @@ void main() {
       a.engine.addDevice('BBBB3333');
       b.engine.addDevice('AAAA2222');
       await until(() => a.engine.devices['BBBB3333']!.linked);
+      // Slow enough that it cannot be done before it is cancelled.
+      MemPipe.frameDelay = const Duration(milliseconds: 30);
+      addTearDown(() => MemPipe.frameDelay = Duration.zero);
       final id = a.engine.sendFiles('BBBB3333', [BytesItem('x.bin', bytes(5000, 4))]);
       await until(() => b.engine.transfers[id] != null);
       b.engine.cancel(id);
       await until(() => a.engine.transfers[id]!.status == Status.cancelled);
+      MemPipe.frameDelay = Duration.zero;
       expect(a.engine.canRetry(id), isTrue);
       final again = a.engine.retry(id)!;
       expect(a.engine.transfers.containsKey(id), isFalse);

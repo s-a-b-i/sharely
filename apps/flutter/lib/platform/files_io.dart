@@ -105,8 +105,27 @@ class IoFileStore implements FileStore {
     return _IoSink(raf, await raf.length());
   }
 
+  /// Removes half-received files of a run that was closed: they cannot be continued. Called once at start.
+  Future<void> cleanUp() async {
+    for (final d in {root.path, if (chosen().trim().isNotEmpty) chosen().trim()}) {
+      try {
+        final parts = Directory('$d/.partial');
+        if (await parts.exists()) await parts.delete(recursive: true);
+      } catch (_) {}
+    }
+  }
+
+  Future<void> _saving = Future.value();
+
+  /// One at a time: two devices sending the same name would both find it free, and one file would replace the other.
   @override
-  Future<String> save(Transfer t, int index, List<String> path) async {
+  Future<String> save(Transfer t, int index, List<String> path) {
+    final saved = _saving.then((_) => _save(t, index, path));
+    _saving = saved.then((_) {}, onError: (_) {});
+    return saved;
+  }
+
+  Future<String> _save(Transfer t, int index, List<String> path) async {
     final from = await _partFor(t.id, index);
     if (index == t.files.length - 1) _partials.remove(t.id);
     final base = await _target();

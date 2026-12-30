@@ -18,6 +18,8 @@ import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.media.MediaScannerConnection
 import android.media.ThumbnailUtils
+import android.net.ConnectivityManager
+import android.net.Network
 import android.net.Uri
 import android.net.wifi.WifiManager
 import android.os.Build
@@ -57,8 +59,17 @@ class App : Application() {
     private val worker = Executors.newFixedThreadPool(2)
     private val main = Handler(Looper.getMainLooper())
 
-    /** Open content URIs, read in blocks while they are sent. */
-    private val open = HashMap<String, Pair<ParcelFileDescriptor, FileInputStream>>()
+    /** A file being sent. [keep]: it stays open until it is released, as the permission to open it again may be gone. */
+    private class Held(val fd: ParcelFileDescriptor, val keep: Boolean, val temp: File? = null) {
+        val stream = FileInputStream(fd.fileDescriptor)
+
+        /** Reads going on now: the same file can go to several devices at once. */
+        var users = 0
+        var gone = false
+    }
+
+    /** Open files, read in blocks while they are sent. */
+    private val open = HashMap<String, Held>()
 
     /** The local link's native half: sealing, multicast lock, hotspots. */
     lateinit var local: Local
@@ -98,7 +109,7 @@ class App : Application() {
                     off(result) { read(uri, offset, length) }
                 }
                 "release" -> {
-                    (call.argument<List<String>>("uris") ?: emptyList()).forEach(::close)
+                    (call.argument<List<String>>("uris") ?: emptyList()).forEach(::release)
                     result.success(null)
                 }
                 "thumb" -> {
@@ -130,9 +141,30 @@ class App : Application() {
                 else -> result.notImplemented()
             }
         }
+        worker.execute { cacheDir.listFiles { f -> f.name.startsWith(TEMP) }?.forEach { it.delete() } }
+        watchNetwork()
         // Start the app now: it may be running for the service alone, with no screen yet.
         engine.dartExecutor.executeDartEntrypoint(DartExecutor.DartEntrypoint(FlutterInjector.instance().flutterLoader().findAppBundlePath(), "main"))
         FlutterEngineCache.getInstance().put(ENGINE, engine)
+    }
+
+    /** Connections do not survive a move to another network, but look open for minutes: tell the Dart side at once. */
+    private fun watchNetwork() {
+        val cm = getSystemService(ConnectivityManager::class.java) ?: return
+        var last: Network? = cm.activeNetwork
+        runCatching {
+            cm.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
+                override fun onAvailable(network: Network) {
+                    if (network == last) return
+                    last = network
+                    tell("network")
+                }
+
+                override fun onLost(network: Network) {
+                    if (network == last) last = null
+                }
+            })
+        }
     }
 
     private fun <T> off(result: MethodChannel.Result, work: () -> T) {
@@ -216,35 +248,53 @@ class App : Application() {
     }
 
     @Synchronized
-    private fun stream(uri: String): FileInputStream = open[uri]?.second ?: run {
-        val fd = contentResolver.openFileDescriptor(Uri.parse(uri), "r") ?: error("It is no longer there")
-        val s = FileInputStream(fd.fileDescriptor)
-        open[uri] = fd to s
-        s
+    private fun take(uri: String): Held {
+        val h = open.getOrPut(uri) { Held(contentResolver.openFileDescriptor(Uri.parse(uri), "r") ?: error("It is no longer there"), false) }
+        h.users++
+        return h
+    }
+
+    /** One read is over. [done]: it was the file's last block. */
+    @Synchronized
+    private fun give(uri: String, h: Held, done: Boolean) {
+        h.users--
+        // Let it go after the last block, or a folder of thousands of files runs out of file handles. Another device
+        // may be reading the same file right now; a later read (a resume) opens it again.
+        if (h.users == 0 && (h.gone || (done && !h.keep))) drop(uri, h)
+    }
+
+    private fun drop(uri: String, h: Held) {
+        if (open[uri] === h) open.remove(uri)
+        runCatching { h.stream.close() }
+        runCatching { h.fd.close() }
+        h.temp?.delete()
+    }
+
+    /** Nobody needs this file any more. */
+    @Synchronized
+    private fun release(uri: String) {
+        val h = open[uri] ?: return
+        h.gone = true
+        if (h.users == 0) drop(uri, h)
     }
 
     private fun read(uri: String, offset: Long, length: Int): ByteArray {
-        val s = stream(uri)
-        synchronized(s) {
-            val ch = s.channel
+        val h = take(uri)
+        var done = true
+        try {
             val buf = ByteBuffer.allocate(length)
             var at = offset
             while (buf.hasRemaining()) {
-                val n = ch.read(buf, at)
+                val n = h.stream.channel.read(buf, at)
                 if (n <= 0) break
                 at += n
             }
-            // The last block was read: let the file go, or a folder of thousands of files runs out of file handles.
-            // A later read (a resume) opens it again.
-            val size = open[uri]?.first?.statSize ?: -1L
-            if (buf.hasRemaining() || (size >= 0 && at >= size)) close(uri)
-            return buf.array().copyOf(buf.position())
+            val size = h.fd.statSize
+            done = buf.hasRemaining() || (size >= 0 && at >= size)
+            return if (buf.hasRemaining()) buf.array().copyOf(buf.position()) else buf.array()
+        } finally {
+            give(uri, h, done)
         }
-    }
-
-    @Synchronized
-    private fun close(uri: String) {
-        open.remove(uri)?.let { (fd, s) -> runCatching { s.close(); fd.close() } }
     }
 
     /** A small picture of a received photo or video, as PNG. */
@@ -264,7 +314,8 @@ class App : Application() {
 
     /** Name, size and type of a content URI. */
     fun describe(uri: Uri, dir: String = "", keep: Boolean = false): Map<String, Any?>? = runCatching {
-        if (keep) stream(uri.toString())
+        // Another app could hand over a path into this app's own private files; never send those.
+        if (uri.scheme == "file" && File(uri.path.orEmpty()).canonicalPath.startsWith(dataDir.canonicalPath)) return null
         var name: String? = null
         var size = -1L
         contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use { c ->
@@ -273,10 +324,39 @@ class App : Application() {
                 if (!c.isNull(1)) size = c.getLong(1)
             }
         }
-        if (size < 0) size = contentResolver.openFileDescriptor(uri, "r")?.use { it.statSize } ?: -1
-        if (size < 0) return null
-        mapOf("uri" to uri.toString(), "name" to (name ?: uri.lastPathSegment ?: "file"), "size" to size, "mime" to (contentResolver.getType(uri) ?: ""), "dir" to dir)
+        val mime = contentResolver.getType(uri) ?: ""
+        val label = name ?: uri.lastPathSegment ?: "file"
+        fun entry(at: Uri, bytes: Long) = mapOf("uri" to at.toString(), "name" to label, "size" to bytes, "mime" to mime, "dir" to dir)
+        val fd = runCatching { contentResolver.openFileDescriptor(uri, "r") }.getOrNull()
+        // The file itself knows its size best: what the other app says about it can be old.
+        val real = fd?.statSize ?: -1L
+        if (fd != null && real >= 0) {
+            if (keep) hold(uri.toString(), fd) else fd.close()
+            return entry(uri, real)
+        }
+        runCatching { fd?.close() }
+        // Some cloud apps (Google Drive) only offer a stream, which cannot be read in blocks or continued: copy it first.
+        val temp = File.createTempFile(TEMP, null, cacheDir)
+        try {
+            (contentResolver.openInputStream(uri) ?: error("Cannot open it")).use { i -> temp.outputStream().use { i.copyTo(it, 1 shl 20) } }
+            val at = Uri.fromFile(temp)
+            hold(at.toString(), ParcelFileDescriptor.open(temp, ParcelFileDescriptor.MODE_READ_ONLY), temp)
+            entry(at, temp.length())
+        } catch (e: Exception) {
+            temp.delete()
+            throw e
+        }
     }.getOrNull()
+
+    @Synchronized
+    private fun hold(uri: String, fd: ParcelFileDescriptor, temp: File? = null) {
+        // Not without end: each takes a file handle, and Android gives an app a limited number.
+        if (temp == null && (open.size >= KEEP_OPEN || uri in open)) {
+            open[uri]?.gone = false
+            return fd.close()
+        }
+        open[uri] = Held(fd, true, temp)
+    }
 
     /** Tells the Dart side something happened outside it (a notification button, a share from another app). */
     /** One short buzz, for the "Vibrate" alert setting. */
@@ -299,6 +379,8 @@ class App : Application() {
 
     companion object {
         const val ENGINE = "main"
+        private const val TEMP = "out-"
+        private const val KEEP_OPEN = 200
     }
 }
 
@@ -334,13 +416,15 @@ class HopService : Service() {
     /**
      * Follows the summary the app sends. Wi-Fi stays fully awake as long as DropKiwi is connected: in power-save mode
      * an idle phone or TV holds back packets for seconds at a time, and connections to other devices broke and came
-     * back again and again. The CPU is only held while files move.
+     * back again and again.
      */
     fun update() {
         val s = Notes.summary
         if (wifi?.isHeld == false) wifi?.acquire()
-        if (s.moving) cpu?.acquire(6 * 60 * 60 * 1000L)
-        else if (cpu?.isHeld == true) cpu?.release()
+        // While this service runs the phone promises to be reachable. A sleeping processor stops reporting to the
+        // connection server, which then drops this phone after a minute. It ends with the service, which the app stops
+        // once nothing has happened for a while (Hop.idleFor in app.dart).
+        cpu?.acquire(6 * 60 * 60 * 1000L)
         if (s == shown || waiting) return
         // Android drops notifications that change faster than this.
         waiting = true

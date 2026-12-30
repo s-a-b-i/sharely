@@ -16,6 +16,8 @@ bool get isIOS => false;
 
 Future<FileStore> openFileStore([String Function()? chosen]) async => _MemFileStore();
 
+Future<void> cleanUpFiles(FileStore files) async {}
+
 Future<String?> openReceived(String path) async => 'Not available in the browser';
 
 /// Browsers cannot open local links: the web build stays on the internet path.

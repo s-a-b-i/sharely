@@ -17,6 +17,11 @@ bool get isIOS => Platform.isIOS;
 
 Future<FileStore> openFileStore([String Function()? chosen]) => IoFileStore.create(chosen);
 
+/// Clears what an earlier run left half-received.
+Future<void> cleanUpFiles(FileStore files) async {
+  if (files is IoFileStore) await files.cleanUp();
+}
+
 LanNetwork? _lan;
 
 /// Adds the local link (same Wi-Fi or hotspot, no internet needed) to [internet]. Android only for now: iOS needs
