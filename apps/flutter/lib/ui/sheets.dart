@@ -144,7 +144,7 @@ class _WhoPillState extends State<_WhoPill> with TickerProviderStateMixin {
             ),
             if (!d.linked) ...[
               const SizedBox(width: 9),
-              Text(d.online ? 'Waiting' : 'Offline', style: Txt.small.copyWith(color: on ? Colors.white.withValues(alpha: 0.75) : c.muted)),
+              Text(d.short, style: Txt.small.copyWith(color: on ? Colors.white.withValues(alpha: 0.75) : c.muted)),
             ],
           ]),
         );
@@ -387,7 +387,7 @@ class _DeviceOptionsState extends State<_DeviceOptions> {
     final c = context.c;
     final d = widget.d;
     final engine = HopScope.of(context).engine;
-    final seen = d.online ? 'online now' : (d.lastSeen > 0 ? 'last seen ${formatAgo(d.lastSeen)}' : 'not seen yet');
+    final seen = d.link != LinkState.offline ? d.short.toLowerCase() : (d.lastSeen > 0 ? 'last seen ${formatAgo(d.lastSeen)}' : 'not seen yet');
     return SingleChildScrollView(
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
         Text(d.label, style: Txt.heading.copyWith(color: c.text)),

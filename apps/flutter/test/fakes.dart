@@ -16,6 +16,9 @@ class MemPipe implements Pipe {
   bool _isClosed = false;
   bool get isClosed => _isClosed;
 
+  /// The channel takes no file bytes any more, though it still looks open.
+  bool refuseBytes = false;
+
   /// Bytes and text frames this end has sent (for assertions).
   final sentText = <String>[];
   int sentBytes = 0;
@@ -46,6 +49,8 @@ class MemPipe implements Pipe {
   @override
   bool get direct => false;
   @override
+  bool get answered => _opened.isCompleted;
+  @override
   set onBufferedLow(void Function()? fn) {}
 
   @override
@@ -57,7 +62,7 @@ class MemPipe implements Pipe {
 
   @override
   void sendBytes(Uint8List bytes) {
-    if (_isClosed) throw StateError('closed');
+    if (_isClosed || refuseBytes) throw StateError('closed');
     sentBytes += bytes.length;
     _queue(Uint8List.fromList(bytes));
   }
@@ -129,6 +134,9 @@ class MemNetwork implements Network {
 
   /// The server says the code is held by another connection, as PeerJS's ID-TAKEN.
   void emitTaken() => _events.add(const NetEvent(NetStatus.starting, null, true));
+
+  /// The server says a device could not be reached.
+  void emitUnavailable(String code) => _unavailable.add(peerId(code));
 
   @override
   Pipe dial(String target) {

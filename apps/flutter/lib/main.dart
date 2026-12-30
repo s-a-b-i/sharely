@@ -52,7 +52,12 @@ Future<void> main() async {
     final s = Settings(signalHost: parts.first, signalPort: int.tryParse(parts.length > 1 ? parts[1] : '') ?? 9000, signalSecure: false, discoverable: false);
     await store.set('settings', jsonEncode(s.toJson()));
   }
+  engine.released = (items) => unawaited(Native.release(items));
   if (store.get('name') == null) await store.set('name', test['name'] ?? await _defaultName(kind));
+  // Before anything new can arrive; the settings say which folder was chosen.
+  final saved = store.get('settings');
+  if (saved != null) engine.settings = Settings.fromJson(jsonDecode(saved) as Map<String, dynamic>);
+  await io.cleanUpFiles(files);
   await engine.start();
   engine.changes.listen((_) {
     io.exposeForTests('dropkiwiCode', engine.me.code);
@@ -125,10 +130,19 @@ class _DropKiwiAppState extends State<DropKiwiApp> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _network = Native.network.stream.listen((_) {
+      if (widget.engine.offline) return;
+      widget.engine.networkChanged();
+      widget.net.reconnectNow();
+      unawaited(io.refreshLocal());
+    });
   }
+
+  StreamSubscription<void>? _network;
 
   @override
   void dispose() {
+    _network?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     _hop.dispose();
     super.dispose();
@@ -137,7 +151,12 @@ class _DropKiwiAppState extends State<DropKiwiApp> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     // Back in the foreground: the phone may have dropped the server connection while asleep.
-    if (state == AppLifecycleState.resumed && widget.engine.me.status != MeStatus.online && !widget.engine.offline) widget.net.reconnectNow();
+    if (state != AppLifecycleState.resumed || widget.engine.offline) return;
+    if (widget.engine.me.status != MeStatus.online || widget.engine.me.localOnly) {
+      widget.net.reconnectNow();
+    } else {
+      widget.engine.refresh();
+    }
   }
 
   @override

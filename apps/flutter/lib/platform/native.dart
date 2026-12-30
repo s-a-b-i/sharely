@@ -117,6 +117,9 @@ class Native {
   /// An app install finished: null when it worked, otherwise what went wrong.
   static final installed = StreamController<String?>.broadcast();
 
+  /// The phone moved to another network (Wi-Fi to mobile data, another Wi-Fi, or back online).
+  static final network = StreamController<void>.broadcast();
+
   static bool _listening = false;
   static void listen() {
     if (!android || _listening) return;
@@ -130,6 +133,8 @@ class Native {
           sharing.add(null);
         case 'hotspotLost':
           hotspotLost.add(null);
+        case 'network':
+          network.add(null);
         case 'installed':
           installed.add(a is String ? a : null);
       }

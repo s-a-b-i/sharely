@@ -10,6 +10,7 @@ import '../core/codes.dart';
 import '../core/models.dart';
 import '../core/ports.dart';
 import '../core/protocol.dart';
+import 'socket_io.dart' if (dart.library.js_interop) 'socket_web.dart';
 
 /// Connection events in debug builds (adb logcat -s flutter), to see why a link opened or closed.
 void trace(String m) {
@@ -89,8 +90,10 @@ class PeerJsNetwork implements Network {
     _ws?.sink.close();
     _events.add(const NetEvent(NetStatus.starting));
     try {
-      final ws = WebSocketChannel.connect(_url(_id!));
+      final ws = openSocket(_url(_id!));
       _ws = ws;
+      // A failed connect is also reported here, besides the stream below.
+      ws.ready.ignore();
       _wsSub = ws.stream.listen(_onServer, onDone: () => _lost(ws, 'closed'), onError: (Object e) => _lost(ws, '$e'));
       // The server drops a device after 60 s without a sign of life: every 15 s keeps it well inside that, with a third
       // of the traffic (and of the phone's radio wake-ups) of every 5 s.
@@ -249,8 +252,15 @@ class _RtcPipe implements Pipe {
   Stream<Object> get messages => _messages.stream;
   @override
   Future<void> get closed => _closed.future;
+  /// Bytes on their way to the platform, and bytes it took since it last said how full its buffer is. The plugin's own
+  /// number lags behind, and WebRTC drops what does not fit in its buffer (16 MB) without a word.
+  int _handing = 0, _unseen = 0;
+  bool _answered = false;
+
   @override
-  int get bufferedAmount => _dc?.bufferedAmount ?? 0;
+  bool get answered => _answered;
+  @override
+  int get bufferedAmount => (_dc?.bufferedAmount ?? 0) + _handing + _unseen;
   @override
   int? get maxMessageSize => null;
   @override
@@ -260,6 +270,11 @@ class _RtcPipe implements Pipe {
 
   Future<RTCPeerConnection> _makePc() async {
     final pc = await createPeerConnection(net._rtcConfig);
+    if (_isClosed) {
+      // Given up while it was being made: nobody else would close it.
+      unawaited(pc.dispose());
+      throw StateError('closed');
+    }
     _pc = pc;
     pc.onIceCandidate = (c) {
       if (c.candidate == null || c.candidate!.isEmpty) return;
@@ -290,6 +305,7 @@ class _RtcPipe implements Pipe {
     _dc = dc;
     dc.bufferedAmountLowThreshold = 1024 * 1024;
     dc.onBufferedAmountLow = (_) => _low?.call();
+    dc.onBufferedAmountChange = (_, _) => _unseen = 0;
     dc.onDataChannelState = (s) {
       if (s == RTCDataChannelState.RTCDataChannelOpen && !_opened.isCompleted) {
         trace('$peer channel open');
@@ -348,6 +364,7 @@ class _RtcPipe implements Pipe {
   Future<void> onAnswer(Map<String, dynamic> payload) async {
     final pc = _pc;
     if (pc == null || payload['sdp'] is! Map) return;
+    _answered = true;
     final sdp = Map<String, dynamic>.from(payload['sdp'] as Map);
     try {
       await pc.setRemoteDescription(RTCSessionDescription('${sdp['sdp']}', '${sdp['type'] ?? 'answer'}'));
@@ -384,14 +401,22 @@ class _RtcPipe implements Pipe {
   void sendText(String text) {
     final dc = _dc;
     if (dc == null || _isClosed) throw StateError('closed');
-    dc.send(RTCDataChannelMessage(text));
+    dc.send(RTCDataChannelMessage(text)).catchError((Object e) => close('send failed: $e'));
   }
 
   @override
   void sendBytes(Uint8List bytes) {
     final dc = _dc;
     if (dc == null || _isClosed) throw StateError('closed');
-    dc.send(RTCDataChannelMessage.fromBinary(bytes));
+    final n = bytes.length;
+    _handing += n;
+    dc.send(RTCDataChannelMessage.fromBinary(bytes)).then((_) {
+      _handing -= n;
+      _unseen += n;
+    }, onError: (Object e) {
+      _handing -= n;
+      close('send failed: $e');
+    });
   }
 
   @override
@@ -404,11 +429,20 @@ class _RtcPipe implements Pipe {
     _opened.future.catchError((_) {});
     if (!_closed.isCompleted) _closed.complete();
     unawaited(_messages.close());
+    unawaited(_free(_dc, _pc));
+  }
+
+  /// Disposed, not only closed: a closed connection keeps its memory and threads until then, and one is made for every
+  /// call to a device that is away.
+  static Future<void> _free(RTCDataChannel? dc, RTCPeerConnection? pc) async {
     try {
-      _dc?.close();
+      await dc?.close();
     } catch (_) {}
     try {
-      _pc?.close();
+      await pc?.close();
+    } catch (_) {}
+    try {
+      await pc?.dispose();
     } catch (_) {}
   }
 }

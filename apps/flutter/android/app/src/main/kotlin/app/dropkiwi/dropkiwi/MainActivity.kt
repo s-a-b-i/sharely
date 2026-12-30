@@ -7,6 +7,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.DocumentsContract
+import android.widget.Toast
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.IntentCompat
@@ -248,13 +249,30 @@ class MainActivity : FlutterActivity() {
 
     // ---------- the QR scanner ----------
 
-    /** Google's scanner: it needs no camera permission, the camera runs in Google Play services. */
-    private fun scan(result: MethodChannel.Result) {
+    /**
+     * Google's scanner: it needs no camera permission, the camera runs in Google Play services. The first time on a
+     * phone, Play services still has to fetch it, which takes a few seconds: try again before giving up. Whatever goes
+     * wrong in it is said in words; it must not take the app down.
+     */
+    private fun scan(result: MethodChannel.Result, tries: Int = 4) {
+        if (isFinishing || isDestroyed) return result.success(null)
+        try {
+            openScanner(result, tries)
+        } catch (e: Exception) {
+            result.error("scanner", "The scanner does not work on this device. Type the code instead.", null)
+        }
+    }
+
+    private fun openScanner(result: MethodChannel.Result, tries: Int) {
         val options = GmsBarcodeScannerOptions.Builder().setBarcodeFormats(Barcode.FORMAT_QR_CODE).enableAutoZoom().build()
         GmsBarcodeScanning.getClient(this, options).startScan()
             .addOnSuccessListener { result.success(it.rawValue) }
             .addOnCanceledListener { result.success(null) }
-            .addOnFailureListener { result.error("scanner", "The scanner is not ready yet: Google Play services is still getting it. Type the code for now.", null) }
+            .addOnFailureListener {
+                if (tries == 4) Toast.makeText(this, "Getting the scanner ready…", Toast.LENGTH_LONG).show()
+                if (tries > 1) window.decorView.postDelayed({ scan(result, tries - 1) }, 2500)
+                else result.error("scanner", "The scanner is not ready yet: Google Play services is still getting it. Type the code for now.", null)
+            }
     }
 
     // ---------- shared from another app ----------
