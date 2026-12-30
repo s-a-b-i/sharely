@@ -67,9 +67,23 @@ class SettingsScreen extends StatelessWidget {
                   _Tile(
                     icon: Ico.Inbox,
                     title: 'Receive when closed',
-                    hint: 'For 10 minutes after you leave, longer while files move.',
+                    hint: s.allDay ? 'All day, until you turn it off.' : 'For 10 minutes after you leave, longer while files move.',
                     on: s.background,
-                    change: (v) => engine.updateSettings((s) => s.background = v),
+                    change: (v) => engine.updateSettings((s) {
+                      s.background = v;
+                      if (!v) s.allDay = false;
+                    }),
+                  ),
+                if (Native.android)
+                  _Tile(
+                    icon: Ico.Globe,
+                    title: 'Reachable all day',
+                    hint: 'No 10-minute limit. Uses more battery.',
+                    on: s.background && s.allDay,
+                    change: (v) => engine.updateSettings((s) {
+                      s.allDay = v;
+                      if (v) s.background = true;
+                    }),
                   ),
                 _Tile(
                   icon: Ico.Radio,

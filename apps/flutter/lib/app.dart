@@ -81,7 +81,7 @@ class Hop with WidgetsBindingObserver {
 
   /// How long the app stays reachable after it leaves the screen with nothing happening, when "Receive in the
   /// background" is on. Then it goes offline and its notification goes away, to spare the battery and the network;
-  /// opening the app brings it back.
+  /// opening the app brings it back. "Reachable all day" in Settings leaves this out.
   static const idleFor = Duration(minutes: 10);
 
   /// The app goes offline once it has been off the screen with nothing happening for a while: right away (at the
@@ -97,7 +97,7 @@ class Hop with WidgetsBindingObserver {
         return;
       }
       quiet += check;
-      if (engine.settings.background && quiet < idleFor) return;
+      if (engine.settings.background && (engine.settings.allDay || quiet < idleFor)) return;
       t.cancel();
       unawaited(engine.goOffline());
       unawaited(Native.service(false));

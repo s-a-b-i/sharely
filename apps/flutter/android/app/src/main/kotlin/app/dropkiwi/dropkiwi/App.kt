@@ -392,6 +392,9 @@ class HopService : Service() {
     private var shown: Notes.Summary? = null
     private var waiting = false
 
+    /** The lock ends by itself; on a quiet day nothing else would renew it. */
+    private val stayAwake = Runnable { update() }
+
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onCreate() {
@@ -423,8 +426,10 @@ class HopService : Service() {
         if (wifi?.isHeld == false) wifi?.acquire()
         // While this service runs the phone promises to be reachable. A sleeping processor stops reporting to the
         // connection server, which then drops this phone after a minute. It ends with the service, which the app stops
-        // once nothing has happened for a while (Hop.idleFor in app.dart).
-        cpu?.acquire(6 * 60 * 60 * 1000L)
+        // once nothing has happened for a while (Hop.idleFor in app.dart), unless it is to stay reachable all day.
+        cpu?.acquire(AWAKE)
+        main.removeCallbacks(stayAwake)
+        main.postDelayed(stayAwake, AWAKE / 2)
         if (s == shown || waiting) return
         // Android drops notifications that change faster than this.
         waiting = true
@@ -448,6 +453,7 @@ class HopService : Service() {
     }
 
     companion object {
+        private const val AWAKE = 2 * 60 * 60 * 1000L
         var current: HopService? = null
 
         fun start(context: Context) {

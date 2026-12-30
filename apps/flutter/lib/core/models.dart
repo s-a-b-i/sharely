@@ -313,6 +313,7 @@ class Settings {
     this.sounds = true,
     this.vibrate = false,
     this.background = true,
+    this.allDay = false,
     this.location = false,
     this.signalHost = '',
     this.signalPort = 443,
@@ -340,6 +341,10 @@ class Settings {
 
   /// Keep receiving while the app is closed (a quiet notification shows it). Android only.
   bool background;
+
+  /// With [background]: no end to it. Off unless asked for: it keeps the processor awake all day, which costs battery
+  /// and which Google Play counts against an app when it is common (Android vitals, excessive partial wake locks).
+  bool allDay;
 
   /// Show on the map how far away connected devices are, and tell them where this device is.
   bool location;
@@ -372,6 +377,7 @@ class Settings {
         'sounds': sounds,
         'vibrate': vibrate,
         'background': background,
+        'allDay': allDay,
         'location': location,
         'signalHost': signalHost,
         'signalPort': signalPort,
@@ -390,6 +396,7 @@ class Settings {
         sounds: j['sounds'] != false,
         vibrate: j['vibrate'] == true,
         background: j['background'] != false,
+        allDay: j['allDay'] == true,
         location: j['location'] == true,
         signalHost: '${j['signalHost'] ?? ''}',
         signalPort: (j['signalPort'] as num?)?.toInt() ?? 443,

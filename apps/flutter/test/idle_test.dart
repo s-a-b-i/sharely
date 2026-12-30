@@ -9,9 +9,10 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'fakes.dart';
 
-Engine _engine({bool background = true}) {
+Engine _engine({bool background = true, bool allDay = false}) {
   final e = Engine(network: MemNetwork(MemHub()), store: MemStore(), files: MemFiles(), platform: 'DropKiwi app on Android');
   e.settings.background = background;
+  e.settings.allDay = allDay;
   return e;
 }
 
@@ -25,6 +26,23 @@ void main() {
     await tester.pump(const Duration(minutes: 1, seconds: 31));
     expect(e.offline, isTrue);
     hop.dispose();
+  });
+
+  testWidgets('reachable all day: still online after 12 hours, and the 10 minutes apply once it is turned off', (tester) async {
+    final e = _engine(allDay: true);
+    final hop = Hop(e, DeviceKind.phone);
+    hop.didChangeAppLifecycleState(AppLifecycleState.paused);
+    await tester.pump(const Duration(hours: 12));
+    expect(e.offline, isFalse);
+    e.settings.allDay = false;
+    await tester.pump(const Duration(seconds: 31));
+    expect(e.offline, isTrue);
+    hop.dispose();
+  });
+
+  test('reachable all day is off unless chosen, and is remembered', () {
+    expect(Settings.fromJson({}).allDay, isFalse);
+    expect((Settings()..allDay = true).copy().allDay, isTrue);
   });
 
   testWidgets('with background off: offline at the first check, 30 seconds on', (tester) async {
