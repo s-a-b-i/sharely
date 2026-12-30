@@ -5,6 +5,7 @@ import app.hopdrop.core.Format
 import app.hopdrop.core.Names
 import app.hopdrop.core.cleanSite
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -53,6 +54,8 @@ class RulesTest {
         assertEquals("https://hopdrop.example", Codes.siteOf("https://hopdrop.example/app#c=K7QM2XPA"))
         assertNull(Codes.siteOf("http://hopdrop.example/#c=K7QM2XPA"))
         assertNull(Codes.siteOf("https://hopdrop.example/"))
+        assertTrue(app.hopdrop.core.isOldSite("https://share-ly.netlify.app/"))
+        assertFalse(app.hopdrop.core.isOldSite(app.hopdrop.core.DEFAULT_SITE))
         assertEquals("https://hopdrop.example", cleanSite(" Hopdrop.example/app "))
         assertNull(cleanSite("not a site"))
     }

@@ -67,7 +67,7 @@ class Store(context: Context) {
                 sounds = o.optBoolean("sounds", d.sounds),
                 discoverable = o.optBoolean("discoverable", d.discoverable),
                 location = o.optBoolean("location", d.location),
-                site = o.optString("site").ifBlank { DEFAULT_SITE },
+                site = o.optString("site").let { if (it.isBlank() || isOldSite(it)) DEFAULT_SITE else it },
                 signalHost = o.optString("signalHost"),
                 signalPort = o.optInt("signalPort", d.signalPort),
                 signalPath = o.optString("signalPath", d.signalPath),

@@ -593,7 +593,7 @@ class Engine(private val context: Context) {
     /** A saved device that runs the website knows its address; this phone needs it for QR codes and nearby devices. */
     private fun learnSite(site: String?) {
         // An address the user typed wins; the built-in one gives way if the website has moved.
-        if (settings.site != DEFAULT_SITE || site.isNullOrBlank()) return
+        if (settings.site != DEFAULT_SITE || site.isNullOrBlank() || isOldSite(site)) return
         settings = settings.copy(site = cleanSite(site) ?: return)
         store.settings = settings
         post { checkNearby() }

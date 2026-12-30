@@ -1,10 +1,12 @@
 package app.hopdrop.ui
 
 import android.content.Context
+import android.os.Handler
+import android.os.Looper
+import android.widget.Toast
 import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
-import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -62,6 +64,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.hopdrop.core.Codes
 import app.hopdrop.core.DEFAULT_SITE
+import app.hopdrop.core.isOldSite
 import app.hopdrop.core.Device
 import app.hopdrop.core.Engine
 import app.hopdrop.core.Format
@@ -213,7 +216,7 @@ fun join(input: String, state: UiState, engine: Engine): String? {
         state.me.code -> "That is this phone's own code. Use the one on the other device."
         else -> {
             // A scanned code can also tell this phone where the website is, for its own QR code and nearby devices.
-            Codes.siteOf(input)?.let { site -> if (state.settings.site == DEFAULT_SITE) engine.update { it.copy(site = site) } }
+            Codes.siteOf(input)?.let { site -> if (state.settings.site == DEFAULT_SITE && !isOldSite(site)) engine.update { it.copy(site = site) } }
             engine.addDevice(code)
             null
         }
@@ -267,9 +270,17 @@ fun rememberQr(state: UiState): ImageBitmap {
     }
 }
 
-fun scan(context: Context, found: (String) -> Unit, failed: (String) -> Unit) {
-    val options = GmsBarcodeScannerOptions.Builder().setBarcodeFormats(Barcode.FORMAT_QR_CODE).enableAutoZoom().build()
-    GmsBarcodeScanning.getClient(context, options).startScan()
-        .addOnSuccessListener { it.rawValue?.let(found) }
-        .addOnFailureListener { failed("The scanner is not ready yet: Google Play services is still getting it. Type the code for now.") }
+/** Opens Google's scanner. Whatever goes wrong in it is said in words; it must not take the app down. */
+fun scan(context: Context, found: (String) -> Unit, failed: (String) -> Unit, tries: Int = 4) {
+    runCatching {
+        val options = GmsBarcodeScannerOptions.Builder().setBarcodeFormats(Barcode.FORMAT_QR_CODE).enableAutoZoom().build()
+        GmsBarcodeScanning.getClient(context, options).startScan()
+            .addOnSuccessListener { it.rawValue?.let(found) }
+            .addOnFailureListener {
+                // The first time on a phone, Google Play services still has to get the scanner: a few seconds.
+                if (tries == 4) Toast.makeText(context, "Getting the scanner ready…", Toast.LENGTH_LONG).show()
+                if (tries > 1) Handler(Looper.getMainLooper()).postDelayed({ scan(context, found, failed, tries - 1) }, 2500)
+                else failed("The scanner is not ready yet: Google Play services is still getting it. Type the code for now.")
+            }
+    }.onFailure { failed("The scanner does not work on this phone. Type the code instead.") }
 }

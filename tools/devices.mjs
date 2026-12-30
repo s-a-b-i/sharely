@@ -103,6 +103,13 @@ try {
   await see(/^No devices yet$/);
   await p.waitForFunction(() => !window.__hopdrop.getState().devices.some((d) => d.paired), { timeout: 10000 });
   log('removed on both sides');
+  // Google's scanner: it may not be there on this device, but the app has to survive it.
+  const pid = sh('pidof app.hopdrop');
+  await tap(/^Scan a QR code$/);
+  await sleep(6000);
+  shot('devices-scan');
+  if (sh('pidof app.hopdrop') !== pid) throw new Error('the scanner took the app down');
+  log('the scanner opens, the app is still there');
   log('PASS');
 } catch (e) {
   log('FAIL', e.message);

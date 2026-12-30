@@ -18,8 +18,8 @@ android {
         applicationId = "app.hopdrop"
         minSdk = 29
         targetSdk = 36
-        versionCode = 20
-        versionName = "2.2.1"
+        versionCode = 22
+        versionName = "2.3.1"
     }
 
     signingConfigs {

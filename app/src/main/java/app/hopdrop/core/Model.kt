@@ -137,7 +137,10 @@ data class Transfer(
 }
 
 /** The DropKiwi website. The iPhone camera only opens web links, so this phone's QR code needs it from the start. */
-const val DEFAULT_SITE = "https://share-ly.netlify.app"
+const val DEFAULT_SITE = "https://dropkiwi.vercel.app"
+
+/** Where the website was before. A phone that still remembers it uses the new address. */
+fun isOldSite(site: String?) = site?.trim()?.trimEnd('/')?.lowercase() in setOf("https://share-ly.netlify.app", "https://s-h-a-r-e-l-y.netlify.app")
 
 data class Settings(
     val deviceName: String = "",
